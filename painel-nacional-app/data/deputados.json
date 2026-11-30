@@ -437,7 +437,11 @@
     "municipioNascimento": "Guarulhos",
     "ufNascimento": "SP",
     "sexo": "M",
-    "redeSocial": [],
+    "redeSocial": [
+      "https://twitter.com/alencarbraga13",
+      "https://www.facebook.com/alencarbraga13",
+      "https://www.instagram.com/alencarbraga13"
+    ],
     "urlCamara": "https://www.camara.leg.br/deputados/204501"
   },
   {
@@ -5683,33 +5687,6 @@
     "urlCamara": "https://www.camara.leg.br/deputados/204394"
   },
   {
-    "id": 74383,
-    "casa": "camara",
-    "nome": "Giacobo",
-    "nomeCivil": "FERNANDO LÚCIO GIACOBO",
-    "partido": "PSD",
-    "uf": "PR",
-    "situacao": "Exercício",
-    "condicaoEleitoral": "Titular",
-    "foto": "https://www.camara.leg.br/internet/deputado/bandep/74383.jpg",
-    "email": "dep.giacobo@camara.leg.br",
-    "telefone": "3215-5629",
-    "gabinete": {
-      "predio": "4",
-      "sala": "629",
-      "andar": "6"
-    },
-    "dataNascimento": "1970-12-17",
-    "municipioNascimento": "Pato Branco",
-    "ufNascimento": "PR",
-    "sexo": "M",
-    "redeSocial": [
-      "https://www.facebook.com/fernandogiacobo",
-      "https://www.instagram.com/fernandogiacobo"
-    ],
-    "urlCamara": "https://www.camara.leg.br/deputados/74383"
-  },
-  {
     "id": 204491,
     "casa": "camara",
     "nome": "Gilberto Abramo",
@@ -6453,6 +6430,30 @@
     "urlCamara": "https://www.camara.leg.br/deputados/204508"
   },
   {
+    "id": 74295,
+    "casa": "camara",
+    "nome": "Inácio Arruda",
+    "nomeCivil": "INÁCIO FRANCISCO DE ASSIS NUNES ARRUDA",
+    "partido": "PCdoB",
+    "uf": "CE",
+    "situacao": "Exercício",
+    "condicaoEleitoral": "Suplente",
+    "foto": "https://www.camara.leg.br/internet/deputado/bandep/74295.jpg",
+    "email": "dep.inacioarruda@camara.leg.br",
+    "telefone": "3215-5306",
+    "gabinete": {
+      "predio": "4",
+      "sala": "306",
+      "andar": "3"
+    },
+    "dataNascimento": "1957-05-05",
+    "municipioNascimento": "Fortaleza",
+    "ufNascimento": "CE",
+    "sexo": "M",
+    "redeSocial": [],
+    "urlCamara": "https://www.camara.leg.br/deputados/74295"
+  },
+  {
     "id": 98615,
     "casa": "camara",
     "nome": "Ismael",
@@ -6507,6 +6508,30 @@
       "https://www.instagram.com/isnaldobulhoes"
     ],
     "urlCamara": "https://www.camara.leg.br/deputados/204436"
+  },
+  {
+    "id": 225846,
+    "casa": "camara",
+    "nome": "Itamar Paim",
+    "nomeCivil": "ITAMAR PAIM PRUCH",
+    "partido": "PL",
+    "uf": "PR",
+    "situacao": "Exercício",
+    "condicaoEleitoral": "Suplente",
+    "foto": "https://www.camara.leg.br/internet/deputado/bandep/225846.jpg",
+    "email": "dep.itamarpaim@camara.leg.br",
+    "telefone": "3215-5629",
+    "gabinete": {
+      "predio": "4",
+      "sala": "629",
+      "andar": "6"
+    },
+    "dataNascimento": "1977-04-05",
+    "municipioNascimento": "Paranaguá",
+    "ufNascimento": "PR",
+    "sexo": "M",
+    "redeSocial": [],
+    "urlCamara": "https://www.camara.leg.br/deputados/225846"
   },
   {
     "id": 220696,
@@ -7007,30 +7032,6 @@
       "https://www.instagram.com/Joseairtoncirilo"
     ],
     "urlCamara": "https://www.camara.leg.br/deputados/141464"
-  },
-  {
-    "id": 141470,
-    "casa": "camara",
-    "nome": "José Guimarães",
-    "nomeCivil": "JOSÉ NOBRE GUIMARÃES",
-    "partido": "PT",
-    "uf": "CE",
-    "situacao": "Exercício",
-    "condicaoEleitoral": "Titular",
-    "foto": "https://www.camara.leg.br/internet/deputado/bandep/141470.jpg",
-    "email": "dep.joseguimaraes@camara.leg.br",
-    "telefone": null,
-    "gabinete": {
-      "predio": null,
-      "sala": null,
-      "andar": null
-    },
-    "dataNascimento": "1957-02-13",
-    "municipioNascimento": "Quixeramobim",
-    "ufNascimento": "CE",
-    "sexo": "M",
-    "redeSocial": [],
-    "urlCamara": "https://www.camara.leg.br/deputados/141470"
   },
   {
     "id": 204472,
@@ -9172,7 +9173,7 @@
     "casa": "camara",
     "nome": "Marreca Filho",
     "nomeCivil": "ANTONIO DA CRUZ FILGUEIRA NETO",
-    "partido": "PRD",
+    "partido": "PODE",
     "uf": "MA",
     "situacao": "Exercício",
     "condicaoEleitoral": "Titular",
@@ -13459,7 +13460,8 @@
     "sexo": "M",
     "redeSocial": [
       "https://twitter.com/yurybrunoce",
-      "https://www.instagram.com/yurydoparedao"
+      "https://www.facebook.com/Yurybrunoce",
+      "https://www.instagram.com/yurybrunoce"
     ],
     "urlCamara": "https://www.camara.leg.br/deputados/220660"
   },
