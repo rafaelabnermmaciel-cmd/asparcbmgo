@@ -182,13 +182,13 @@ insert into assessores (parlamentar_key, nome, cargo, telefone, observacoes) val
   ('camara:121948', 'Leidiane Matias de Souza', 'Assessora', '(61) 99343-2544', ''),
   ('camara:121948', 'Elén Fernanda de Jesus Aguiar', 'Assessora', '(62) 98651-4131', ''),
   ('camara:121948', 'Kelyany Dayse Nunes de Lima Ribeiro', 'Assessoria de Mídia', '(61) 99626-9594', ''),
-  ('camara:178876', 'Maria José dos Santos Jaime', 'Chefe de Gabinete', '(61) 99909-6645', 'Nome provável — achado como "Zezé" (apelido comum de Maria José) no rol oficial; não há telefone no site pra confirmar 100%. Conferir com o parlamentar.'),
+  ('camara:178876', 'Maria José dos Santos Jaime (Zezé)', 'Chefe de Gabinete', '(61) 99909-6645', ''),
   ('camara:220566', 'Sandra Neres', 'Assessora Orçamentária', '(61) 98147-6644', 'Nome não encontrado no rol oficial de gabinete do site da Câmara — conferir com o parlamentar se ela está formalmente no quadro.'),
   ('camara:220566', 'Matheus Vasconcelos da Silva', 'Assessor', '(62) 99846-8884', ''),
   ('camara:220566', 'André Silva Nunes', 'Assessor de Agenda', '(61) 98170-2755', ''),
   ('camara:220571', 'Gabriella Borges Taveira', 'Assessora', '(61) 99902-9808', ''),
   ('camara:220571', 'Marcello Nogueira Cruvinel', 'Chefe de Gabinete', '(61) 98420-1888', ''),
-  ('camara:220571', 'Alethea Patricia Soares Santos Pereira', 'Assessora Legislativa', '(61) 98209-5115', 'Nome completo provável — achada no rol oficial como "Patricia Soares" dentro de um nome maior. Conferir com o parlamentar.')
+  ('camara:220571', 'Alethea Patricia Soares Santos Pereira (Patricia)', 'Assessora Legislativa', '(61) 98209-5115', '')
 on conflict (parlamentar_key, telefone) do update set
   nome = excluded.nome,
   cargo = excluded.cargo,
