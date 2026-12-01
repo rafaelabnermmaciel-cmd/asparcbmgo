@@ -198,7 +198,8 @@ insert into assessores (parlamentar_key, nome, cargo, telefone, observacoes) val
   ('senado:5899', 'Taiza', 'Agenda (Brasília)', '(61) 98493-7709', ''),
   ('senado:5070', 'Leandro Miranda', 'Chefe de Gabinete', '(61) 98175-5671', ''),
   ('senado:5070', 'Fabi', 'Assessora Legislativa', '(61) 98642-1255', ''),
-  ('senado:5070', 'Renata', 'Assessora Legislativa', '(61) 99808-1611', '')
+  ('senado:5070', 'Renata', 'Assessora Legislativa', '(61) 99808-1611', ''),
+  ('senado:5070', 'Iolanda', 'Agenda (Brasília)', '(61) 98276-1221', '')
 on conflict (parlamentar_key, telefone) do update set
   nome = excluded.nome,
   cargo = excluded.cargo,
