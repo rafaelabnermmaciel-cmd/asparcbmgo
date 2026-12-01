@@ -3,7 +3,7 @@ import { LuHouse, LuLandmark, LuUsers, LuClipboardPlus, LuClock, LuSettings, LuA
 import { useAuthContext } from '../lib/auth.js';
 import { useQuarteis } from '../lib/data.js';
 import ThemeToggle from './ThemeToggle.jsx';
-import brasaoCbmgo from '../assets/brasao-cbmgo.png';
+import brasaoCbmgo from '../assets/brasao-aspar.png';
 
 const TITULO_ESFERA = {
   federal: 'Captação Federal',
@@ -54,7 +54,7 @@ export default function Sidebar({ esfera }) {
     <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white/80 px-4 py-6 backdrop-blur lg:flex dark:border-slate-800 dark:bg-slate-950/80 print:hidden">
       <div className="mb-8 flex items-center gap-2.5 px-2">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0f1f3d]">
-          <img src={brasaoCbmgo} alt="Brasão do CBM-GO" className="h-9 w-9 object-contain" />
+          <img src={brasaoCbmgo} alt="Brasão da ASPAR" className="h-9 w-9 object-contain" />
         </div>
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">{TITULO_ESFERA[esfera] || 'Captação'} - CBMGO</p>

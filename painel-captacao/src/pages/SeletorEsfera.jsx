@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { LuLandmark, LuBuilding2 } from 'react-icons/lu';
 import { useParlamentaresGO, filtrarParlamentaresPorEsfera } from '../lib/data.js';
 import ScrollReveal from '../components/ScrollReveal.jsx';
-import brasaoCbmgo from '../assets/brasao-cbmgo.png';
+import brasaoCbmgo from '../assets/brasao-aspar.png';
 
 function Caixa({ to, icon: Icon, titulo, descricao, qtdParlamentares }) {
   return (
@@ -33,7 +33,7 @@ export default function SeletorEsfera() {
     <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 py-10 dark:bg-slate-950">
       <ScrollReveal className="mb-8 flex flex-col items-center text-center">
         <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-xl bg-[#0f1f3d]">
-          <img src={brasaoCbmgo} alt="Brasão do CBM-GO" className="h-12 w-12 object-contain" />
+          <img src={brasaoCbmgo} alt="Brasão da ASPAR" className="h-12 w-12 object-contain" />
         </div>
         <h1 className="text-xl font-semibold text-slate-900 dark:text-white">Painel de Captação — CBMGO</h1>
         <p className="mt-1 text-sm text-slate-400">Escolha a esfera de captação pra continuar.</p>
