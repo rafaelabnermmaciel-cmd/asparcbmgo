@@ -1,0 +1,31 @@
+name: Probe Gabinete Temp
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Site principal - perfil do deputado 204390 (Prof Alcides)
+        run: |
+          set -x
+          UA="painel-captacao-cbmgo/1.0 (uso interno, sem fins comerciais)"
+          curl -sS --max-time 25 -A "$UA" -L "https://www.camara.leg.br/deputados/204390" -o /tmp/perfil.html
+          wc -c /tmp/perfil.html
+          echo "--- trechos com 'abinete' ---"
+          grep -o -i '.\{40\}abinete.\{150\}' /tmp/perfil.html | head -c 4000 || echo "nenhuma ocorrencia"
+          echo "--- trechos com 'ecret' (secretario/secretaria) ---"
+          grep -o -i '.\{40\}ecret.\{150\}' /tmp/perfil.html | head -c 4000 || echo "nenhuma ocorrencia"
+          echo "--- links encontrados na pagina ---"
+          grep -o -i 'href="[^"]*"' /tmp/perfil.html | sort -u | head -c 4000
+
+      - name: Dados abertos - endpoint de secretarios (se existir)
+        run: |
+          set -x
+          UA="painel-captacao-cbmgo/1.0 (uso interno, sem fins comerciais)"
+          curl -sS --max-time 25 -A "$UA" "https://dadosabertos.camara.leg.br/api/v2/deputados/204390" -o /tmp/dados.json
+          wc -c /tmp/dados.json
+          cat /tmp/dados.json | head -c 2000
+          echo
