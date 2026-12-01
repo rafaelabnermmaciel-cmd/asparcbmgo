@@ -168,6 +168,32 @@ create table if not exists assessores (
   criado_em timestamptz not null default now()
 );
 
+alter table assessores drop constraint if exists assessores_parlamentar_telefone_key;
+alter table assessores add constraint assessores_parlamentar_telefone_key unique (parlamentar_key, telefone);
+
+-- Carga inicial dos assessores de gabinete (nomes conferidos contra o rol oficial de pessoal de
+-- gabinete em camara.leg.br/deputados/{id}/pessoal-gabinete — ver observações abaixo nos casos
+-- em que não foi possível confirmar).
+insert into assessores (parlamentar_key, nome, cargo, telefone, observacoes) values
+  ('camara:204390', 'Eleonora Adjuto e Campos', 'Chefe de Gabinete', '(61) 98175-5718', ''),
+  ('camara:204390', 'Marcos Vinícius da Conceição Prata Júnior', 'Assessor', '(61) 99835-0738', ''),
+  ('camara:204390', 'Luisa', 'Agenda', '(62) 99322-4200', 'Nome não encontrado no rol oficial de gabinete do site da Câmara — conferir com o parlamentar se ela está formalmente no quadro.'),
+  ('camara:121948', 'Eriton Orlando de Oliveira Beckenkamp', 'Chefe de Gabinete', '(61) 98428-4713', ''),
+  ('camara:121948', 'Leidiane Matias de Souza', 'Assessora', '(61) 99343-2544', ''),
+  ('camara:121948', 'Elén Fernanda de Jesus Aguiar', 'Assessora', '(62) 98651-4131', ''),
+  ('camara:121948', 'Kelyany Dayse Nunes de Lima Ribeiro', 'Assessoria de Mídia', '(61) 99626-9594', ''),
+  ('camara:178876', 'Maria José dos Santos Jaime', 'Chefe de Gabinete', '(61) 99909-6645', 'Nome provável — achado como "Zezé" (apelido comum de Maria José) no rol oficial; não há telefone no site pra confirmar 100%. Conferir com o parlamentar.'),
+  ('camara:220566', 'Sandra Neres', 'Assessora Orçamentária', '(61) 98147-6644', 'Nome não encontrado no rol oficial de gabinete do site da Câmara — conferir com o parlamentar se ela está formalmente no quadro.'),
+  ('camara:220566', 'Matheus Vasconcelos da Silva', 'Assessor', '(62) 99846-8884', ''),
+  ('camara:220566', 'André Silva Nunes', 'Assessor de Agenda', '(61) 98170-2755', ''),
+  ('camara:220571', 'Gabriella Borges Taveira', 'Assessora', '(61) 99902-9808', ''),
+  ('camara:220571', 'Marcello Nogueira Cruvinel', 'Chefe de Gabinete', '(61) 98420-1888', ''),
+  ('camara:220571', 'Alethea Patricia Soares Santos Pereira', 'Assessora Legislativa', '(61) 98209-5115', 'Nome completo provável — achada no rol oficial como "Patricia Soares" dentro de um nome maior. Conferir com o parlamentar.')
+on conflict (parlamentar_key, telefone) do update set
+  nome = excluded.nome,
+  cargo = excluded.cargo,
+  observacoes = excluded.observacoes;
+
 -- 4) CAPTAÇÕES ----------------------------------------------------------------
 create table if not exists captacoes (
   id bigint generated always as identity primary key,
