@@ -1,0 +1,30 @@
+name: Probe Notion Temp
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Busca pagina publica do Notion e procura dados embutidos
+        run: |
+          set -x
+          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36"
+          URL="https://buttoned-part-036.notion.site/2a3b2d5a251680bc81ddcd83cdf200d2?v=2a3b2d5a25168113a89e000c7ba392d3"
+          code=$(curl -sS --max-time 25 -A "$UA" -o /tmp/notion.html -w '%{http_code}' -L "$URL" || echo ERR)
+          echo "=== HTTP $code, $(wc -c < /tmp/notion.html) bytes ==="
+          echo "=== procurando bloco de dados (recordMap/pageChunk) ==="
+          grep -o 'window\.__INITIAL_DATA__[^<]*' /tmp/notion.html | head -c 2000; echo
+          grep -oE '"page_id"\s*:\s*"[^"]*"' /tmp/notion.html | head -5
+          echo "=== primeiros 1500 chars do html ==="
+          head -c 1500 /tmp/notion.html; echo
+          echo "=== tentando api publica de load-page-chunk ==="
+          PAGE_ID="2a3b2d5a251680bc81ddcd83cdf200d2"
+          curl -sS --max-time 25 -A "$UA" -X POST "https://buttoned-part-036.notion.site/api/v3/loadPageChunk" \
+            -H "Content-Type: application/json" \
+            -d "{\"pageId\":\"$PAGE_ID\",\"limit\":100,\"cursor\":{\"stack\":[]},\"chunkNumber\":0,\"verticalColumns\":false}" \
+            -o /tmp/chunk.json
+          echo "=== chunk: $(wc -c < /tmp/chunk.json) bytes ==="
+          head -c 1500 /tmp/chunk.json; echo
