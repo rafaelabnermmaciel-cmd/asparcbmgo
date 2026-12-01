@@ -8,27 +8,29 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Pessoal do gabinete - 204390 (Prof Alcides) - busca nomes conhecidos
+      - name: Lista completa do pessoal de gabinete dos 5 deputados
         run: |
           set -x
           UA="painel-captacao-cbmgo/1.0 (uso interno, sem fins comerciais)"
-          curl -sS --max-time 25 -A "$UA" -L "https://www.camara.leg.br/deputados/204390/pessoal-gabinete?ano=2026" -o /tmp/p1.html
-          wc -c /tmp/p1.html
+          for id in 204390 121948 178876 220566 220571; do
+            curl -sS --max-time 25 -A "$UA" -L "https://www.camara.leg.br/deputados/$id/pessoal-gabinete?ano=2026" -o /tmp/p_$id.html
+            echo "=== deputado $id: $(wc -c < /tmp/p_$id.html) bytes ==="
+          done
           python3 - <<'PYEOF'
           import re
-          html = open('/tmp/p1.html', encoding='utf-8', errors='replace').read()
-          html = re.sub(r'<script[\s\S]*?</script>', '', html)
-          html = re.sub(r'<style[\s\S]*?</style>', '', html)
-          text = re.sub(r'<[^>]+>', ' ', html)
-          text = re.sub(r'&nbsp;', ' ', text)
-          text = re.sub(r'[ \t]+', ' ', text)
-          text = re.sub(r'\n\s*\n+', '\n', text)
-          lines = [l.strip() for l in text.split('\n') if l.strip()]
-          print("total linhas de texto:", len(lines))
-          for termo in ['Eleonora', 'Marcus', 'Luisa', 'Secret', 'Cargo', 'Função', 'Chefe de Gabinete']:
-              achou = [i for i, l in enumerate(lines) if termo.lower() in l.lower()]
-              print(f"--- '{termo}': {len(achou)} ocorrencia(s), linhas {achou[:5]} ---")
-              for i in achou[:3]:
-                  ini = max(0, i-3)
-                  print('   ', ' | '.join(lines[ini:i+4]))
+          for id in [204390, 121948, 178876, 220566, 220571]:
+              html = open(f'/tmp/p_{id}.html', encoding='utf-8', errors='replace').read()
+              html = re.sub(r'<script[\s\S]*?</script>', '', html)
+              html = re.sub(r'<style[\s\S]*?</style>', '', html)
+              text = re.sub(r'<[^>]+>', ' ', html)
+              text = re.sub(r'&nbsp;', ' ', text)
+              text = re.sub(r'[ \t]+', ' ', text)
+              lines = [l.strip() for l in text.split('\n') if l.strip()]
+              # junta tudo numa string só pra procurar o padrao "NOME EM CAIXA ALTA | TIPO DE CARGO | CODIGO | Desde DATA"
+              blob = ' | '.join(lines)
+              padrao = re.compile(r'([A-ZÀ-Ú][A-ZÀ-Ú \.\-\']{6,60}) \| (SECRET[ÁA]RIO PARLAMENTAR|CARGO DE NATUREZA ESPECIAL) \| ([A-Z0-9]+) \| Desde (\d{2}/\d{2}/\d{4})')
+              achados = padrao.findall(blob)
+              print(f"=== deputado {id}: {len(achados)} pessoa(s) encontrada(s) ===")
+              for nome, tipo, codigo, data in achados:
+                  print(f"  {nome.strip()} | {tipo} {codigo} | desde {data}")
           PYEOF
