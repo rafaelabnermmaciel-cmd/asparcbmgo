@@ -177,7 +177,7 @@ alter table assessores add constraint assessores_parlamentar_telefone_key unique
 insert into assessores (parlamentar_key, nome, cargo, telefone, observacoes) values
   ('camara:204390', 'Eleonora Adjuto e Campos', 'Chefe de Gabinete', '(61) 98175-5718', ''),
   ('camara:204390', 'Marcos Vinícius da Conceição Prata Júnior', 'Assessor', '(61) 99835-0738', ''),
-  ('camara:204390', 'Luisa', 'Agenda', '(62) 99322-4200', 'Nome não encontrado no rol oficial de gabinete do site da Câmara — conferir com o parlamentar se ela está formalmente no quadro.'),
+  ('camara:204390', 'Luzia', 'Agenda', '(62) 99322-4200', ''),
   ('camara:121948', 'Eriton Orlando de Oliveira Beckenkamp', 'Chefe de Gabinete', '(61) 98428-4713', ''),
   ('camara:121948', 'Leidiane Matias de Souza', 'Assessora', '(61) 99343-2544', ''),
   ('camara:121948', 'Elén Fernanda de Jesus Aguiar', 'Assessora', '(62) 98651-4131', ''),
