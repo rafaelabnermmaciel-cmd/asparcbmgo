@@ -176,6 +176,11 @@ alter table assessores add constraint assessores_parlamentar_telefone_key unique
 -- nos casos em que não foi possível confirmar). O Senado não disponibiliza publicamente um rol
 -- equivalente por gabinete, então os assessores dos senadores ficaram com o nome como informado,
 -- sem conferência contra fonte oficial.
+--
+-- Limpeza de linhas duplicadas com acento quebrado (texto colado com encoding errado antes do
+-- BOM ser adicionado neste arquivo) — ficam com "Ã" no meio de onde devia ter acento, e como o
+-- texto é diferente do correto elas não caem no "on conflict" abaixo, duplicando a linha.
+delete from assessores where nome ~ 'Ã' or cargo ~ 'Ã';
 insert into assessores (parlamentar_key, nome, cargo, telefone, observacoes) values
   ('camara:204390', 'Eleonora Adjuto e Campos', 'Chefe de Gabinete', '(61) 98175-5718', ''),
   ('camara:204390', 'Marcos Vinícius da Conceição Prata Júnior', 'Assessor de Agenda', '(61) 99835-0738', ''),
@@ -489,6 +494,9 @@ alter table destinacoes_loa add constraint destinacoes_loa_chave_unica unique (p
 -- Visitas – Pleitos 2027" (ASPAR, 25/11/2026). Alguns parlamentares da planilha de 2026 ainda
 -- não têm objeto/local/valor definido (ficaram só com a ação "21º BBM" e tudo em branco) —
 -- esses não entraram aqui, só os que já têm destinação concreta.
+--
+-- Mesma limpeza de duplicata por acento quebrado do bloco de assessores acima.
+delete from destinacoes_loa where objeto ~ 'Ã' or municipio ~ 'Ã' or acao ~ 'Ã' or etapa ~ 'Ã' or observacoes ~ 'Ã';
 insert into destinacoes_loa (parlamentar_key, ano_loa, objeto, municipio, valor, acao, etapa, observacoes, processo_sei) values
   ('camara:220570', 2026, 'Construção do Posto Avançado', 'Alexânia', 1200000, 'Negociação com prefeito via saúde', 'Publicado na LOA', 'Em contato com o Prefeito, foi informado que a previsão para término da licitação é no mês de agosto.', 'Não tem'),
   ('camara:220566', 2026, 'Extensão do Quartel', 'Valparaíso', 1200000, 'Transferência especial', 'Ofício de Confirmação Recebido', 'Será feito o remanejamento da emenda em agosto.', 'Não tem específico da emenda'),

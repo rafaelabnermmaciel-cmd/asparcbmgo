@@ -95,16 +95,18 @@ export default function Dashboard() {
   const { theme } = useTheme();
   const quartelDoMilitar = quarteis.find((q) => q.id === quartelId);
 
-  const anosLoaDisponiveis = useMemo(() => [...new Set(destinacoes.map((d) => d.ano_loa))].sort((a, b) => b - a), [destinacoes]);
-  const [anoLoaSelecionado, setAnoLoaSelecionado] = useState(null);
-  const anoLoaAtivo = anoLoaSelecionado ?? anosLoaDisponiveis[0] ?? null;
-  const destinacoesDoAnoLoa = useMemo(() => destinacoes.filter((d) => d.ano_loa === anoLoaAtivo), [destinacoes, anoLoaAtivo]);
-  const totalPleiteadoLoa = destinacoesDoAnoLoa.reduce((s, d) => s + (d.valor || 0), 0);
-  const totalConfirmadoLoa = destinacoesDoAnoLoa.filter((d) => ETAPAS_CONFIRMADAS_LOA.includes(d.etapa)).reduce((s, d) => s + (d.valor || 0), 0);
-
   const captacoes = useMemo(() => filtrarCaptacoesPorEsfera(todasCaptacoes, parlamentares, esfera), [todasCaptacoes, parlamentares, esfera]);
 
   const [anoSelecionado, setAnoSelecionado] = useState('todos');
+
+  // Mesmo seletor "Ano" do topo controla as destinações LOA — "Todos" soma todo mundo, um ano
+  // específico filtra só pra ele (sem opção própria, pra não ficar dois seletores de ano juntos).
+  const destinacoesDoAnoLoa = useMemo(
+    () => (anoSelecionado === 'todos' ? destinacoes : destinacoes.filter((d) => String(d.ano_loa) === anoSelecionado)),
+    [destinacoes, anoSelecionado]
+  );
+  const totalPleiteadoLoa = destinacoesDoAnoLoa.reduce((s, d) => s + (d.valor || 0), 0);
+  const totalConfirmadoLoa = destinacoesDoAnoLoa.filter((d) => ETAPAS_CONFIRMADAS_LOA.includes(d.etapa)).reduce((s, d) => s + (d.valor || 0), 0);
 
   // Anos pra filtrar sempre incluem o atual + os 2 seguintes (pra já dar pra escolher um ano
   // futuro mesmo sem nenhuma captação lançada nele ainda), mais qualquer ano que já tenha
@@ -205,18 +207,9 @@ export default function Dashboard() {
 
       {!ehMilitar && destinacoesDoAnoLoa.length > 0 && (
         <ScrollReveal delay={0.08} className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-              <LuBanknote className="h-4 w-4 text-red-500" /> Destinações de emenda (LOA)
-            </p>
-            <div className="flex gap-1.5">
-              {anosLoaDisponiveis.map((ano) => (
-                <button key={ano} type="button" onClick={() => setAnoLoaSelecionado(ano)} className={`rounded-full px-3 py-1 text-xs font-medium ${anoLoaAtivo === ano ? 'bg-red-600 text-white' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>
-                  {ano}
-                </button>
-              ))}
-            </div>
-          </div>
+          <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+            <LuBanknote className="h-4 w-4 text-red-500" /> Destinações de emenda (LOA) <span className="font-normal text-slate-400">— {anoSelecionado === 'todos' ? 'todos os anos' : anoSelecionado}</span>
+          </p>
           <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
             <StatCard dense valueSize="text-2xl" label="Total pleiteado" value={fmtRCompact(totalPleiteadoLoa)} icon={<LuBanknote />} accent="red" />
             <StatCard dense valueSize="text-2xl" label="Total confirmado" value={fmtRCompact(totalConfirmadoLoa)} icon={<LuFlag />} accent="emerald" />
