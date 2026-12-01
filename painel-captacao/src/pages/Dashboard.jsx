@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, LabelList } from 'recharts';
 import { LuBanknote, LuHandshake, LuTrophy, LuTriangleAlert, LuUsers, LuCalendarCheck, LuFlag, LuSnowflake } from 'react-icons/lu';
-import { useCaptacoes, useQuarteis, useEventos, useParlamentaresGO, filtrarCaptacoesPorEsfera, STATUS_TERMINAL } from '../lib/data.js';
+import { useCaptacoes, useQuarteis, useEventos, useParlamentaresGO, useDestinacoesLoa, filtrarCaptacoesPorEsfera, STATUS_TERMINAL } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
 import { computeQuartelRanking, rankPorCaptacao, rankPorArticulacao } from '../lib/ranking.js';
 import { useTheme } from '../lib/theme.jsx';
@@ -26,6 +26,11 @@ function fmtRCompact(v) {
 function anoDe(dataIso) {
   return dataIso ? dataIso.slice(0, 4) : null;
 }
+
+// Etapas de destinações LOA que já passaram do estágio de "pedido" (emenda confirmada,
+// publicada ou em execução) — o resto (ofício aguardando, via 8535, não consta no BI, não vai
+// destinar) ainda conta só como pleiteado, não como confirmado. Ver supabase/schema.sql.
+const ETAPAS_CONFIRMADAS_LOA = ['Emenda confirmada', 'Publicado na LOA', 'Ofício de Confirmação Recebido', 'Em processo de compra/licitação', 'Objeto recebido'];
 
 function ChartCard({ title, sub, icon: Icon, children }) {
   return (
@@ -86,8 +91,16 @@ export default function Dashboard() {
   const { loading: loadingQuarteis, quarteis } = useQuarteis();
   const { parlamentares } = useParlamentaresGO();
   const { eventos } = useEventos();
+  const { destinacoes } = useDestinacoesLoa();
   const { theme } = useTheme();
   const quartelDoMilitar = quarteis.find((q) => q.id === quartelId);
+
+  const anosLoaDisponiveis = useMemo(() => [...new Set(destinacoes.map((d) => d.ano_loa))].sort((a, b) => b - a), [destinacoes]);
+  const [anoLoaSelecionado, setAnoLoaSelecionado] = useState(null);
+  const anoLoaAtivo = anoLoaSelecionado ?? anosLoaDisponiveis[0] ?? null;
+  const destinacoesDoAnoLoa = useMemo(() => destinacoes.filter((d) => d.ano_loa === anoLoaAtivo), [destinacoes, anoLoaAtivo]);
+  const totalPleiteadoLoa = destinacoesDoAnoLoa.reduce((s, d) => s + (d.valor || 0), 0);
+  const totalConfirmadoLoa = destinacoesDoAnoLoa.filter((d) => ETAPAS_CONFIRMADAS_LOA.includes(d.etapa)).reduce((s, d) => s + (d.valor || 0), 0);
 
   const captacoes = useMemo(() => filtrarCaptacoesPorEsfera(todasCaptacoes, parlamentares, esfera), [todasCaptacoes, parlamentares, esfera]);
 
@@ -189,6 +202,28 @@ export default function Dashboard() {
         <StatCard dense valueSize="text-2xl" label="Articulações cadastradas" value={totalArticulacoes} icon={<LuHandshake />} accent="indigo" />
         <StatCard dense valueSize="text-2xl" label="Reuniões registradas" value={totalReunioes} icon={<LuCalendarCheck />} accent="rose" />
       </ScrollReveal>
+
+      {!ehMilitar && destinacoesDoAnoLoa.length > 0 && (
+        <ScrollReveal delay={0.08} className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+              <LuBanknote className="h-4 w-4 text-red-500" /> Destinações de emenda (LOA)
+            </p>
+            <div className="flex gap-1.5">
+              {anosLoaDisponiveis.map((ano) => (
+                <button key={ano} type="button" onClick={() => setAnoLoaSelecionado(ano)} className={`rounded-full px-3 py-1 text-xs font-medium ${anoLoaAtivo === ano ? 'bg-red-600 text-white' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>
+                  {ano}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <StatCard dense valueSize="text-2xl" label="Total pleiteado" value={fmtRCompact(totalPleiteadoLoa)} icon={<LuBanknote />} accent="red" />
+            <StatCard dense valueSize="text-2xl" label="Total confirmado" value={fmtRCompact(totalConfirmadoLoa)} icon={<LuFlag />} accent="emerald" />
+            <StatCard dense valueSize="text-2xl" label="Destinações" value={destinacoesDoAnoLoa.length} icon={<LuHandshake />} accent="indigo" />
+          </div>
+        </ScrollReveal>
+      )}
 
       {!ehMilitar && (
       <ScrollReveal delay={0.12} className="mt-6 grid gap-4 lg:grid-cols-2">

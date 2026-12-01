@@ -1,4 +1,4 @@
--- ============================================================================
+﻿-- ============================================================================
 -- Painel de Captação (CBM-GO) — script de configuração do banco Supabase.
 --
 -- Como usar: Supabase → seu projeto → menu "SQL Editor" → "New query" → cole ESTE ARQUIVO
