@@ -171,9 +171,11 @@ create table if not exists assessores (
 alter table assessores drop constraint if exists assessores_parlamentar_telefone_key;
 alter table assessores add constraint assessores_parlamentar_telefone_key unique (parlamentar_key, telefone);
 
--- Carga inicial dos assessores de gabinete (nomes conferidos contra o rol oficial de pessoal de
--- gabinete em camara.leg.br/deputados/{id}/pessoal-gabinete — ver observações abaixo nos casos
--- em que não foi possível confirmar).
+-- Carga inicial dos assessores de gabinete. Os da Câmara foram conferidos contra o rol oficial
+-- de pessoal de gabinete em camara.leg.br/deputados/{id}/pessoal-gabinete (ver observações acima
+-- nos casos em que não foi possível confirmar). O Senado não disponibiliza publicamente um rol
+-- equivalente por gabinete, então os assessores dos senadores ficaram com o nome como informado,
+-- sem conferência contra fonte oficial.
 insert into assessores (parlamentar_key, nome, cargo, telefone, observacoes) values
   ('camara:204390', 'Eleonora Adjuto e Campos', 'Chefe de Gabinete', '(61) 98175-5718', ''),
   ('camara:204390', 'Marcos Vinícius da Conceição Prata Júnior', 'Assessor', '(61) 99835-0738', ''),
@@ -188,7 +190,15 @@ insert into assessores (parlamentar_key, nome, cargo, telefone, observacoes) val
   ('camara:220566', 'André Silva Nunes', 'Assessor de Agenda', '(61) 98170-2755', ''),
   ('camara:220571', 'Gabriella Borges Taveira', 'Assessora', '(61) 99902-9808', ''),
   ('camara:220571', 'Marcello Nogueira Cruvinel', 'Chefe de Gabinete', '(61) 98420-1888', ''),
-  ('camara:220571', 'Alethea Patricia Soares Santos Pereira (Patricia)', 'Assessora Legislativa', '(61) 98209-5115', '')
+  ('camara:220571', 'Alethea Patricia Soares Santos Pereira (Patricia)', 'Assessora Legislativa', '(61) 98209-5115', ''),
+  ('senado:5895', 'Victor de Oliveira', 'Assessor de Orçamento', '(62) 98134-2018', ''),
+  ('senado:5895', 'Murilo Arrais', 'Chefe de Gabinete', '(62) 98201-0439', ''),
+  ('senado:5895', 'Luma', 'Assessora Legislativa', '(16) 98159-7803', ''),
+  ('senado:5899', 'Maze', 'Assessora de Orçamento', '(61) 98636-3103', ''),
+  ('senado:5899', 'Taiza', 'Agenda (Brasília)', '(61) 98493-7709', ''),
+  ('senado:5070', 'Leandro Miranda', 'Chefe de Gabinete', '(61) 98175-5671', ''),
+  ('senado:5070', 'Fabi', 'Assessora Legislativa', '(61) 98642-1255', ''),
+  ('senado:5070', 'Renata', 'Assessora Legislativa', '(61) 99808-1611', '')
 on conflict (parlamentar_key, telefone) do update set
   nome = excluded.nome,
   cargo = excluded.cargo,
