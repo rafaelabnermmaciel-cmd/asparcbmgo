@@ -1,0 +1,30 @@
+name: Probe Senado Gabinete Temp
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Explora perfil dos senadores e procura links de gabinete/pessoal
+        run: |
+          set -x
+          UA="painel-captacao-cbmgo/1.0 (uso interno, sem fins comerciais)"
+          for id in 5895 5899 5070; do
+            curl -sS --max-time 25 -A "$UA" -L "https://www25.senado.leg.br/web/senadores/senador/-/perfil/$id" -o /tmp/s_$id.html
+            echo "=== senador $id perfil: $(wc -c < /tmp/s_$id.html) bytes ==="
+          done
+          echo "=== procurando links relevantes (gabinete, pessoal, secretari) ==="
+          grep -oiE 'href="[^"]*(gabinete|pessoal|secretari|equipe|assessor)[^"]*"' /tmp/s_*.html | sort -u || echo "nenhum link encontrado"
+          echo "=== tentando endpoint de dados abertos (bio) ==="
+          for id in 5895 5899 5070; do
+            curl -sS --max-time 25 -A "$UA" "https://legis.senado.leg.br/dadosabertos/senador/$id.json" -o /tmp/bio_$id.json
+            echo "=== bio $id: $(wc -c < /tmp/bio_$id.json) bytes ==="
+            head -c 500 /tmp/bio_$id.json; echo
+          done
+          echo "=== tentando portal transparencia (quadro de pessoal) ==="
+          curl -sS --max-time 25 -A "$UA" -L "https://www12.senado.leg.br/transparencia/pessoal" -o /tmp/transp.html
+          echo "transp bytes: $(wc -c < /tmp/transp.html)"
+          grep -oiE 'href="[^"]*"' /tmp/transp.html | grep -iE 'pessoal|gabinete|secretari' | sort -u | head -30
