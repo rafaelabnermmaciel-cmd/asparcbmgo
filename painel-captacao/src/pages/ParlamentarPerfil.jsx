@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { LuBanknote, LuUserRound, LuPencil, LuTrash2, LuChevronDown, LuChevronUp, LuInstagram, LuTriangleAlert, LuArrowUpRight, LuLandmark } from 'react-icons/lu';
-import { useParlamentaresGO, useResultadosEleitorais, useComissoesGO, useStakeholders, useAssessores, useQuarteis, useMilitares, useCaptacoes, useEventos, initials, esferaDoCasa, STATUS_CAPTACAO } from '../lib/data.js';
+import { useParlamentaresGO, useResultadosEleitorais, useComissoesGO, useStakeholders, useAssessores, useDestinacoesLoa, useQuarteis, useMilitares, useCaptacoes, useEventos, initials, esferaDoCasa, STATUS_CAPTACAO } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
 import ScrollReveal from '../components/ScrollReveal.jsx';
 import EmptyState from '../components/EmptyState.jsx';
@@ -212,6 +212,58 @@ function Assessores({ lista, onAdicionar, onEditar, onExcluir }) {
   );
 }
 
+// Acompanhamento macro de emendas (UR/ABTF/ABTS/obras) por ano orçamentário — importado
+// periodicamente das planilhas da assessoria, não é cadastro do dia a dia do captador (por
+// isso é só leitura aqui, diferente de Assessores/Stakeholders/Captações).
+function DestinacoesLoa({ lista }) {
+  const porAno = useMemo(() => {
+    const mapa = new Map();
+    for (const d of lista) {
+      const grupo = mapa.get(d.ano_loa) || [];
+      grupo.push(d);
+      mapa.set(d.ano_loa, grupo);
+    }
+    return [...mapa.entries()].sort((a, b) => b[0] - a[0]);
+  }, [lista]);
+
+  if (!lista?.length) return null;
+
+  return (
+    <ScrollReveal delay={0.23} className="mt-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+        <LuLandmark className="h-4 w-4 text-red-500" /> Destinações de emenda (LOA)
+      </p>
+      <div className="mt-4 flex flex-col gap-5">
+        {porAno.map(([ano, itens]) => (
+          <div key={ano}>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">LOA {ano}</p>
+            <div className="mt-2 flex flex-col gap-2">
+              {itens.map((d) => (
+                <div key={d.id} className="rounded-xl border border-slate-100 p-3 dark:border-slate-800">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                        {d.objeto || '—'} {d.municipio && <span className="font-normal text-slate-400">· {d.municipio}</span>}
+                      </p>
+                      <p className="mt-0.5 text-xs text-slate-500">{d.valor ? `${fmtR(d.valor)} previsto` : 'sem valor definido'}</p>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">{d.etapa}</span>
+                  </div>
+                  <div className="mt-2 grid grid-cols-1 gap-2 text-xs text-slate-500 sm:grid-cols-2">
+                    {d.acao && <p><span className="font-medium text-slate-400">Ação/responsável:</span> {d.acao}</p>}
+                    {d.processo_sei && d.processo_sei !== 'Não tem' && <p><span className="font-medium text-slate-400">Processo SEI:</span> {d.processo_sei}</p>}
+                  </div>
+                  {d.observacoes && <p className="mt-2 text-xs text-slate-500">{d.observacoes}</p>}
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </ScrollReveal>
+  );
+}
+
 const NOME_CASA = {
   senado: 'Senado Federal (Brasília/DF)',
   camara: 'Câmara dos Deputados (Brasília/DF)',
@@ -238,6 +290,7 @@ export default function ParlamentarPerfil() {
   const { comissoes } = useComissoesGO();
   const { stakeholders, updateStakeholder, removeStakeholder } = useStakeholders();
   const { assessores, addAssessor, updateAssessor, removeAssessor } = useAssessores();
+  const { destinacoes } = useDestinacoesLoa();
   const { quarteis } = useQuarteis();
   const { militares } = useMilitares();
   const { captacoes, updateCaptacao, removeCaptacao } = useCaptacoes();
@@ -266,6 +319,10 @@ export default function ParlamentarPerfil() {
   const captacoesDoParlamentar = useMemo(
     () => (p ? captacoes.filter((c) => c.parlamentarNome === p.nome).sort((a, b) => STATUS_CAPTACAO.indexOf(b.status) - STATUS_CAPTACAO.indexOf(a.status)) : []),
     [captacoes, p]
+  );
+  const destinacoesDoParlamentar = useMemo(
+    () => destinacoes.filter((d) => d.parlamentar_key === parlamentarKey).sort((a, b) => b.ano_loa - a.ano_loa),
+    [destinacoes, parlamentarKey]
   );
 
   async function excluirStakeholder(s) {
@@ -529,6 +586,8 @@ export default function ParlamentarPerfil() {
           <p className="mt-2 text-xs text-slate-400">Nenhuma captação cadastrada com este parlamentar ainda.</p>
         )}
       </ScrollReveal>
+
+      {ehAssessoria && <DestinacoesLoa lista={destinacoesDoParlamentar} />}
     </div>
   );
 }

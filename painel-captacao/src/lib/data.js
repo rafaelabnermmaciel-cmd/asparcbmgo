@@ -236,6 +236,45 @@ export function useAssessores() {
   return { loading: state.loading, assessores: state.assessores, addAssessor, updateAssessor, removeAssessor };
 }
 
+// Destinações de emenda (LOA) por parlamentar — acompanhamento macro de UR/ABTF/ABTS/obras
+// pleiteadas ou já destinadas pra cada ano orçamentário (2026, 2027...), importado das planilhas
+// da assessoria. Só a assessoria parlamentar vê (RLS, ver supabase/schema.sql).
+export function useDestinacoesLoa() {
+  const [state, setState] = useState({ loading: true, destinacoes: [] });
+
+  const recarregar = useCallback(async () => {
+    if (!supabaseConfigurado) { setState({ loading: false, destinacoes: [] }); return; }
+    try {
+      setState({ loading: false, destinacoes: await fetchAllRows('destinacoes_loa', 'id') });
+    } catch (err) {
+      console.warn('[data] falha ao carregar destinações LOA:', err.message);
+      setState({ loading: false, destinacoes: [] });
+    }
+  }, []);
+
+  useEffect(() => { recarregar(); }, [recarregar]);
+
+  const addDestinacaoLoa = useCallback(async (d) => {
+    const { error } = await supabase.from('destinacoes_loa').insert(d);
+    if (error) throw new Error(error.message);
+    await recarregar();
+  }, [recarregar]);
+
+  const updateDestinacaoLoa = useCallback(async (id, patch) => {
+    const { error } = await supabase.from('destinacoes_loa').update(patch).eq('id', id);
+    if (error) throw new Error(error.message);
+    await recarregar();
+  }, [recarregar]);
+
+  const removeDestinacaoLoa = useCallback(async (id) => {
+    const { error } = await supabase.from('destinacoes_loa').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+    await recarregar();
+  }, [recarregar]);
+
+  return { loading: state.loading, destinacoes: state.destinacoes, addDestinacaoLoa, updateDestinacaoLoa, removeDestinacaoLoa };
+}
+
 // Único dado compartilhado entre quartéis: se já existe articulação em andamento com um
 // parlamentar — sem dizer qual quartel, nem nenhum outro detalhe (ver
 // parlamentares_com_articulacao_ativa() em supabase/schema.sql, uma função "security definer"
