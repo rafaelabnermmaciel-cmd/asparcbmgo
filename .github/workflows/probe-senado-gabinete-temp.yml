@@ -8,23 +8,27 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Explora perfil dos senadores e procura links de gabinete/pessoal
+      - name: Procura dataset de quadro de pessoal / secretarios parlamentares do Senado
         run: |
           set -x
           UA="painel-captacao-cbmgo/1.0 (uso interno, sem fins comerciais)"
-          for id in 5895 5899 5070; do
-            curl -sS --max-time 25 -A "$UA" -L "https://www25.senado.leg.br/web/senadores/senador/-/perfil/$id" -o /tmp/s_$id.html
-            echo "=== senador $id perfil: $(wc -c < /tmp/s_$id.html) bytes ==="
+          for url in \
+            "https://www12.senado.leg.br/transparencia" \
+            "https://www12.senado.leg.br/transparencia/dados-abertos" \
+            "https://www12.senado.leg.br/transparencia/gestao-de-pessoas" \
+            "https://www12.senado.leg.br/transparencia/servidores" \
+            "https://dadosabertos.senado.leg.br" \
+          ; do
+            code=$(curl -sS --max-time 20 -A "$UA" -o /tmp/try.html -w '%{http_code}' -L "$url" || echo ERR)
+            echo "=== $url -> HTTP $code, $(wc -c < /tmp/try.html 2>/dev/null || echo 0) bytes ==="
+            grep -oiE 'href="[^"]*"' /tmp/try.html 2>/dev/null | grep -iE 'pessoal|gabinete|secretari|servidor|lotac' | sort -u | head -15
           done
-          echo "=== procurando links relevantes (gabinete, pessoal, secretari) ==="
-          grep -oiE 'href="[^"]*(gabinete|pessoal|secretari|equipe|assessor)[^"]*"' /tmp/s_*.html | sort -u || echo "nenhum link encontrado"
-          echo "=== tentando endpoint de dados abertos (bio) ==="
-          for id in 5895 5899 5070; do
-            curl -sS --max-time 25 -A "$UA" "https://legis.senado.leg.br/dadosabertos/senador/$id.json" -o /tmp/bio_$id.json
-            echo "=== bio $id: $(wc -c < /tmp/bio_$id.json) bytes ==="
-            head -c 500 /tmp/bio_$id.json; echo
+          echo "=== busca no google-ish: tentando endpoint csv conhecido ==="
+          for url in \
+            "https://www12.senado.leg.br/transparencia/dados-abertos/dados-abertos-pessoal/quadro-de-pessoal" \
+            "https://www12.senado.leg.br/transparencia/arquivos/quadro-pessoal.csv" \
+          ; do
+            code=$(curl -sS --max-time 20 -A "$UA" -o /tmp/try2 -w '%{http_code}' -L "$url" || echo ERR)
+            echo "=== $url -> HTTP $code, $(wc -c < /tmp/try2 2>/dev/null || echo 0) bytes ==="
+            head -c 300 /tmp/try2 2>/dev/null; echo
           done
-          echo "=== tentando portal transparencia (quadro de pessoal) ==="
-          curl -sS --max-time 25 -A "$UA" -L "https://www12.senado.leg.br/transparencia/pessoal" -o /tmp/transp.html
-          echo "transp bytes: $(wc -c < /tmp/transp.html)"
-          grep -oiE 'href="[^"]*"' /tmp/transp.html | grep -iE 'pessoal|gabinete|secretari' | sort -u | head -30
