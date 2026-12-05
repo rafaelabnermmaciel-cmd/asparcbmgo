@@ -8,6 +8,7 @@ import EmptyState from '../components/EmptyState.jsx';
 import { inputClass, labelClass, btnPrimary, btnGhost, btnDanger, fmtR, statusBadgeClass, EdicaoCaptacao } from '../components/CaptacaoForm.jsx';
 import { AlertaParado, LinhaDoTempo } from '../components/CaptacaoTimeline.jsx';
 import { FormularioStakeholder } from '../components/StakeholderForm.jsx';
+import DestinacaoLoaCard from '../components/DestinacaoLoaCard.jsx';
 
 function CopyButton({ value }) {
   const [copiado, setCopiado] = useState(false);
@@ -239,22 +240,7 @@ function DestinacoesLoa({ lista }) {
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">LOA {ano}</p>
             <div className="mt-2 flex flex-col gap-2">
               {itens.map((d) => (
-                <div key={d.id} className="rounded-xl border border-slate-100 p-3 dark:border-slate-800">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
-                        {d.objeto || '—'} {d.municipio && <span className="font-normal text-slate-400">· {d.municipio}</span>}
-                      </p>
-                      <p className="mt-0.5 text-xs text-slate-500">{d.valor ? `${fmtR(d.valor)} previsto` : 'sem valor definido'}</p>
-                    </div>
-                    <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">{d.etapa}</span>
-                  </div>
-                  <div className="mt-2 grid grid-cols-1 gap-2 text-xs text-slate-500 sm:grid-cols-2">
-                    {d.acao && <p><span className="font-medium text-slate-400">Ação/responsável:</span> {d.acao}</p>}
-                    {d.processo_sei && d.processo_sei !== 'Não tem' && <p><span className="font-medium text-slate-400">Processo SEI:</span> {d.processo_sei}</p>}
-                  </div>
-                  {d.observacoes && <p className="mt-2 text-xs text-slate-500">{d.observacoes}</p>}
-                </div>
+                <DestinacaoLoaCard key={d.id} destinacao={d} />
               ))}
             </div>
           </div>

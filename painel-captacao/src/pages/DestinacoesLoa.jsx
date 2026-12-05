@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useParams, useSearchParams, Link } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { LuBanknote, LuFlag, LuHandshake } from 'react-icons/lu';
 import { useDestinacoesLoa, useParlamentaresGO, filtrarParlamentaresPorEsfera } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
@@ -7,6 +7,7 @@ import { fmtR } from '../components/CaptacaoForm.jsx';
 import ScrollReveal from '../components/ScrollReveal.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import StatCard from '../components/StatCard.jsx';
+import DestinacaoLoaCard from '../components/DestinacaoLoaCard.jsx';
 
 function fmtRCompact(v) {
   if (!v) return 'R$0';
@@ -94,34 +95,9 @@ export default function DestinacoesLoa() {
 
       <ScrollReveal delay={0.1} className="mt-6 flex flex-col gap-2">
         {filtradas.length ? (
-          filtradas.map((d) => {
-            const p = nomePorChave.get(d.parlamentar_key);
-            return (
-              <div key={d.id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    {p ? (
-                      <Link to={`/${esfera}/parlamentares/${p.casa}/${p.id}`} className="text-sm font-semibold text-slate-900 hover:text-red-600 dark:text-white">
-                        {p.nome}
-                      </Link>
-                    ) : (
-                      <p className="text-sm font-semibold text-slate-900 dark:text-white">{d.parlamentar_key}</p>
-                    )}
-                    <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-300">
-                      {d.objeto || '—'} {d.municipio && <span className="text-slate-400">· {d.municipio}</span>}
-                    </p>
-                    <p className="mt-0.5 text-xs text-slate-500">{d.valor ? `${fmtR(d.valor)} previsto` : 'sem valor definido'} <span className="text-slate-300">· LOA {d.ano_loa}</span></p>
-                  </div>
-                  <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">{d.etapa}</span>
-                </div>
-                <div className="mt-2 grid grid-cols-1 gap-2 text-xs text-slate-500 sm:grid-cols-2">
-                  {d.acao && <p><span className="font-medium text-slate-400">Ação/responsável:</span> {d.acao}</p>}
-                  {d.processo_sei && d.processo_sei !== 'Não tem' && <p><span className="font-medium text-slate-400">Processo SEI:</span> {d.processo_sei}</p>}
-                </div>
-                {d.observacoes && <p className="mt-2 text-xs text-slate-500">{d.observacoes}</p>}
-              </div>
-            );
-          })
+          filtradas.map((d) => (
+            <DestinacaoLoaCard key={d.id} destinacao={d} esfera={esfera} parlamentar={nomePorChave.get(d.parlamentar_key)} />
+          ))
         ) : (
           <EmptyState title="Nenhuma destinação encontrada" description="Ajuste o ano ou a busca pra ver os resultados." />
         )}
