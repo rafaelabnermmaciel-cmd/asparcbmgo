@@ -12,6 +12,7 @@ const Stakeholders = lazy(() => import('./pages/Stakeholders.jsx'));
 const Cadastro = lazy(() => import('./pages/Cadastro.jsx'));
 const Andamentos = lazy(() => import('./pages/Andamentos.jsx'));
 const Gerenciamento = lazy(() => import('./pages/Gerenciamento.jsx'));
+const DestinacoesLoa = lazy(() => import('./pages/DestinacoesLoa.jsx'));
 
 function AvisoNaoConfigurado() {
   return (
@@ -46,6 +47,7 @@ export default function App() {
           <Route path="stakeholders" element={<Stakeholders />} />
           <Route path="cadastro" element={<Cadastro />} />
           <Route path="andamentos" element={<Andamentos />} />
+          <Route path="destinacoes" element={<DestinacoesLoa />} />
           <Route path="gerenciamento" element={<Gerenciamento />} />
         </Route>
       </Routes>

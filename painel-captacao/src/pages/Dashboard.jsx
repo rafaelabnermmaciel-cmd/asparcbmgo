@@ -211,9 +211,9 @@ export default function Dashboard() {
             <LuBanknote className="h-4 w-4 text-red-500" /> Destinações de emenda (LOA) <span className="font-normal text-slate-400">— {anoSelecionado === 'todos' ? 'todos os anos' : anoSelecionado}</span>
           </p>
           <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <StatCard dense valueSize="text-2xl" label="Total pleiteado" value={fmtRCompact(totalPleiteadoLoa)} icon={<LuBanknote />} accent="red" />
-            <StatCard dense valueSize="text-2xl" label="Total confirmado" value={fmtRCompact(totalConfirmadoLoa)} icon={<LuFlag />} accent="emerald" />
-            <StatCard dense valueSize="text-2xl" label="Destinações" value={destinacoesDoAnoLoa.length} icon={<LuHandshake />} accent="indigo" />
+            <StatCard to={`/${esfera}/destinacoes?ano=${anoSelecionado}`} dense valueSize="text-2xl" label="Total pleiteado" value={fmtRCompact(totalPleiteadoLoa)} icon={<LuBanknote />} accent="red" />
+            <StatCard to={`/${esfera}/destinacoes?ano=${anoSelecionado}`} dense valueSize="text-2xl" label="Total confirmado" value={fmtRCompact(totalConfirmadoLoa)} icon={<LuFlag />} accent="emerald" />
+            <StatCard to={`/${esfera}/destinacoes?ano=${anoSelecionado}`} dense valueSize="text-2xl" label="Destinações" value={destinacoesDoAnoLoa.length} icon={<LuHandshake />} accent="indigo" />
           </div>
         </ScrollReveal>
       )}

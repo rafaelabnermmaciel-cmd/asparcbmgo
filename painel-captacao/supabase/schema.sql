@@ -499,8 +499,10 @@ alter table destinacoes_loa add constraint destinacoes_loa_chave_unica unique (p
 -- não têm objeto/local/valor definido (ficaram só com a ação "21º BBM" e tudo em branco) —
 -- esses não entraram aqui, só os que já têm destinação concreta.
 --
--- Mesma limpeza de duplicata por acento quebrado do bloco de assessores acima.
-delete from destinacoes_loa where objeto ~ 'Ã' or municipio ~ 'Ã' or acao ~ 'Ã' or etapa ~ 'Ã' or observacoes ~ 'Ã';
+-- Apaga e recria do zero as destinações de 2026 e 2027 toda vez que este arquivo roda — mais
+-- seguro do que tentar casar/atualizar linha a linha, porque qualquer duplicata que tenha
+-- sobrado de uma colagem com acento quebrado (antes do BOM) não ficaria presa pra sempre.
+delete from destinacoes_loa where ano_loa in (2026, 2027);
 insert into destinacoes_loa (parlamentar_key, ano_loa, objeto, municipio, valor, acao, etapa, observacoes, processo_sei) values
   ('camara:220570', 2026, 'Construção do Posto Avançado', 'Alexânia', 1200000, 'Negociação com prefeito via saúde', 'Publicado na LOA', 'Em contato com o Prefeito, foi informado que a previsão para término da licitação é no mês de agosto.', 'Não tem'),
   ('camara:220566', 2026, 'Extensão do Quartel', 'Valparaíso', 1200000, 'Transferência especial', 'Ofício de Confirmação Recebido', 'Será feito o remanejamento da emenda em agosto.', 'Não tem específico da emenda'),
