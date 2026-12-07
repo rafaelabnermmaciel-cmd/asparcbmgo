@@ -16,7 +16,10 @@ function fmtRCompact(v) {
   return fmtR(v);
 }
 
-const ETAPAS_CONFIRMADAS_LOA = ['Emenda confirmada', 'Publicado na LOA', 'Ofício de Confirmação Recebido', 'Em processo de compra/licitação', 'Objeto recebido'];
+// Mesmo funil de três estágios das captações (articulado → destinado → entregue): toda
+// destinação listada aqui já é "destinado" (o parlamentar já confirmou); "em execução" é quem
+// já passou da promessa pra alguma etapa concreta de execução do recurso.
+const ETAPAS_EM_EXECUCAO_LOA = ['Emenda confirmada', 'Publicado na LOA', 'Ofício de Confirmação Recebido', 'Em processo de compra/licitação', 'Objeto recebido'];
 
 export default function DestinacoesLoa() {
   const { esfera } = useParams();
@@ -48,8 +51,8 @@ export default function DestinacoesLoa() {
       .sort((a, b) => (b.valor || 0) - (a.valor || 0));
   }, [destinacoesDaEsfera, anoSelecionado, busca, nomePorChave]);
 
-  const totalPleiteado = filtradas.reduce((s, d) => s + (d.valor || 0), 0);
-  const totalConfirmado = filtradas.filter((d) => ETAPAS_CONFIRMADAS_LOA.includes(d.etapa)).reduce((s, d) => s + (d.valor || 0), 0);
+  const totalDestinado = filtradas.reduce((s, d) => s + (d.valor || 0), 0);
+  const totalEmExecucao = filtradas.filter((d) => ETAPAS_EM_EXECUCAO_LOA.includes(d.etapa)).reduce((s, d) => s + (d.valor || 0), 0);
 
   if (tipo !== 'assessoria') {
     return (
@@ -66,7 +69,9 @@ export default function DestinacoesLoa() {
     <div className="mx-auto max-w-5xl px-4 py-8 pb-24 sm:px-6 lg:px-10 lg:pb-8">
       <ScrollReveal>
         <h1 className="text-2xl font-semibold text-slate-900 dark:text-white">Destinações de emenda (LOA)</h1>
-        <p className="mt-1 text-sm text-slate-400">Panorama geral de UR/ABTF/ABTS/obras pleiteadas ou destinadas, por parlamentar e ano orçamentário.</p>
+        <p className="mt-1 text-sm text-slate-400">
+          Panorama geral de UR/ABTF/ABTS/obras por parlamentar e ano orçamentário. "Destinado" é o valor já confirmado pelo parlamentar; "Em execução" é a parte disso que já virou compra/obra/contrato em andamento.
+        </p>
       </ScrollReveal>
 
       <ScrollReveal delay={0.03} className="mt-5 flex flex-wrap items-center gap-2">
@@ -88,8 +93,8 @@ export default function DestinacoesLoa() {
       </ScrollReveal>
 
       <ScrollReveal delay={0.06} className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <StatCard dense valueSize="text-2xl" label="Total pleiteado" value={fmtRCompact(totalPleiteado)} icon={<LuBanknote />} accent="red" />
-        <StatCard dense valueSize="text-2xl" label="Total confirmado" value={fmtRCompact(totalConfirmado)} icon={<LuFlag />} accent="emerald" />
+        <StatCard dense valueSize="text-2xl" label="Total destinado" value={fmtRCompact(totalDestinado)} icon={<LuBanknote />} accent="amber" />
+        <StatCard dense valueSize="text-2xl" label="Total em execução" value={fmtRCompact(totalEmExecucao)} icon={<LuFlag />} accent="emerald" />
         <StatCard dense valueSize="text-2xl" label="Destinações" value={filtradas.length} icon={<LuHandshake />} accent="indigo" />
       </ScrollReveal>
 
