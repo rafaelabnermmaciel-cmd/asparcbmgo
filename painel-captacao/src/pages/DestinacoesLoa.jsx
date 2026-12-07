@@ -30,6 +30,7 @@ export default function DestinacoesLoa() {
 
   const [anoSelecionado, setAnoSelecionado] = useState(searchParams.get('ano') || 'todos');
   const [busca, setBusca] = useState('');
+  const [estagio, setEstagio] = useState('todos'); // 'todos' | 'destinado' | 'execucao'
 
   const parlamentaresDaEsfera = useMemo(() => filtrarParlamentaresPorEsfera(parlamentares, esfera), [parlamentares, esfera]);
   const chavesDaEsfera = useMemo(() => new Set(parlamentaresDaEsfera.map((p) => `${p.casa}:${p.id}`)), [parlamentaresDaEsfera]);
@@ -39,7 +40,10 @@ export default function DestinacoesLoa() {
 
   const anosDisponiveis = useMemo(() => [...new Set(destinacoesDaEsfera.map((d) => d.ano_loa))].sort((a, b) => b - a), [destinacoesDaEsfera]);
 
-  const filtradas = useMemo(() => {
+  // Filtro de ano/busca — alimenta tanto os totais quanto a lista (antes do filtro de estágio,
+  // que só recorta a lista exibida sem mexer nos totais, pra dar pra comparar estágio com
+  // estágio).
+  const baseFiltradas = useMemo(() => {
     const term = busca.trim().toLowerCase();
     return destinacoesDaEsfera
       .filter((d) => anoSelecionado === 'todos' || String(d.ano_loa) === anoSelecionado)
@@ -51,9 +55,15 @@ export default function DestinacoesLoa() {
       .sort((a, b) => (b.valor || 0) - (a.valor || 0));
   }, [destinacoesDaEsfera, anoSelecionado, busca, nomePorChave]);
 
-  const totalArticulado = filtradas.reduce((s, d) => s + (d.valor || 0), 0);
-  const totalDestinado = filtradas.filter((d) => ETAPAS_DESTINADO_OU_MAIS_LOA.includes(d.etapa)).reduce((s, d) => s + (d.valor || 0), 0);
-  const totalEmExecucao = filtradas.filter((d) => ETAPAS_EM_EXECUCAO_LOA.includes(d.etapa)).reduce((s, d) => s + (d.valor || 0), 0);
+  const totalArticulado = baseFiltradas.reduce((s, d) => s + (d.valor || 0), 0);
+  const totalDestinado = baseFiltradas.filter((d) => ETAPAS_DESTINADO_OU_MAIS_LOA.includes(d.etapa)).reduce((s, d) => s + (d.valor || 0), 0);
+  const totalEmExecucao = baseFiltradas.filter((d) => ETAPAS_EM_EXECUCAO_LOA.includes(d.etapa)).reduce((s, d) => s + (d.valor || 0), 0);
+
+  const filtradas = useMemo(() => {
+    if (estagio === 'destinado') return baseFiltradas.filter((d) => ETAPAS_DESTINADO_OU_MAIS_LOA.includes(d.etapa));
+    if (estagio === 'execucao') return baseFiltradas.filter((d) => ETAPAS_EM_EXECUCAO_LOA.includes(d.etapa));
+    return baseFiltradas;
+  }, [baseFiltradas, estagio]);
 
   if (tipo !== 'assessoria') {
     return (
@@ -94,11 +104,16 @@ export default function DestinacoesLoa() {
       </ScrollReveal>
 
       <ScrollReveal delay={0.06} className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatCard dense valueSize="text-2xl" label="Total articulado" value={fmtRCompact(totalArticulado)} icon={<LuBanknote />} accent="red" />
-        <StatCard dense valueSize="text-2xl" label="Total destinado" value={fmtRCompact(totalDestinado)} icon={<LuFlag />} accent="amber" />
-        <StatCard dense valueSize="text-2xl" label="Total em execução" value={fmtRCompact(totalEmExecucao)} icon={<LuTrophy />} accent="emerald" />
-        <StatCard dense valueSize="text-2xl" label="Destinações" value={filtradas.length} icon={<LuHandshake />} accent="indigo" />
+        <StatCard onClick={() => setEstagio('todos')} active={estagio === 'todos'} dense valueSize="text-2xl" label="Total articulado" value={fmtRCompact(totalArticulado)} icon={<LuBanknote />} accent="red" />
+        <StatCard onClick={() => setEstagio('destinado')} active={estagio === 'destinado'} dense valueSize="text-2xl" label="Total destinado" value={fmtRCompact(totalDestinado)} icon={<LuFlag />} accent="amber" />
+        <StatCard onClick={() => setEstagio('execucao')} active={estagio === 'execucao'} dense valueSize="text-2xl" label="Total em execução" value={fmtRCompact(totalEmExecucao)} icon={<LuTrophy />} accent="emerald" />
+        <StatCard onClick={() => setEstagio('todos')} active={false} dense valueSize="text-2xl" label="Destinações" value={filtradas.length} icon={<LuHandshake />} accent="indigo" />
       </ScrollReveal>
+      {estagio !== 'todos' && (
+        <p className="mt-2 text-xs text-slate-400">
+          Mostrando só {estagio === 'destinado' ? 'as destinadas (ou mais)' : 'as em execução'}. <button type="button" onClick={() => setEstagio('todos')} className="font-medium text-red-600 hover:underline">Limpar filtro</button>
+        </p>
+      )}
 
       <ScrollReveal delay={0.1} className="mt-6 flex flex-col gap-2">
         {filtradas.length ? (
