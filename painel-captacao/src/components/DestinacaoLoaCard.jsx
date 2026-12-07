@@ -22,20 +22,23 @@ export default function DestinacaoLoaCard({ destinacao: d, esfera, parlamentar }
             {d.valor ? fmtR(d.valor) : 'Sem valor definido'} <span className="text-slate-300">· LOA {d.ano_loa}</span>
           </p>
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-1">
-          {d.etapa && <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">{d.etapa}</span>}
-          {d.contingenciado && <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">Contingenciado</span>}
+        <div className="max-w-[55%] shrink-0 text-right">
+          {d.contingenciado && <span className="mb-1 inline-block rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">Contingenciado</span>}
+          {d.observacoes ? (
+            <p className="text-xs italic text-slate-500">"{d.observacoes}"</p>
+          ) : (
+            d.etapa && <span className="inline-block rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">{d.etapa}</span>
+          )}
         </div>
       </div>
 
-      {(d.acao || processoSei) && (
+      {(d.acao || processoSei || (d.observacoes && d.etapa)) && (
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+          {d.observacoes && d.etapa && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">{d.etapa}</span>}
           {d.acao && <span>{d.acao}</span>}
           {processoSei && <span>SEI {processoSei}</span>}
         </div>
       )}
-
-      {d.observacoes && <p className="mt-2 text-xs italic text-slate-500">"{d.observacoes}"</p>}
     </div>
   );
 }
