@@ -57,13 +57,12 @@ export default function DestinacoesLoa() {
 
   const totalArticulado = baseFiltradas.reduce((s, d) => s + (d.valor || 0), 0);
   const totalDestinado = baseFiltradas.filter((d) => ETAPAS_DESTINADO_OU_MAIS_LOA.includes(d.etapa)).reduce((s, d) => s + (d.valor || 0), 0);
-  // Contingenciado = verba travada, não conta como "em execução" mesmo com a etapa em
-  // compra/licitação — o dinheiro parou de andar.
-  const totalEmExecucao = baseFiltradas.filter((d) => ETAPAS_EM_EXECUCAO_LOA.includes(d.etapa) && !d.contingenciado).reduce((s, d) => s + (d.valor || 0), 0);
+  // Contingenciado é independente do estágio — não tira ninguém daqui, só vira um selo à parte.
+  const totalEmExecucao = baseFiltradas.filter((d) => ETAPAS_EM_EXECUCAO_LOA.includes(d.etapa)).reduce((s, d) => s + (d.valor || 0), 0);
 
   const filtradas = useMemo(() => {
     if (estagio === 'destinado') return baseFiltradas.filter((d) => ETAPAS_DESTINADO_OU_MAIS_LOA.includes(d.etapa));
-    if (estagio === 'execucao') return baseFiltradas.filter((d) => ETAPAS_EM_EXECUCAO_LOA.includes(d.etapa) && !d.contingenciado);
+    if (estagio === 'execucao') return baseFiltradas.filter((d) => ETAPAS_EM_EXECUCAO_LOA.includes(d.etapa));
     return baseFiltradas;
   }, [baseFiltradas, estagio]);
 
