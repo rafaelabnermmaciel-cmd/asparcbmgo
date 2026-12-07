@@ -488,9 +488,11 @@ create table if not exists destinacoes_loa (
   etapa text not null default '', -- etapa de execução (ex: "Ofício de Confirmação Recebido")
   observacoes text not null default '',
   processo_sei text not null default '',
+  contingenciado boolean not null default false, -- verba aprovada mas travada/represada, sem previsão de liberação
   criado_em timestamptz not null default now()
 );
 
+alter table destinacoes_loa add column if not exists contingenciado boolean not null default false;
 alter table destinacoes_loa drop constraint if exists destinacoes_loa_chave_unica;
 alter table destinacoes_loa add constraint destinacoes_loa_chave_unica unique (parlamentar_key, ano_loa, objeto, municipio);
 
@@ -503,46 +505,47 @@ alter table destinacoes_loa add constraint destinacoes_loa_chave_unica unique (p
 -- seguro do que tentar casar/atualizar linha a linha, porque qualquer duplicata que tenha
 -- sobrado de uma colagem com acento quebrado (antes do BOM) não ficaria presa pra sempre.
 delete from destinacoes_loa where ano_loa in (2026, 2027);
-insert into destinacoes_loa (parlamentar_key, ano_loa, objeto, municipio, valor, acao, etapa, observacoes, processo_sei) values
-  ('camara:220570', 2026, 'Construção do Posto Avançado', 'Alexânia', 1200000, 'Negociação com prefeito via saúde', 'Publicado na LOA', 'Em contato com o Prefeito, foi informado que a previsão para término da licitação é no mês de agosto.', 'Não tem'),
-  ('camara:220566', 2026, 'Extensão do Quartel', 'Valparaíso', 1200000, 'Transferência especial', 'Ofício de Confirmação Recebido', 'Será feito o remanejamento da emenda em agosto.', 'Não tem específico da emenda'),
-  ('camara:220566', 2026, 'Construção do Posto Avançado', 'Campos Lindos', 2000000, 'Transferência especial', 'Ofício de Confirmação Recebido', 'Em contato com o Ass. Mateus, o valor já se encontra em caixa da prefeitura.', 'Não tem específico da emenda'),
-  ('camara:204391', 2026, '1 UR', 'Catalão', 600000, 'Negociação com prefeito via saúde', 'Não consta no BI', 'Em contato com a Assessoria, foi informado que o valor será transferido na 2ª parte do orçamento.', 'Não tem'),
-  ('camara:220566', 2026, '1 ABTS', 'Formosa', 1800000, '21º BBM', 'Em processo de compra/licitação', 'Recebimento/Gestão de Contrato.', '202500011015724'),
-  ('camara:220569', 2026, '1 ATP', 'Valparaíso', 600000, '21º BBM', 'Em processo de compra/licitação', 'O dinheiro já está na SSP.', 'Não tem específico da emenda'),
-  ('camara:220572', 2026, 'Equipamentos', 'Pontalina', 250000, '21º BBM', 'Não consta no BI', 'A confirmar.', 'Não tem'),
-  ('camara:204412', 2026, '1 UR', 'Santo Antônio do Descoberto', 500000, '21º BBM', 'Ofício de Confirmação Recebido', 'Contingenciado. Ficou para a 2ª parte do orçamento, após as eleições.', 'Não tem'),
-  ('camara:121948', 2026, '1 ABTS', 'Cidade Ocidental', 1700000, '21º BBM', 'Em processo de compra/licitação', 'Início da licitação previsto para agosto de 2026.', 'Não tem'),
-  ('camara:160598', 2026, 'Complemento para UR', 'Inhumas', 190000, '21º BBM', 'Objeto recebido', 'É a mesma de 2023.', '202400011009281'),
-  ('camara:160598', 2026, '1 UR', 'Aragarças', 600000, '21º BBM', 'Não consta no BI', 'Previsão para LOA 25/26.', 'Não tem'),
-  ('camara:220571', 2026, 'ASV + KIT combate a incêndio', 'Bom Jesus de Goiás', 250000, '21º BBM', 'Não consta no BI', 'O dinheiro já está na SSP.', 'Não tem'),
-  ('camara:220571', 2027, '1 UR', 'Itumbiara', 500000, '', 'Emenda confirmada', 'Bela Vista: ofício de outra UR sendo feito pelo CGE.', ''),
-  ('camara:220572', 2027, '1 UR', 'Goianésia', 500000, '', 'Emenda confirmada', 'Possível 2ª destinação para Rio Verde.', ''),
-  ('camara:204412', 2027, '1 UR', '2º BBM (Goiânia)', 500000, '', 'Emenda confirmada', 'R$ 500 mil confirmados pela bancada.', ''),
-  ('camara:220568', 2027, '2 UR', 'Valparaíso e Formosa', 1000000, '', 'Emenda confirmada', 'Tentando ampliar de 2 para 4 viaturas: o deputado quer reforçar presença no Entorno.', ''),
-  ('senado:5899', 2027, '1 ABTF + 1 ACF', 'Inhumas / Rio Verde', 3200000, '', 'Ofício entregue – aguardando', '', ''),
-  ('senado:5070', 2027, '2 UR', 'Rio Verde (Caçu) e 8º BBM', 1000000, '', 'Ofício entregue – aguardando', 'Leandro está despachando com o senador para confirmar.', ''),
-  ('camara:178876', 2027, '2 UR', 'Luziânia e Itaberaí', 1000000, '', 'Ofício entregue – aguardando', 'Itaberaí: ofício será enviado pelo CGE direto ao Maj. Eliezer.', ''),
-  ('camara:220569', 2027, '2 UR', 'BSE (Goiânia)', 1000000, '', 'Ofício entregue – aguardando', '', ''),
-  ('camara:166402', 2027, '1 UR', 'Posse', 500000, '', 'Ofício entregue – aguardando', '', ''),
-  ('camara:220568', 2027, '1 UR', 'Campos Lindos', 500000, '', 'Ofício entregue – aguardando', '', ''),
-  ('camara:204419', 2027, '2 UR', 'Valparaíso e Santo Antônio do Descoberto', 1000000, '', 'Ofício entregue – aguardando', '', ''),
-  ('camara:220565', 2027, '1 UR', 'Bela Vista de Goiás', 500000, '', 'Ofício entregue – aguardando', '', ''),
-  ('camara:220567', 2027, '1 UR', 'Aparecida de Goiânia', 500000, '', 'Ofício entregue – aguardando', '', ''),
-  ('camara:74371', 2027, '1 UR', 'Anápolis', 500000, '', 'Ofício entregue – aguardando', 'Pedido reforçado pessoalmente pelo Cel. Altieri na entrega da ASA em Anápolis.', ''),
-  ('camara:204390', 2027, '1 UR', 'BSE (Goiânia)', 500000, '', 'Ofício entregue – aguardando', '', ''),
-  ('camara:220570', 2027, '1 UR', '2º BBM (Goiânia)', 500000, '', 'Ofício entregue – aguardando', 'Não prometeu: vai avaliar.', ''),
-  ('camara:160598', 2027, '1 UR', 'Trindade', 500000, '', 'Ofício entregue – aguardando', 'ABTF Caiapônia segue no orçamento de 2026.', ''),
-  ('senado:5895', 2027, '1 UR', 'BSE (Goiânia)', 0, '', 'Via 8535 – articular com o governador', 'Indicações já fechadas. Vai destinar na 8535 a pedido do governador: articular a UR por lá.', ''),
-  ('camara:204391', 2027, '1 UR', 'Catalão', 500000, '', 'Via 8535 – articular com o governador', 'Já destina R$ 10 mi na 8535 para Goiânia (pedido do governador). Vai tentar acordo para liberar R$ 500 mil desse valor para a UR.', ''),
-  ('camara:121948', 2027, '1 UR', '1º BBM (BOPAR)', 500000, '', 'Via 8535 – articular com o governador', 'Não prometeu: gabinete vai tentar viabilizar via governador, que pediu R$ 5 mi ao deputado.', ''),
-  ('camara:220566', 2027, '', '', 0, '', 'Não vai destinar', 'Não vai destinar para 2027.', '')
+insert into destinacoes_loa (parlamentar_key, ano_loa, objeto, municipio, valor, acao, etapa, observacoes, processo_sei, contingenciado) values
+  ('camara:220570', 2026, 'Construção do Posto Avançado', 'Alexânia', 1200000, 'Negociação com prefeito via saúde', 'Publicado na LOA', 'Em contato com o Prefeito, foi informado que a previsão para término da licitação é no mês de agosto.', 'Não tem', false),
+  ('camara:220566', 2026, 'Extensão do Quartel', 'Valparaíso', 1200000, 'Transferência especial', 'Ofício de Confirmação Recebido', 'Será feito o remanejamento da emenda em agosto.', 'Não tem específico da emenda', false),
+  ('camara:220566', 2026, 'Construção do Posto Avançado', 'Campos Lindos', 2000000, 'Transferência especial', 'Ofício de Confirmação Recebido', 'Em contato com o Ass. Mateus, o valor já se encontra em caixa da prefeitura.', 'Não tem específico da emenda', false),
+  ('camara:204391', 2026, '1 UR', 'Catalão', 600000, 'Negociação com prefeito via saúde', 'Não consta no BI', 'Em contato com a Assessoria, foi informado que o valor será transferido na 2ª parte do orçamento.', 'Não tem', false),
+  ('camara:220566', 2026, '1 ABTS', 'Formosa', 1800000, '21º BBM', 'Em processo de compra/licitação', 'Recebimento/Gestão de Contrato.', '202500011015724', true),
+  ('camara:220569', 2026, '1 ATP', 'Valparaíso', 600000, '21º BBM', 'Em processo de compra/licitação', 'O dinheiro já está na SSP.', 'Não tem específico da emenda', true),
+  ('camara:220572', 2026, 'Equipamentos', 'Pontalina', 250000, '21º BBM', 'Não consta no BI', 'A confirmar.', 'Não tem', false),
+  ('camara:204412', 2026, '1 UR', 'Santo Antônio do Descoberto', 500000, '21º BBM', 'Ofício de Confirmação Recebido', 'Contingenciado. Ficou para a 2ª parte do orçamento, após as eleições.', 'Não tem', true),
+  ('camara:121948', 2026, '1 ABTS', 'Cidade Ocidental', 1700000, '21º BBM', 'Em processo de compra/licitação', 'Início da licitação previsto para agosto de 2026.', 'Não tem', true),
+  ('camara:160598', 2026, 'Complemento para UR', 'Inhumas', 190000, '21º BBM', 'Objeto recebido', 'É a mesma de 2023.', '202400011009281', false),
+  ('camara:160598', 2026, '1 UR', 'Aragarças', 600000, '21º BBM', 'Não consta no BI', 'Previsão para LOA 25/26.', 'Não tem', true),
+  ('camara:220571', 2026, 'ASV + KIT combate a incêndio', 'Bom Jesus de Goiás', 250000, '21º BBM', 'Não consta no BI', 'O dinheiro já está na SSP.', 'Não tem', true),
+  ('camara:220571', 2027, '1 UR', 'Itumbiara', 500000, '', 'Emenda confirmada', 'Bela Vista: ofício de outra UR sendo feito pelo CGE.', '', false),
+  ('camara:220572', 2027, '1 UR', 'Goianésia', 500000, '', 'Emenda confirmada', 'Possível 2ª destinação para Rio Verde.', '', false),
+  ('camara:204412', 2027, '1 UR', '2º BBM (Goiânia)', 500000, '', 'Emenda confirmada', 'R$ 500 mil confirmados pela bancada.', '', false),
+  ('camara:220568', 2027, '2 UR', 'Valparaíso e Formosa', 1000000, '', 'Emenda confirmada', 'Tentando ampliar de 2 para 4 viaturas: o deputado quer reforçar presença no Entorno.', '', false),
+  ('senado:5899', 2027, '1 ABTF + 1 ACF', 'Inhumas / Rio Verde', 3200000, '', 'Ofício entregue – aguardando', '', '', false),
+  ('senado:5070', 2027, '2 UR', 'Rio Verde (Caçu) e 8º BBM', 1000000, '', 'Ofício entregue – aguardando', 'Leandro está despachando com o senador para confirmar.', '', false),
+  ('camara:178876', 2027, '2 UR', 'Luziânia e Itaberaí', 1000000, '', 'Ofício entregue – aguardando', 'Itaberaí: ofício será enviado pelo CGE direto ao Maj. Eliezer.', '', false),
+  ('camara:220569', 2027, '2 UR', 'BSE (Goiânia)', 1000000, '', 'Ofício entregue – aguardando', '', '', false),
+  ('camara:166402', 2027, '1 UR', 'Posse', 500000, '', 'Ofício entregue – aguardando', '', '', false),
+  ('camara:220568', 2027, '1 UR', 'Campos Lindos', 500000, '', 'Ofício entregue – aguardando', '', '', false),
+  ('camara:204419', 2027, '2 UR', 'Valparaíso e Santo Antônio do Descoberto', 1000000, '', 'Ofício entregue – aguardando', '', '', false),
+  ('camara:220565', 2027, '1 UR', 'Bela Vista de Goiás', 500000, '', 'Ofício entregue – aguardando', '', '', false),
+  ('camara:220567', 2027, '1 UR', 'Aparecida de Goiânia', 500000, '', 'Ofício entregue – aguardando', '', '', false),
+  ('camara:74371', 2027, '1 UR', 'Anápolis', 500000, '', 'Ofício entregue – aguardando', 'Pedido reforçado pessoalmente pelo Cel. Altieri na entrega da ASA em Anápolis.', '', false),
+  ('camara:204390', 2027, '1 UR', 'BSE (Goiânia)', 500000, '', 'Ofício entregue – aguardando', '', '', false),
+  ('camara:220570', 2027, '1 UR', '2º BBM (Goiânia)', 500000, '', 'Ofício entregue – aguardando', 'Não prometeu: vai avaliar.', '', false),
+  ('camara:160598', 2027, '1 UR', 'Trindade', 500000, '', 'Ofício entregue – aguardando', 'ABTF Caiapônia segue no orçamento de 2026.', '', false),
+  ('senado:5895', 2027, '1 UR', 'BSE (Goiânia)', 0, '', 'Via 8535 – articular com o governador', 'Indicações já fechadas. Vai destinar na 8535 a pedido do governador: articular a UR por lá.', '', false),
+  ('camara:204391', 2027, '1 UR', 'Catalão', 500000, '', 'Via 8535 – articular com o governador', 'Já destina R$ 10 mi na 8535 para Goiânia (pedido do governador). Vai tentar acordo para liberar R$ 500 mil desse valor para a UR.', '', false),
+  ('camara:121948', 2027, '1 UR', '1º BBM (BOPAR)', 500000, '', 'Via 8535 – articular com o governador', 'Não prometeu: gabinete vai tentar viabilizar via governador, que pediu R$ 5 mi ao deputado.', '', false),
+  ('camara:220566', 2027, '', '', 0, '', 'Não vai destinar', 'Não vai destinar para 2027.', '', false)
 on conflict (parlamentar_key, ano_loa, objeto, municipio) do update set
   valor = excluded.valor,
   acao = excluded.acao,
   etapa = excluded.etapa,
   observacoes = excluded.observacoes,
-  processo_sei = excluded.processo_sei;
+  processo_sei = excluded.processo_sei,
+  contingenciado = excluded.contingenciado;
 
 -- 5) REGRAS DE SEGURANÇA (RLS) -------------------------------------------------
 -- Com RLS ligado, ninguém consegue ler/escrever nada a menos que exista uma política

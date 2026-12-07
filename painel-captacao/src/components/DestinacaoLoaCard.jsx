@@ -22,7 +22,10 @@ export default function DestinacaoLoaCard({ destinacao: d, esfera, parlamentar }
             {d.valor ? fmtR(d.valor) : 'Sem valor definido'} <span className="text-slate-300">· LOA {d.ano_loa}</span>
           </p>
         </div>
-        {d.etapa && <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">{d.etapa}</span>}
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          {d.etapa && <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">{d.etapa}</span>}
+          {d.contingenciado && <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">Contingenciado</span>}
+        </div>
       </div>
 
       {(d.acao || processoSei) && (
