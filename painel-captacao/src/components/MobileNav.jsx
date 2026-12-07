@@ -14,7 +14,7 @@ function ItemNav({ to, label, mobileLabel, icon: Icon, end }) {
       }
     >
       <Icon className="h-5 w-5 shrink-0" />
-      <span className="w-full break-words [hyphens:auto] [overflow-wrap:anywhere]">{mobileLabel || label}</span>
+      <span className="w-full break-words text-[9.5px]">{mobileLabel || label}</span>
     </NavLink>
   );
 }

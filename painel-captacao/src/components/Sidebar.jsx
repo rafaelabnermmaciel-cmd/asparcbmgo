@@ -17,7 +17,7 @@ export function buildNav(esfera, tipo) {
   const base = `/${esfera}`;
   const itens = [
     { to: base, label: 'Dashboard', icon: LuHouse, end: true },
-    { to: `${base}/parlamentares`, label: 'Parlamentares', icon: LuLandmark },
+    { to: `${base}/parlamentares`, label: 'Parlamentares', mobileLabel: 'Políticos', icon: LuLandmark },
     { to: `${base}/stakeholders`, label: 'Stakeholders', icon: LuUsers },
     { to: `${base}/cadastro`, label: 'Cadastrar primeiro contato', mobileLabel: 'Cadastrar', icon: LuClipboardPlus },
     { to: `${base}/andamentos`, label: 'Adicionar andamento', mobileLabel: 'Andamento', icon: LuClock },
