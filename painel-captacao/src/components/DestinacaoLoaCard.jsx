@@ -6,8 +6,10 @@ import { fmtR } from './CaptacaoForm.jsx';
 const ETAPAS_EM_EXECUCAO = ['Em processo de compra/licitação', 'Objeto recebido'];
 const ETAPAS_DESTINADO = ['Emenda confirmada', 'Publicado na LOA', 'Ofício de Confirmação Recebido', 'Confirmado, aguardando liberação', ...ETAPAS_EM_EXECUCAO];
 
-function corEtapa(etapa) {
-  if (ETAPAS_EM_EXECUCAO.includes(etapa)) return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400';
+function corEtapa(etapa, contingenciado) {
+  // Contingenciado trava o dinheiro, então nunca conta como "em execução" de verdade, mesmo
+  // que a etapa já esteja em compra/licitação.
+  if (ETAPAS_EM_EXECUCAO.includes(etapa) && !contingenciado) return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400';
   if (ETAPAS_DESTINADO.includes(etapa)) return 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400';
   return 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300';
 }
@@ -38,14 +40,14 @@ export default function DestinacaoLoaCard({ destinacao: d, esfera, parlamentar }
           {d.observacoes ? (
             <p className="text-xs italic text-slate-500">"{d.observacoes}"</p>
           ) : (
-            d.etapa && <span className={`inline-block rounded-full px-2.5 py-1 text-[11px] font-medium ${corEtapa(d.etapa)}`}>{d.etapa}</span>
+            d.etapa && <span className={`inline-block rounded-full px-2.5 py-1 text-[11px] font-medium ${corEtapa(d.etapa, d.contingenciado)}`}>{d.etapa}</span>
           )}
         </div>
       </div>
 
       {(d.acao || processoSei || (d.observacoes && d.etapa)) && (
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
-          {d.observacoes && d.etapa && <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${corEtapa(d.etapa)}`}>{d.etapa}</span>}
+          {d.observacoes && d.etapa && <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${corEtapa(d.etapa, d.contingenciado)}`}>{d.etapa}</span>}
           {d.acao && <span>{d.acao}</span>}
           {processoSei && <span>SEI {processoSei}</span>}
         </div>
