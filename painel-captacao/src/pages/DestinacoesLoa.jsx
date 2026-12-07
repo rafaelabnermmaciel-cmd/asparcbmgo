@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { LuBanknote, LuFlag, LuHandshake } from 'react-icons/lu';
+import { LuBanknote, LuFlag, LuTrophy, LuHandshake } from 'react-icons/lu';
 import { useDestinacoesLoa, useParlamentaresGO, filtrarParlamentaresPorEsfera } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
 import { fmtR } from '../components/CaptacaoForm.jsx';
@@ -16,10 +16,10 @@ function fmtRCompact(v) {
   return fmtR(v);
 }
 
-// Mesmo funil de três estágios das captações (articulado → destinado → entregue): toda
-// destinação listada aqui já é "destinado" (o parlamentar já confirmou); "em execução" é quem
-// já passou da promessa pra alguma etapa concreta de execução do recurso.
-const ETAPAS_EM_EXECUCAO_LOA = ['Emenda confirmada', 'Publicado na LOA', 'Ofício de Confirmação Recebido', 'Em processo de compra/licitação', 'Objeto recebido'];
+// Mesmo funil de três estágios das captações (articulado → destinado → entregue), de forma
+// cumulativa — ver comentário equivalente em Dashboard.jsx.
+const ETAPAS_DESTINADO_OU_MAIS_LOA = ['Emenda confirmada', 'Publicado na LOA', 'Ofício de Confirmação Recebido', 'Confirmado, aguardando liberação', 'Em processo de compra/licitação', 'Objeto recebido'];
+const ETAPAS_EM_EXECUCAO_LOA = ['Em processo de compra/licitação', 'Objeto recebido'];
 
 export default function DestinacoesLoa() {
   const { esfera } = useParams();
@@ -51,7 +51,8 @@ export default function DestinacoesLoa() {
       .sort((a, b) => (b.valor || 0) - (a.valor || 0));
   }, [destinacoesDaEsfera, anoSelecionado, busca, nomePorChave]);
 
-  const totalDestinado = filtradas.reduce((s, d) => s + (d.valor || 0), 0);
+  const totalArticulado = filtradas.reduce((s, d) => s + (d.valor || 0), 0);
+  const totalDestinado = filtradas.filter((d) => ETAPAS_DESTINADO_OU_MAIS_LOA.includes(d.etapa)).reduce((s, d) => s + (d.valor || 0), 0);
   const totalEmExecucao = filtradas.filter((d) => ETAPAS_EM_EXECUCAO_LOA.includes(d.etapa)).reduce((s, d) => s + (d.valor || 0), 0);
 
   if (tipo !== 'assessoria') {
@@ -70,7 +71,7 @@ export default function DestinacoesLoa() {
       <ScrollReveal>
         <h1 className="text-2xl font-semibold text-slate-900 dark:text-white">Destinações de emenda (LOA)</h1>
         <p className="mt-1 text-sm text-slate-400">
-          Panorama geral de UR/ABTF/ABTS/obras por parlamentar e ano orçamentário. "Destinado" é o valor já confirmado pelo parlamentar; "Em execução" é a parte disso que já virou compra/obra/contrato em andamento.
+          Panorama geral de UR/ABTF/ABTS/obras por parlamentar e ano orçamentário. "Articulado" é tudo que foi pleiteado; "Destinado" é só o que o parlamentar já confirmou oficialmente; "Em execução" é a parte disso que já virou compra/obra/contrato em andamento.
         </p>
       </ScrollReveal>
 
@@ -92,9 +93,10 @@ export default function DestinacoesLoa() {
         />
       </ScrollReveal>
 
-      <ScrollReveal delay={0.06} className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <StatCard dense valueSize="text-2xl" label="Total destinado" value={fmtRCompact(totalDestinado)} icon={<LuBanknote />} accent="amber" />
-        <StatCard dense valueSize="text-2xl" label="Total em execução" value={fmtRCompact(totalEmExecucao)} icon={<LuFlag />} accent="emerald" />
+      <ScrollReveal delay={0.06} className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <StatCard dense valueSize="text-2xl" label="Total articulado" value={fmtRCompact(totalArticulado)} icon={<LuBanknote />} accent="red" />
+        <StatCard dense valueSize="text-2xl" label="Total destinado" value={fmtRCompact(totalDestinado)} icon={<LuFlag />} accent="amber" />
+        <StatCard dense valueSize="text-2xl" label="Total em execução" value={fmtRCompact(totalEmExecucao)} icon={<LuTrophy />} accent="emerald" />
         <StatCard dense valueSize="text-2xl" label="Destinações" value={filtradas.length} icon={<LuHandshake />} accent="indigo" />
       </ScrollReveal>
 

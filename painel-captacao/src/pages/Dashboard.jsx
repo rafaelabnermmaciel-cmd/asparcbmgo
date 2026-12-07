@@ -28,12 +28,16 @@ function anoDe(dataIso) {
 }
 
 // Mesmo funil de três estágios das captações (articulado → destinado → entregue), aplicado às
-// destinações LOA: "destinado" é toda destinação já registrada aqui (o parlamentar já
-// confirmou/indicou verbalmente) e "em execução" é quem já passou do estágio de promessa —
-// emenda confirmada, publicada ou em alguma etapa de execução do recurso. O resto (ofício
-// aguardando, via 8535, não consta no BI, não vai destinar) conta só como destinado. Ver
-// supabase/schema.sql.
-const ETAPAS_EM_EXECUCAO_LOA = ['Emenda confirmada', 'Publicado na LOA', 'Ofício de Confirmação Recebido', 'Em processo de compra/licitação', 'Objeto recebido'];
+// destinações LOA, de forma cumulativa (cada estágio inclui os de cima):
+//   - Articulado: toda destinação pleiteada, confirmada ou não (o total geral).
+//   - Destinado: o parlamentar já confirmou oficialmente (emenda confirmada, publicada na LOA,
+//     ofício de confirmação recebido...) — exclui o que ainda está só sendo negociado ("não
+//     consta no BI", "ofício entregue - aguardando", "via 8535", "não vai destinar").
+//   - Em execução: já virou compra/obra/contrato em andamento de verdade (subconjunto do
+//     destinado).
+// Ver supabase/schema.sql.
+const ETAPAS_DESTINADO_OU_MAIS_LOA = ['Emenda confirmada', 'Publicado na LOA', 'Ofício de Confirmação Recebido', 'Confirmado, aguardando liberação', 'Em processo de compra/licitação', 'Objeto recebido'];
+const ETAPAS_EM_EXECUCAO_LOA = ['Em processo de compra/licitação', 'Objeto recebido'];
 
 function ChartCard({ title, sub, icon: Icon, children }) {
   return (
@@ -108,7 +112,8 @@ export default function Dashboard() {
     () => (anoSelecionado === 'todos' ? destinacoes : destinacoes.filter((d) => String(d.ano_loa) === anoSelecionado)),
     [destinacoes, anoSelecionado]
   );
-  const totalDestinadoLoa = destinacoesDoAnoLoa.reduce((s, d) => s + (d.valor || 0), 0);
+  const totalArticuladoLoa = destinacoesDoAnoLoa.reduce((s, d) => s + (d.valor || 0), 0);
+  const totalDestinadoLoa = destinacoesDoAnoLoa.filter((d) => ETAPAS_DESTINADO_OU_MAIS_LOA.includes(d.etapa)).reduce((s, d) => s + (d.valor || 0), 0);
   const totalEmExecucaoLoa = destinacoesDoAnoLoa.filter((d) => ETAPAS_EM_EXECUCAO_LOA.includes(d.etapa)).reduce((s, d) => s + (d.valor || 0), 0);
 
   // Anos pra filtrar sempre incluem o atual + os 2 seguintes (pra já dar pra escolher um ano
@@ -213,10 +218,11 @@ export default function Dashboard() {
           <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
             <LuBanknote className="h-4 w-4 text-red-500" /> Destinações de emenda (LOA) <span className="font-normal text-slate-400">— {anoSelecionado === 'todos' ? 'todos os anos' : anoSelecionado}</span>
           </p>
-          <p className="mt-1 text-xs text-slate-400">"Destinado" é o valor que o parlamentar já confirmou pra essa emenda; "Em execução" é a parte disso que já virou compra/obra/contrato em andamento.</p>
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <StatCard to={`/${esfera}/destinacoes?ano=${anoSelecionado}`} dense valueSize="text-2xl" label="Total destinado" value={fmtRCompact(totalDestinadoLoa)} icon={<LuBanknote />} accent="amber" />
-            <StatCard to={`/${esfera}/destinacoes?ano=${anoSelecionado}`} dense valueSize="text-2xl" label="Total em execução" value={fmtRCompact(totalEmExecucaoLoa)} icon={<LuFlag />} accent="emerald" />
+          <p className="mt-1 text-xs text-slate-400">"Articulado" é tudo que foi pleiteado; "Destinado" é só o que o parlamentar já confirmou oficialmente; "Em execução" é a parte disso que já virou compra/obra/contrato em andamento.</p>
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <StatCard to={`/${esfera}/destinacoes?ano=${anoSelecionado}`} dense valueSize="text-2xl" label="Total articulado" value={fmtRCompact(totalArticuladoLoa)} icon={<LuBanknote />} accent="red" />
+            <StatCard to={`/${esfera}/destinacoes?ano=${anoSelecionado}`} dense valueSize="text-2xl" label="Total destinado" value={fmtRCompact(totalDestinadoLoa)} icon={<LuFlag />} accent="amber" />
+            <StatCard to={`/${esfera}/destinacoes?ano=${anoSelecionado}`} dense valueSize="text-2xl" label="Total em execução" value={fmtRCompact(totalEmExecucaoLoa)} icon={<LuTrophy />} accent="emerald" />
             <StatCard to={`/${esfera}/destinacoes?ano=${anoSelecionado}`} dense valueSize="text-2xl" label="Destinações" value={destinacoesDoAnoLoa.length} icon={<LuHandshake />} accent="indigo" />
           </div>
         </ScrollReveal>
