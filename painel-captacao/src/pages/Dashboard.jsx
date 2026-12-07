@@ -114,10 +114,10 @@ export default function Dashboard() {
   );
   const totalArticuladoLoa = destinacoesDoAnoLoa.reduce((s, d) => s + (d.valor || 0), 0);
   const totalDestinadoLoa = destinacoesDoAnoLoa.filter((d) => ETAPAS_DESTINADO_OU_MAIS_LOA.includes(d.etapa)).reduce((s, d) => s + (d.valor || 0), 0);
-  // Contingenciado é independente do estágio — o processo pode continuar em execução mesmo
-  // com parte da verba represada/atrasada, então não tira ninguém daqui, só vira um selo à
-  // parte (ver DestinacaoLoaCard.jsx).
-  const totalEmExecucaoLoa = destinacoesDoAnoLoa.filter((d) => ETAPAS_EM_EXECUCAO_LOA.includes(d.etapa)).reduce((s, d) => s + (d.valor || 0), 0);
+  // Emenda de bancada contingenciada conta como "em execução" mesmo que a etapa cadastrada
+  // ainda não reflita isso (ex: "Não consta no BI") — a bancada já tratou como em andamento,
+  // só com parte da verba represada/atrasada (selo à parte, ver DestinacaoLoaCard.jsx).
+  const totalEmExecucaoLoa = destinacoesDoAnoLoa.filter((d) => ETAPAS_EM_EXECUCAO_LOA.includes(d.etapa) || d.contingenciado).reduce((s, d) => s + (d.valor || 0), 0);
 
   // Anos pra filtrar sempre incluem o atual + os 2 seguintes (pra já dar pra escolher um ano
   // futuro mesmo sem nenhuma captação lançada nele ainda), mais qualquer ano que já tenha
