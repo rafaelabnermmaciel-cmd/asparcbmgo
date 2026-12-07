@@ -206,25 +206,26 @@ export default function Dashboard() {
       )}
 
       <ScrollReveal delay={0.05} className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <StatCard dense valueSize="text-2xl" label="Total articulado" value={fmtRCompact(totalArticulado)} icon={<LuBanknote />} accent="red" />
-        <StatCard dense valueSize="text-2xl" label="Total destinado" value={fmtRCompact(totalDestinado)} icon={<LuFlag />} accent="amber" />
-        <StatCard dense valueSize="text-2xl" label="Total entregue" value={fmtRCompact(totalEntregue)} icon={<LuTrophy />} accent="emerald" />
+        {ehMilitar ? (
+          <>
+            <StatCard dense valueSize="text-2xl" label="Total articulado" value={fmtRCompact(totalArticulado)} icon={<LuBanknote />} accent="red" />
+            <StatCard dense valueSize="text-2xl" label="Total destinado" value={fmtRCompact(totalDestinado)} icon={<LuFlag />} accent="amber" />
+            <StatCard dense valueSize="text-2xl" label="Total entregue" value={fmtRCompact(totalEntregue)} icon={<LuTrophy />} accent="emerald" />
+          </>
+        ) : (
+          <>
+            <StatCard to={`/${esfera}/destinacoes?ano=${anoSelecionado}`} dense valueSize="text-2xl" label="Total articulado" value={fmtRCompact(totalArticuladoLoa)} icon={<LuBanknote />} accent="red" />
+            <StatCard to={`/${esfera}/destinacoes?ano=${anoSelecionado}`} dense valueSize="text-2xl" label="Total destinado" value={fmtRCompact(totalDestinadoLoa)} icon={<LuFlag />} accent="amber" />
+            <StatCard to={`/${esfera}/destinacoes?ano=${anoSelecionado}`} dense valueSize="text-2xl" label="Total em execução" value={fmtRCompact(totalEmExecucaoLoa)} icon={<LuTrophy />} accent="emerald" />
+          </>
+        )}
         <StatCard dense valueSize="text-2xl" label="Articulações cadastradas" value={totalArticulacoes} icon={<LuHandshake />} accent="indigo" />
         <StatCard dense valueSize="text-2xl" label="Reuniões registradas" value={totalReunioes} icon={<LuCalendarCheck />} accent="rose" />
       </ScrollReveal>
 
-      {!ehMilitar && destinacoesDoAnoLoa.length > 0 && (
-        <ScrollReveal delay={0.08} className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-            <LuBanknote className="h-4 w-4 text-red-500" /> Destinações de emenda (LOA) <span className="font-normal text-slate-400">— {anoSelecionado === 'todos' ? 'todos os anos' : anoSelecionado}</span>
-          </p>
-          <p className="mt-1 text-xs text-slate-400">"Articulado" é tudo que foi pleiteado; "Destinado" é só o que o parlamentar já confirmou oficialmente; "Em execução" é a parte disso que já virou compra/obra/contrato em andamento.</p>
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <StatCard to={`/${esfera}/destinacoes?ano=${anoSelecionado}`} dense valueSize="text-2xl" label="Total articulado" value={fmtRCompact(totalArticuladoLoa)} icon={<LuBanknote />} accent="red" />
-            <StatCard to={`/${esfera}/destinacoes?ano=${anoSelecionado}`} dense valueSize="text-2xl" label="Total destinado" value={fmtRCompact(totalDestinadoLoa)} icon={<LuFlag />} accent="amber" />
-            <StatCard to={`/${esfera}/destinacoes?ano=${anoSelecionado}`} dense valueSize="text-2xl" label="Total em execução" value={fmtRCompact(totalEmExecucaoLoa)} icon={<LuTrophy />} accent="emerald" />
-            <StatCard to={`/${esfera}/destinacoes?ano=${anoSelecionado}`} dense valueSize="text-2xl" label="Destinações" value={destinacoesDoAnoLoa.length} icon={<LuHandshake />} accent="indigo" />
-          </div>
+      {!ehMilitar && (
+        <ScrollReveal delay={0.06} className="mt-2 text-xs text-slate-400">
+          Articulado/destinado/em execução vêm das destinações de emenda (LOA) — "articulado" é tudo que foi pleiteado, "destinado" é só o que o parlamentar já confirmou oficialmente, "em execução" é a parte disso que já virou compra/obra/contrato. Articulações cadastradas e reuniões registradas são da captação feita pelos quartéis.
         </ScrollReveal>
       )}
 
