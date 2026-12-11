@@ -6,6 +6,11 @@
   "observacao": "Importado integralmente do PDF fornecido — número, status, órgão e tramitação exatamente como constam no arquivo. Nenhuma proposição foi inventada. O relatório não identifica um parlamentar autor/relator específico para cada item, por isso o campo \"parlamentar\" fica null (evitar vínculo forçado/inventado); onde o relatório cita nomes (relator, autor), eles aparecem no texto de situação/pontoAtencao.",
   "atualizacoesRecentes": [
     {
+      "proposicao": "PL 3.846/2025",
+      "data": "2026-12-11",
+      "fato": "MATÉRIA COM A RELATORIA"
+    },
+    {
       "proposicao": "PEC 18/2025",
       "data": "2026-12-03",
       "fato": "TRANSFORMADA EM NORMA JURÍDICA"
@@ -99,11 +104,6 @@
       "proposicao": "PL 1.451/2023",
       "data": "2026-08-12",
       "fato": "MATÉRIA COM A RELATORIA"
-    },
-    {
-      "proposicao": "PL 3.268/2020",
-      "data": "2025-04-01",
-      "fato": "PRONTA PARA A PAUTA NA COMISSÃO"
     }
   ],
   "proposicoes": [
@@ -346,10 +346,10 @@
       "parlamentar": null,
       "casaAtual": "Senado Federal",
       "assunto": "Isenta de taxas de pouso, decolagem e uso de infraestrutura aeroportuária as aeronaves civis de uso público em missões de segurança pública, saúde e defesa civil.",
-      "situacao": "AGUARDANDO DESIGNAÇÃO DO RELATOR",
+      "situacao": "MATÉRIA COM A RELATORIA",
       "ultimaMovimentacao": {
-        "data": "2025-11-06",
-        "descricao": "AGUARDANDO DESIGNAÇÃO DO RELATOR"
+        "data": "2026-12-11",
+        "descricao": "MATÉRIA COM A RELATORIA"
       },
       "proximosPassos": "Regime a definir no despacho da Mesa; prováveis CAE e CI, no mesmo padrão do PL 3.268/2020.",
       "pontoAtencao": "Janela oportuna para atuação antecipada, em tramitação conjunta com o PL 3.268/2020.",
@@ -466,5 +466,5 @@
       "idSenado": "174153"
     }
   ],
-  "ultimaVerificacaoEm": "2026-12-11T16:23:10.494Z"
+  "ultimaVerificacaoEm": "2026-12-11T22:36:23.231Z"
 }
