@@ -474,30 +474,6 @@
     "urlCamara": "https://www.camara.leg.br/deputados/178972"
   },
   {
-    "id": 204571,
-    "casa": "camara",
-    "nome": "Alex Santana",
-    "nomeCivil": "ALEX MARCO SANTANA SOUSA",
-    "partido": "REPUBLICANOS",
-    "uf": "BA",
-    "situacao": "Exercício",
-    "condicaoEleitoral": "Titular",
-    "foto": "https://www.camara.leg.br/internet/deputado/bandep/204571.jpg",
-    "email": "dep.alexsantana@camara.leg.br",
-    "telefone": "3215-5541",
-    "gabinete": {
-      "predio": "4",
-      "sala": "541",
-      "andar": "5"
-    },
-    "dataNascimento": "1972-06-22",
-    "municipioNascimento": "Salvador",
-    "ufNascimento": "BA",
-    "sexo": "M",
-    "redeSocial": [],
-    "urlCamara": "https://www.camara.leg.br/deputados/204571"
-  },
-  {
     "id": 220542,
     "casa": "camara",
     "nome": "Alexandre Guimarães",
@@ -4207,7 +4183,10 @@
     "municipioNascimento": "Camocim",
     "ufNascimento": "CE",
     "sexo": "M",
-    "redeSocial": [],
+    "redeSocial": [
+      "https://www.facebook.com/Dr.JazielPereira",
+      "https://www.instagram.com/drjaziel"
+    ],
     "urlCamara": "https://www.camara.leg.br/deputados/204481"
   },
   {
@@ -4773,33 +4752,6 @@
     "sexo": "M",
     "redeSocial": [],
     "urlCamara": "https://www.camara.leg.br/deputados/204482"
-  },
-  {
-    "id": 74454,
-    "casa": "camara",
-    "nome": "Eunício Oliveira",
-    "nomeCivil": "EUNÍCIO LOPES DE OLIVEIRA",
-    "partido": "MDB",
-    "uf": "CE",
-    "situacao": "Exercício",
-    "condicaoEleitoral": "Titular",
-    "foto": "https://www.camara.leg.br/internet/deputado/bandep/74454.jpg",
-    "email": "dep.euniciooliveira@camara.leg.br",
-    "telefone": "3215-5965",
-    "gabinete": {
-      "predio": "x",
-      "sala": "5",
-      "andar": null
-    },
-    "dataNascimento": "1952-09-30",
-    "municipioNascimento": "Lavras da Mangabeira",
-    "ufNascimento": "CE",
-    "sexo": "M",
-    "redeSocial": [
-      "https://twitter.com/eunicio",
-      "https://www.instagram.com/euniciooliveira"
-    ],
-    "urlCamara": "https://www.camara.leg.br/deputados/74454"
   },
   {
     "id": 178871,
@@ -6292,7 +6244,11 @@
     "municipioNascimento": "São Luís",
     "ufNascimento": "MA",
     "sexo": "M",
-    "redeSocial": [],
+    "redeSocial": [
+      "https://www.facebook.com/hildorocha",
+      "https://www.instagram.com/hildorocha",
+      "https://youtube.com/channel/UCJcCBCM6EZUtj8CNZ9DQczg"
+    ],
     "urlCamara": "https://www.camara.leg.br/deputados/178884"
   },
   {
@@ -8662,6 +8618,30 @@
     "urlCamara": "https://www.camara.leg.br/deputados/133810"
   },
   {
+    "id": 204558,
+    "casa": "camara",
+    "nome": "Marcelo Nilo",
+    "nomeCivil": "JOSÉ MARCELO DO NASCIMENTO NILO",
+    "partido": "REPUBLICANOS",
+    "uf": "BA",
+    "situacao": "Exercício",
+    "condicaoEleitoral": "Suplente",
+    "foto": "https://www.camara.leg.br/internet/deputado/bandep/204558.jpg",
+    "email": "dep.marcelonilo@camara.leg.br",
+    "telefone": "3215-5541",
+    "gabinete": {
+      "predio": "4",
+      "sala": "541",
+      "andar": "5"
+    },
+    "dataNascimento": "1955-04-26",
+    "municipioNascimento": "Antas",
+    "ufNascimento": "BA",
+    "sexo": "M",
+    "redeSocial": [],
+    "urlCamara": "https://www.camara.leg.br/deputados/204558"
+  },
+  {
     "id": 160161,
     "casa": "camara",
     "nome": "Marcelo Queiroz",
@@ -8672,11 +8652,11 @@
     "condicaoEleitoral": "Titular",
     "foto": "https://www.camara.leg.br/internet/deputado/bandep/160161.jpg",
     "email": "dep.marceloqueiroz@camara.leg.br",
-    "telefone": "3215-5929",
+    "telefone": "3215-5496",
     "gabinete": {
-      "predio": "4",
-      "sala": "929",
-      "andar": "9"
+      "predio": "3",
+      "sala": "496",
+      "andar": null
     },
     "dataNascimento": "1984-11-03",
     "municipioNascimento": "Rio de Janeiro",
@@ -9740,11 +9720,11 @@
     "condicaoEleitoral": "Titular",
     "foto": "https://www.camara.leg.br/internet/deputado/bandep/220617.jpg",
     "email": "dep.murillogouvea@camara.leg.br",
-    "telefone": "3215-5496",
+    "telefone": "3215-5929",
     "gabinete": {
-      "predio": "3",
-      "sala": "496",
-      "andar": null
+      "predio": "4",
+      "sala": "929",
+      "andar": "9"
     },
     "dataNascimento": "1986-09-22",
     "municipioNascimento": "Itaperuna",
