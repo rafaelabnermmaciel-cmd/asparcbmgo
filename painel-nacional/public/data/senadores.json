@@ -228,25 +228,6 @@
     "urlSenado": "http://www25.senado.leg.br/web/senadores/senador/-/perfil/5973"
   },
   {
-    "id": "739",
-    "casa": "senado",
-    "nome": "Ciro Nogueira",
-    "nomeCompleto": "Ciro Nogueira Lima Filho",
-    "partido": "PP",
-    "uf": "PI",
-    "situacao": null,
-    "foto": "http://www.senado.leg.br/senadores/img/fotos-oficiais/senador739.jpg",
-    "email": "sen.cironogueira@senado.leg.br",
-    "telefone": "3303-6187",
-    "gabinete": null,
-    "dataNascimento": "1968-11-21",
-    "municipioNascimento": "Teresina",
-    "ufNascimento": null,
-    "sexo": null,
-    "redeSocial": [],
-    "urlSenado": "http://www25.senado.leg.br/web/senadores/senador/-/perfil/739"
-  },
-  {
     "id": "6337",
     "casa": "senado",
     "nome": "Cleitinho",
@@ -397,6 +378,25 @@
     "sexo": null,
     "redeSocial": [],
     "urlSenado": "http://www25.senado.leg.br/web/senadores/senador/-/perfil/4994"
+  },
+  {
+    "id": "5976",
+    "casa": "senado",
+    "nome": "Eduardo Girão",
+    "nomeCompleto": "Luis Eduardo Grangeiro Girão",
+    "partido": "NOVO",
+    "uf": "CE",
+    "situacao": null,
+    "foto": "http://www.senado.leg.br/senadores/img/fotos-oficiais/senador5976.jpg",
+    "email": "sen.eduardogirao@senado.leg.br",
+    "telefone": null,
+    "gabinete": null,
+    "dataNascimento": "1972-09-25",
+    "municipioNascimento": "Fortaleza",
+    "ufNascimento": null,
+    "sexo": null,
+    "redeSocial": [],
+    "urlSenado": "http://www25.senado.leg.br/web/senadores/senador/-/perfil/5976"
   },
   {
     "id": "3777",
@@ -1271,25 +1271,6 @@
     "sexo": null,
     "redeSocial": [],
     "urlSenado": "http://www25.senado.leg.br/web/senadores/senador/-/perfil/5322"
-  },
-  {
-    "id": "5974",
-    "casa": "senado",
-    "nome": "Sargento Reginauro",
-    "nomeCompleto": "Reginauro Sousa Nascimento",
-    "partido": "PSDB",
-    "uf": "CE",
-    "situacao": null,
-    "foto": "http://www.senado.leg.br/senadores/img/fotos-oficiais/senador5974.jpg",
-    "email": null,
-    "telefone": "3303-6677",
-    "gabinete": null,
-    "dataNascimento": "1973-04-02",
-    "municipioNascimento": "Fortaleza",
-    "ufNascimento": null,
-    "sexo": null,
-    "redeSocial": [],
-    "urlSenado": "http://www25.senado.leg.br/web/senadores/senador/-/perfil/5974"
   },
   {
     "id": "6331",
