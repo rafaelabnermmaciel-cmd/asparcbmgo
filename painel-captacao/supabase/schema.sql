@@ -208,7 +208,11 @@ insert into assessores (parlamentar_key, nome, cargo, telefone, observacoes) val
   ('camara:220568', 'Pedro Henrique Moraes Pinheiro', 'Assessor', '(61) 99606-2247', 'Conferir com o deputado qual é a função específica dele (cargo ficou genérico).'),
   ('camara:220568', 'Pedro de Souza da Silva', 'Chefe de Gabinete', '(61) 99656-3376', ''),
   ('camara:220568', 'Fernando Aguinaldo Alves', 'Assessor de Orçamento', '(61) 98318-4699', ''),
-  ('camara:220568', 'Teobaldo de Queiroz Gomes (Téo)', 'Assessor de Orçamento', '(61) 99619-9966', '')
+  ('camara:220568', 'Teobaldo de Queiroz Gomes (Téo)', 'Assessor de Orçamento', '(61) 99619-9966', ''),
+  ('camara:204419', 'Camila Veras Aiube', 'Assessora Legislativa', '(61) 98135-4334', ''),
+  ('camara:204419', 'Jefferson Monteiro de Sousa', 'Chefe de Gabinete', '(62) 99351-0882', ''),
+  ('camara:204419', 'Natália de Freitas Nascimento', 'Assessora de Orçamento', '(61) 98149-8839', ''),
+  ('camara:204419', 'Aurilene', 'Assessora de Agenda', '(61) 99639-1050', 'Nome não encontrado no rol oficial de gabinete do site da Câmara — conferir com o parlamentar se ela está formalmente no quadro.')
 on conflict (parlamentar_key, telefone) do update set
   nome = excluded.nome,
   cargo = excluded.cargo,
