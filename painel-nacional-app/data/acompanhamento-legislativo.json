@@ -7,6 +7,11 @@
   "atualizacoesRecentes": [
     {
       "proposicao": "PL 3.846/2025",
+      "data": "2026-12-15",
+      "fato": "INCLUÍDA NA PAUTA DA REUNIÃO"
+    },
+    {
+      "proposicao": "PL 3.846/2025",
       "data": "2026-12-11",
       "fato": "MATÉRIA COM A RELATORIA"
     },
@@ -99,11 +104,6 @@
       "proposicao": "PL 5.967/2023",
       "data": "2026-06-08",
       "fato": "AGUARDANDO DESIGNAÇÃO DO RELATOR"
-    },
-    {
-      "proposicao": "PL 1.451/2023",
-      "data": "2026-08-12",
-      "fato": "MATÉRIA COM A RELATORIA"
     }
   ],
   "proposicoes": [
@@ -346,10 +346,10 @@
       "parlamentar": null,
       "casaAtual": "Senado Federal",
       "assunto": "Isenta de taxas de pouso, decolagem e uso de infraestrutura aeroportuária as aeronaves civis de uso público em missões de segurança pública, saúde e defesa civil.",
-      "situacao": "MATÉRIA COM A RELATORIA",
+      "situacao": "INCLUÍDA NA PAUTA DA REUNIÃO",
       "ultimaMovimentacao": {
-        "data": "2026-12-11",
-        "descricao": "MATÉRIA COM A RELATORIA"
+        "data": "2026-12-15",
+        "descricao": "INCLUÍDA NA PAUTA DA REUNIÃO"
       },
       "proximosPassos": "Regime a definir no despacho da Mesa; prováveis CAE e CI, no mesmo padrão do PL 3.268/2020.",
       "pontoAtencao": "Janela oportuna para atuação antecipada, em tramitação conjunta com o PL 3.268/2020.",
@@ -466,5 +466,5 @@
       "idSenado": "174153"
     }
   ],
-  "ultimaVerificacaoEm": "2026-12-15T15:31:25.375Z"
+  "ultimaVerificacaoEm": "2026-12-15T22:31:16.027Z"
 }
