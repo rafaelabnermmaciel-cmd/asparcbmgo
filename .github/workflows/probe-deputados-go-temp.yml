@@ -20,5 +20,8 @@ jobs:
           for x in d.get('dados', []):
               print(x.get('id'), '|', x.get('nome'), '|', x.get('siglaPartido'))
           "
-          echo "=== tentando portal alego por ip/https alternativo ==="
-          curl -sS --max-time 15 -A "$UA" -o /tmp/alego_test.html -w 'HTTP %{http_code}\n' "https://portal.al.go.leg.br/deputados" || echo "falhou tambem aqui"
+          echo "=== tentando portal alego, seguindo redirect ==="
+          curl -sS -L --max-time 25 -A "$UA" -o /tmp/alego_test.html -w 'HTTP final %{http_code}, url final %{url_effective}\n' "https://portal.al.go.leg.br/deputados" || echo "falhou tambem aqui"
+          echo "bytes: $(wc -c < /tmp/alego_test.html 2>/dev/null || echo 0)"
+          echo "=== procurando lucas no html ==="
+          grep -oi "lucas[^<]*" /tmp/alego_test.html | sort -u | head -20
