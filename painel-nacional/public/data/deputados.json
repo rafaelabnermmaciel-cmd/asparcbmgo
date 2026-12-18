@@ -764,7 +764,8 @@
     "sexo": "F",
     "redeSocial": [
       "https://twitter.com/amandagentiI",
-      "https://www.instagram.com/amandagentill"
+      "https://www.instagram.com/amandagentill",
+      "https://youtube.com/channel/UCiA7Z8xmiJriYK-H7UWbrjA"
     ],
     "urlCamara": "https://www.camara.leg.br/deputados/220707"
   },
@@ -2916,10 +2917,10 @@
     "condicaoEleitoral": "Titular",
     "foto": "https://www.camara.leg.br/internet/deputado/bandep/220555.jpg",
     "email": "dep.daianasantos@camara.leg.br",
-    "telefone": "3215-5901",
+    "telefone": "3215-5962",
     "gabinete": {
       "predio": "4",
-      "sala": "901",
+      "sala": "962",
       "andar": "9"
     },
     "dataNascimento": "1982-01-29",
@@ -9682,6 +9683,30 @@
     "urlCamara": "https://www.camara.leg.br/deputados/160561"
   },
   {
+    "id": 238160,
+    "casa": "camara",
+    "nome": "Moaceny Félix",
+    "nomeCivil": "JOSÉ MOACENY FÉLIX RODRIGUES FILHO",
+    "partido": "MDB",
+    "uf": "CE",
+    "situacao": "Exercício",
+    "condicaoEleitoral": "Suplente",
+    "foto": "https://www.camara.leg.br/internet/deputado/bandep/238160.jpg",
+    "email": "dep.moacenyfelix@camara.leg.br",
+    "telefone": "3215-5917",
+    "gabinete": {
+      "predio": "4",
+      "sala": "917",
+      "andar": "9"
+    },
+    "dataNascimento": "1974-12-28",
+    "municipioNascimento": null,
+    "ufNascimento": "CE",
+    "sexo": "M",
+    "redeSocial": [],
+    "urlCamara": "https://www.camara.leg.br/deputados/238160"
+  },
+  {
     "id": 178997,
     "casa": "camara",
     "nome": "Moses Rodrigues",
@@ -9692,11 +9717,11 @@
     "condicaoEleitoral": "Titular",
     "foto": "https://www.camara.leg.br/internet/deputado/bandep/178997.jpg",
     "email": "dep.mosesrodrigues@camara.leg.br",
-    "telefone": "3215-5809",
+    "telefone": "3215-5746",
     "gabinete": {
       "predio": "4",
-      "sala": "809",
-      "andar": "8"
+      "sala": "746",
+      "andar": "7"
     },
     "dataNascimento": "1978-06-06",
     "municipioNascimento": "Sobral",
@@ -9912,11 +9937,11 @@
     "condicaoEleitoral": "Titular",
     "foto": "https://www.camara.leg.br/internet/deputado/bandep/204479.jpg",
     "email": "dep.nicoletti@camara.leg.br",
-    "telefone": "3215-5746",
+    "telefone": "3215-5809",
     "gabinete": {
       "predio": "4",
-      "sala": "746",
-      "andar": "7"
+      "sala": "809",
+      "andar": "8"
     },
     "dataNascimento": "1981-07-21",
     "municipioNascimento": "Ijuí",
@@ -11082,11 +11107,11 @@
     "condicaoEleitoral": "Titular",
     "foto": "https://www.camara.leg.br/internet/deputado/bandep/220586.jpg",
     "email": "dep.rafaelbrito@camara.leg.br",
-    "telefone": "3215-5462",
+    "telefone": "3215-5291",
     "gabinete": {
-      "predio": "4",
-      "sala": "462",
-      "andar": "4"
+      "predio": "3",
+      "sala": "291",
+      "andar": null
     },
     "dataNascimento": "1981-08-25",
     "municipioNascimento": "Maceió",
@@ -12868,11 +12893,11 @@
     "condicaoEleitoral": "Titular",
     "foto": "https://www.camara.leg.br/internet/deputado/bandep/220560.jpg",
     "email": "dep.thiagodejoaldo@camara.leg.br",
-    "telefone": "3215-5291",
+    "telefone": "3215-5462",
     "gabinete": {
-      "predio": "3",
-      "sala": "291",
-      "andar": null
+      "predio": "4",
+      "sala": "462",
+      "andar": "4"
     },
     "dataNascimento": "1982-06-20",
     "municipioNascimento": "São Paulo",
@@ -13662,10 +13687,10 @@
     "condicaoEleitoral": "Titular",
     "foto": "https://www.camara.leg.br/internet/deputado/bandep/220552.jpg",
     "email": "dep.zucco@camara.leg.br",
-    "telefone": "3215-5962",
+    "telefone": "3215-5901",
     "gabinete": {
       "predio": "4",
-      "sala": "962",
+      "sala": "901",
       "andar": "9"
     },
     "dataNascimento": "1974-03-09",

@@ -7,12 +7,6 @@
       "dataInicio": "2025-06-10T00:00"
     },
     {
-      "nome": "Comissão Especial sobre Competências Federativas em Segurança Pública (PEC 018/25)",
-      "sigla": "PEC01825",
-      "cargo": "Titular",
-      "dataInicio": "2025-09-03T00:00"
-    },
-    {
       "nome": "Comissão de Saúde",
       "sigla": "CSAUDE",
       "cargo": "Titular",
@@ -51,36 +45,24 @@
       "dataInicio": "2026-03-25T00:00"
     }
   ],
-  "camara:220565": [
+  "camara:220570": [
     {
-      "nome": "SECRETARIA DA MULHER",
-      "sigla": "SEMULHER",
+      "nome": "Comissão Externa sobre Propostas para Análise do Enfrentamento da Tuberculose",
+      "sigla": "CEXTUBER",
       "cargo": "Titular",
-      "dataInicio": "2023-05-04T00:00"
+      "dataInicio": "2023-09-05T00:00"
     },
     {
-      "nome": "COMISSÃO ESPECIAL - TESTE COMISSÃO",
-      "sigla": "TESTECOM",
-      "cargo": "Suplente",
-      "dataInicio": "2025-02-21T00:00"
-    },
-    {
-      "nome": "Comissão Especial sobre Competências Federativas em Segurança Pública (PEC 018/25)",
-      "sigla": "PEC01825",
-      "cargo": "3º Vice-Presidente",
-      "dataInicio": "2025-09-09T00:00"
-    },
-    {
-      "nome": "Comissão de Segurança Pública e Combate ao Crime Organizado",
-      "sigla": "CSPCCO",
+      "nome": "Comissão de Saúde",
+      "sigla": "CSAUDE",
       "cargo": "Titular",
       "dataInicio": "2026-02-03T00:00"
     },
     {
-      "nome": "Comissão de Defesa dos Direitos da Mulher",
-      "sigla": "CMULHER",
-      "cargo": "2º Vice-Presidente",
-      "dataInicio": "2026-03-11T00:00"
+      "nome": "Comissão de Segurança Pública e Combate ao Crime Organizado",
+      "sigla": "CSPCCO",
+      "cargo": "Suplente",
+      "dataInicio": "2026-02-03T00:00"
     }
   ],
   "camara:220571": [
@@ -149,64 +131,6 @@
       "sigla": "CCULT",
       "cargo": "Titular",
       "dataInicio": "2026-10-29T00:00"
-    }
-  ],
-  "camara:204412": [
-    {
-      "nome": "Comissão Externa sobre Propostas para Análise do Enfrentamento da Tuberculose",
-      "sigla": "CEXTUBER",
-      "cargo": "Titular",
-      "dataInicio": "2023-09-05T00:00"
-    },
-    {
-      "nome": "Comissão Especial sobre Agentes de Saúde e de Combate às Endemias (PEC 014/21)",
-      "sigla": "PEC01421",
-      "cargo": "Titular",
-      "dataInicio": "2025-05-21T00:00"
-    },
-    {
-      "nome": "Comissão Especial sobre a 1ª Infância Direitos Garantias Constitucionais (PEC 034/24)",
-      "sigla": "PEC03424",
-      "cargo": "1º Vice-Presidente",
-      "dataInicio": "2025-10-14T00:00"
-    },
-    {
-      "nome": "Comissão de Saúde",
-      "sigla": "CSAUDE",
-      "cargo": "Titular",
-      "dataInicio": "2026-03-16T00:00"
-    },
-    {
-      "nome": "Comissão de Ciência, Tecnologia e Inovação",
-      "sigla": "CCTI",
-      "cargo": "Suplente",
-      "dataInicio": "2026-03-17T00:00"
-    }
-  ],
-  "camara:220570": [
-    {
-      "nome": "Comissão Externa sobre Propostas para Análise do Enfrentamento da Tuberculose",
-      "sigla": "CEXTUBER",
-      "cargo": "Titular",
-      "dataInicio": "2023-09-05T00:00"
-    },
-    {
-      "nome": "Comissão Especial sobre Competências Federativas em Segurança Pública (PEC 018/25)",
-      "sigla": "PEC01825",
-      "cargo": "2º Vice-Presidente",
-      "dataInicio": "2025-09-09T00:00"
-    },
-    {
-      "nome": "Comissão de Saúde",
-      "sigla": "CSAUDE",
-      "cargo": "Titular",
-      "dataInicio": "2026-02-03T00:00"
-    },
-    {
-      "nome": "Comissão de Segurança Pública e Combate ao Crime Organizado",
-      "sigla": "CSPCCO",
-      "cargo": "Suplente",
-      "dataInicio": "2026-02-03T00:00"
     }
   ],
   "camara:160598": [
@@ -325,6 +249,32 @@
       "dataInicio": "2029-02-25T00:00"
     }
   ],
+  "camara:220565": [
+    {
+      "nome": "SECRETARIA DA MULHER",
+      "sigla": "SEMULHER",
+      "cargo": "Titular",
+      "dataInicio": "2023-05-04T00:00"
+    },
+    {
+      "nome": "COMISSÃO ESPECIAL - TESTE COMISSÃO",
+      "sigla": "TESTECOM",
+      "cargo": "Suplente",
+      "dataInicio": "2025-02-21T00:00"
+    },
+    {
+      "nome": "Comissão de Segurança Pública e Combate ao Crime Organizado",
+      "sigla": "CSPCCO",
+      "cargo": "Titular",
+      "dataInicio": "2026-02-03T00:00"
+    },
+    {
+      "nome": "Comissão de Defesa dos Direitos da Mulher",
+      "sigla": "CMULHER",
+      "cargo": "2º Vice-Presidente",
+      "dataInicio": "2026-03-11T00:00"
+    }
+  ],
   "camara:204419": [
     {
       "nome": "Comissão Especial da Lei de Incentivo ao Esporte (PLP 234/24)",
@@ -337,46 +287,6 @@
       "sigla": "CDHMIR",
       "cargo": "Titular",
       "dataInicio": "2026-02-25T00:00"
-    },
-    {
-      "nome": "Comissão Mista de Orçamento",
-      "sigla": "CMO",
-      "cargo": "Suplente",
-      "dataInicio": "2026-06-15T00:00"
-    }
-  ],
-  "camara:220567": [
-    {
-      "nome": "Bancada Negra da Câmara dos Deputados, criada pela Resolução n. 6, de 2023, que acresceu ao Regimento Interno da Câmara dos Deputados o Capítulo VI, do Título I, com os artigos 13-A e 13-B",
-      "sigla": "BANEGRA",
-      "cargo": "Titular",
-      "dataInicio": "2024-04-11T00:00"
-    },
-    {
-      "nome": "Comissão de Ciência, Tecnologia e Inovação",
-      "sigla": "CCTI",
-      "cargo": "Titular",
-      "dataInicio": "2026-02-09T00:00"
-    },
-    {
-      "nome": "Comissão de Defesa do Consumidor",
-      "sigla": "CDC",
-      "cargo": "Suplente",
-      "dataInicio": "2026-02-09T00:00"
-    }
-  ],
-  "camara:204391": [
-    {
-      "nome": "Comissão de Educação",
-      "sigla": "CE",
-      "cargo": "Suplente",
-      "dataInicio": "2026-03-11T00:00"
-    },
-    {
-      "nome": "Comissão de Saúde",
-      "sigla": "CSAUDE",
-      "cargo": "Titular",
-      "dataInicio": "2026-03-11T00:00"
     }
   ],
   "camara:220568": [
@@ -427,6 +337,92 @@
       "sigla": "CSPCCO",
       "cargo": "Titular",
       "dataInicio": "2026-02-03T00:00"
+    }
+  ],
+  "camara:204412": [
+    {
+      "nome": "Comissão Externa sobre Propostas para Análise do Enfrentamento da Tuberculose",
+      "sigla": "CEXTUBER",
+      "cargo": "Titular",
+      "dataInicio": "2023-09-05T00:00"
+    },
+    {
+      "nome": "Comissão Especial sobre Agentes de Saúde e de Combate às Endemias (PEC 014/21)",
+      "sigla": "PEC01421",
+      "cargo": "Titular",
+      "dataInicio": "2025-05-21T00:00"
+    },
+    {
+      "nome": "Comissão Especial sobre a 1ª Infância Direitos Garantias Constitucionais (PEC 034/24)",
+      "sigla": "PEC03424",
+      "cargo": "1º Vice-Presidente",
+      "dataInicio": "2025-10-14T00:00"
+    },
+    {
+      "nome": "Comissão de Saúde",
+      "sigla": "CSAUDE",
+      "cargo": "Titular",
+      "dataInicio": "2026-03-16T00:00"
+    },
+    {
+      "nome": "Comissão de Ciência, Tecnologia e Inovação",
+      "sigla": "CCTI",
+      "cargo": "Suplente",
+      "dataInicio": "2026-03-17T00:00"
+    }
+  ],
+  "camara:220567": [
+    {
+      "nome": "Bancada Negra da Câmara dos Deputados, criada pela Resolução n. 6, de 2023, que acresceu ao Regimento Interno da Câmara dos Deputados o Capítulo VI, do Título I, com os artigos 13-A e 13-B",
+      "sigla": "BANEGRA",
+      "cargo": "Titular",
+      "dataInicio": "2024-04-11T00:00"
+    },
+    {
+      "nome": "Comissão de Ciência, Tecnologia e Inovação",
+      "sigla": "CCTI",
+      "cargo": "Titular",
+      "dataInicio": "2026-02-09T00:00"
+    },
+    {
+      "nome": "Comissão de Defesa do Consumidor",
+      "sigla": "CDC",
+      "cargo": "Suplente",
+      "dataInicio": "2026-02-09T00:00"
+    }
+  ],
+  "camara:204391": [
+    {
+      "nome": "Comissão de Educação",
+      "sigla": "CE",
+      "cargo": "Suplente",
+      "dataInicio": "2026-03-11T00:00"
+    },
+    {
+      "nome": "Comissão de Saúde",
+      "sigla": "CSAUDE",
+      "cargo": "Titular",
+      "dataInicio": "2026-03-11T00:00"
+    }
+  ],
+  "camara:166402": [
+    {
+      "nome": "SECRETARIA DA MULHER",
+      "sigla": "SEMULHER",
+      "cargo": "Titular",
+      "dataInicio": "2023-05-04T00:00"
+    },
+    {
+      "nome": "Comissão de Turismo",
+      "sigla": "CTUR",
+      "cargo": "Titular",
+      "dataInicio": "2026-04-29T00:00"
+    },
+    {
+      "nome": "Comissão de Defesa dos Direitos da Mulher",
+      "sigla": "CMULHER",
+      "cargo": "Suplente",
+      "dataInicio": "2026-05-06T00:00"
     }
   ],
   "camara:220566": [
@@ -491,26 +487,6 @@
       "sigla": "CMO",
       "cargo": "Suplente",
       "dataInicio": "2026-06-17T00:00"
-    }
-  ],
-  "camara:166402": [
-    {
-      "nome": "SECRETARIA DA MULHER",
-      "sigla": "SEMULHER",
-      "cargo": "Titular",
-      "dataInicio": "2023-05-04T00:00"
-    },
-    {
-      "nome": "Comissão de Turismo",
-      "sigla": "CTUR",
-      "cargo": "Titular",
-      "dataInicio": "2026-04-29T00:00"
-    },
-    {
-      "nome": "Comissão de Defesa dos Direitos da Mulher",
-      "sigla": "CMULHER",
-      "cargo": "Suplente",
-      "dataInicio": "2026-05-06T00:00"
     }
   ],
   "camara:204390": [
