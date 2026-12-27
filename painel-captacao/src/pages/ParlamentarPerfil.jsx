@@ -406,6 +406,16 @@ export default function ParlamentarPerfil() {
               <InfoRow label="Situação" value={p.situacao} />
             </div>
           </div>
+          {formatGabinete(p.proximoGabinete) && (
+            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-500/5">
+              <p className="text-xs font-semibold text-amber-800 dark:text-amber-400">
+                Novo gabinete a partir de 01/02/2027: {formatGabinete(p.proximoGabinete)}
+              </p>
+              <p className="mt-1 text-xs text-amber-700/80 dark:text-amber-400/70">
+                Telefone e e-mail ainda não divulgados — a Câmara/Senado só publica depois da posse.
+              </p>
+            </div>
+          )}
         </ScrollReveal>
       )}
 
