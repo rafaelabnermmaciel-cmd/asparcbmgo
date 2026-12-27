@@ -256,6 +256,14 @@ alter table captacoes drop constraint if exists captacoes_codigo_chave_unica;
 create unique index if not exists captacoes_codigo_chave_unica on captacoes (codigo) where codigo <> '';
 -- Ano da LOA a que essa captação se refere (2026, 2027...) — mesma régua de destinacoes_loa.ano_loa.
 alter table captacoes add column if not exists ano_loa integer;
+-- Data do primeiro contato com o gabinete (vem da planilha da assessoria) e a "situação" no
+-- vocabulário próprio dela (Confirmada/Aguardando/Expectativa positiva/Articular com o
+-- governador/Não vai destinar) — mais rico que o "status" simples do fluxo do quartel acima,
+-- por isso fica num campo à parte, só pra exibição no lado da assessoria.
+alter table captacoes add column if not exists data_primeiro_contato date;
+alter table captacoes add column if not exists situacao text not null default '';
+-- C30 (ex.: "não vai destinar") é só um registro de intenção, sem quartel associado.
+alter table captacoes alter column quartel_id drop not null;
 
 -- 4.1) ANDAMENTOS (LINHA DO TEMPO) DA CAPTAÇÃO ------------------------------------
 -- Cada "andamento" (reunião, visita, atualização) registrado dentro de uma captação — com
