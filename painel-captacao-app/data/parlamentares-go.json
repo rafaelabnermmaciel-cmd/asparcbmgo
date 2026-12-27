@@ -27,7 +27,12 @@
     ],
     "urlCamara": "https://www.camara.leg.br/deputados/121948",
     "cargo": "Deputado Federal",
-    "instagram": "https://www.instagram.com/adrianodobaldyoficial"
+    "instagram": "https://www.instagram.com/adrianodobaldyoficial",
+    "proximoGabinete": {
+      "predio": "4",
+      "sala": "438",
+      "andar": "4"
+    }
   },
   {
     "id": "808",
@@ -1482,7 +1487,12 @@
     "nome": "Fred Rodrigues",
     "partido": "PL",
     "uf": "GO",
-    "notaEleicao2026": "Eleito(a) em 2026 – posse em 01/02/2027."
+    "notaEleicao2026": "Eleito(a) em 2026 – posse em 01/02/2027.",
+    "proximoGabinete": {
+      "predio": "4",
+      "sala": "235",
+      "andar": "2"
+    }
   },
   {
     "id": "2026-2",
@@ -1491,7 +1501,12 @@
     "nome": "Major Vitor Hugo",
     "partido": "PL",
     "uf": "GO",
-    "notaEleicao2026": "Eleito(a) em 2026 – posse em 01/02/2027."
+    "notaEleicao2026": "Eleito(a) em 2026 – posse em 01/02/2027.",
+    "proximoGabinete": {
+      "predio": "4",
+      "sala": "760",
+      "andar": "7"
+    }
   },
   {
     "id": "2026-3",
@@ -1500,7 +1515,12 @@
     "nome": "Fábio Sousa",
     "partido": "PL",
     "uf": "GO",
-    "notaEleicao2026": "Eleito(a) em 2026 – posse em 01/02/2027."
+    "notaEleicao2026": "Eleito(a) em 2026 – posse em 01/02/2027.",
+    "proximoGabinete": {
+      "predio": "4",
+      "sala": "205",
+      "andar": "2"
+    }
   },
   {
     "id": "2026-4",
@@ -1677,7 +1697,12 @@
       "https://twitter.com/brunopeixoto15"
     ],
     "instagram": "https://www.instagram.com/brunopeixotooficial/",
-    "notaEleicao2026": "Eleito(a) em 2026 – posse em 01/02/2027."
+    "notaEleicao2026": "Eleito(a) em 2026 – posse em 01/02/2027.",
+    "proximoGabinete": {
+      "predio": "4",
+      "sala": "845",
+      "andar": "8"
+    }
   },
   {
     "id": "2026-25",
@@ -1692,7 +1717,12 @@
       "https://www.instagram.com/lucasdovalego/"
     ],
     "instagram": "https://www.instagram.com/lucasdovalego/",
-    "notaEleicao2026": "Eleito(a) em 2026 – posse em 01/02/2027."
+    "notaEleicao2026": "Eleito(a) em 2026 – posse em 01/02/2027.",
+    "proximoGabinete": {
+      "predio": "4",
+      "sala": "643",
+      "andar": "6"
+    }
   },
   {
     "id": "2026-26",
@@ -1708,7 +1738,12 @@
       "https://twitter.com/LucasCalilGo"
     ],
     "instagram": "https://www.instagram.com/lucascalilgo/",
-    "notaEleicao2026": "Eleito(a) em 2026 – posse em 01/02/2027."
+    "notaEleicao2026": "Eleito(a) em 2026 – posse em 01/02/2027.",
+    "proximoGabinete": {
+      "predio": "4",
+      "sala": "505",
+      "andar": "5"
+    }
   },
   {
     "id": "2026-27",
