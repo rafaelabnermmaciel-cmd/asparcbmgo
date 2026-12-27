@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { LuBanknote, LuUserRound, LuPencil, LuTrash2, LuChevronDown, LuChevronUp, LuInstagram, LuTriangleAlert, LuArrowUpRight, LuLandmark } from 'react-icons/lu';
 import { useParlamentaresGO, useResultadosEleitorais, useComissoesGO, useStakeholders, useAssessores, useDestinacoesLoa, useQuarteis, useMilitares, useCaptacoes, useEventos, initials, esferaDoCasa, STATUS_CAPTACAO } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
@@ -268,6 +268,8 @@ function formatGabinete(g) {
 
 export default function ParlamentarPerfil() {
   const { esfera, casa, id } = useParams();
+  const [searchParams] = useSearchParams();
+  const captacaoIdNaUrl = searchParams.get('destinacao');
   const { tipo, quartelId } = useAuthContext();
   const ehAssessoria = tipo === 'assessoria';
   const { loading, parlamentares } = useParlamentaresGO();
@@ -283,7 +285,7 @@ export default function ParlamentarPerfil() {
   const { eventos, addEvento, removeEvento } = useEventos();
 
   const [editandoStakeholderId, setEditandoStakeholderId] = useState(null);
-  const [expandidaId, setExpandidaId] = useState(null);
+  const [expandidaId, setExpandidaId] = useState(captacaoIdNaUrl ? Number(captacaoIdNaUrl) : null);
   const [editandoCaptacaoId, setEditandoCaptacaoId] = useState(null);
 
   const encontrado = parlamentares.find((x) => x.casa === casa && String(x.id) === String(id));
@@ -303,8 +305,8 @@ export default function ParlamentarPerfil() {
     [assessores, parlamentarKey]
   );
   const captacoesDoParlamentar = useMemo(
-    () => (p ? captacoes.filter((c) => c.parlamentarNome === p.nome).sort((a, b) => STATUS_CAPTACAO.indexOf(b.status) - STATUS_CAPTACAO.indexOf(a.status)) : []),
-    [captacoes, p]
+    () => (p ? captacoes.filter((c) => (c.parlamentarKey ? c.parlamentarKey === parlamentarKey : c.parlamentarNome === p.nome)).sort((a, b) => STATUS_CAPTACAO.indexOf(b.status) - STATUS_CAPTACAO.indexOf(a.status)) : []),
+    [captacoes, p, parlamentarKey]
   );
   const destinacoesDoParlamentar = useMemo(
     () => destinacoes.filter((d) => d.parlamentar_key === parlamentarKey).sort((a, b) => b.ano_loa - a.ano_loa),
@@ -514,7 +516,7 @@ export default function ParlamentarPerfil() {
       <ScrollReveal delay={0.2} className="mt-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <div className="flex items-center justify-between gap-3">
           <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-            <LuBanknote className="h-4 w-4 text-red-500" /> Captações vinculadas
+            <LuBanknote className="h-4 w-4 text-red-500" /> Destinações (captações)
           </p>
           <Link to={`/${esfera}/cadastro`} className="text-xs font-medium text-red-600 hover:underline">+ Cadastrar</Link>
         </div>
@@ -530,10 +532,11 @@ export default function ParlamentarPerfil() {
                     className="flex w-full items-start justify-between gap-2 p-3 text-left"
                   >
                     <div className="min-w-0">
-                      <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{c.quartelNome} <span className="font-normal text-slate-400">· {c.objeto}</span></p>
-                      <p className="mt-0.5 text-xs text-slate-500">{c.valorPrevisto ? `${fmtR(c.valorPrevisto)} previsto` : 'sem valor definido ainda'}</p>
+                      <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{c.objeto} <span className="font-normal text-slate-400">· {c.municipio || c.quartelNome}</span></p>
+                      <p className="mt-0.5 text-xs text-slate-500">{c.quartelNome} — {c.valorPrevisto ? `${fmtR(c.valorPrevisto)} previsto` : 'sem valor definido ainda'}</p>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
                         <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${statusBadgeClass(c.status)}`}>{c.status}</span>
+                        {c.situacao && <span className="inline-block rounded-full border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-500 dark:border-slate-700 dark:text-slate-400">{c.situacao}</span>}
                         <AlertaParado captacao={c} eventos={eventos} />
                       </div>
                     </div>
