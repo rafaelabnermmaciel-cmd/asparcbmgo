@@ -248,6 +248,15 @@ alter table captacoes drop column if exists valor_confirmado;
 alter table captacoes drop column if exists num_reunioes;
 alter table captacoes drop column if exists data_agenda;
 
+-- "codigo" é a chave da planilha de captações da assessoria (C01, C02...) — permite reimportar
+-- a mesma planilha de novo sem duplicar (on conflict por aqui). Fica vazio ("") pra toda
+-- captação lançada pelo quartel direto no site, que não tem (nem precisa ter) esse código.
+alter table captacoes add column if not exists codigo text not null default '';
+alter table captacoes drop constraint if exists captacoes_codigo_chave_unica;
+create unique index if not exists captacoes_codigo_chave_unica on captacoes (codigo) where codigo <> '';
+-- Ano da LOA a que essa captação se refere (2026, 2027...) — mesma régua de destinacoes_loa.ano_loa.
+alter table captacoes add column if not exists ano_loa integer;
+
 -- 4.1) ANDAMENTOS (LINHA DO TEMPO) DA CAPTAÇÃO ------------------------------------
 -- Cada "andamento" (reunião, visita, atualização) registrado dentro de uma captação — com
 -- data, descrição, quem esteve presente e anexos (foto/documento). Lançar um andamento aqui é
@@ -267,6 +276,10 @@ create table if not exists captacao_eventos (
 
 alter table captacao_eventos add column if not exists presentes text not null default '';
 alter table captacao_eventos add column if not exists anexos jsonb not null default '[]'::jsonb;
+-- Etapa do andamento (ex: "1. Contato com a ASPAR", "2. Ofício entregue", "Articulação do
+-- comandante com..."), usada só pra colorir/destacar a linha do tempo — não muda o status da
+-- captação (isso continua só pela aba, ver bloco 4 acima).
+alter table captacao_eventos add column if not exists etapa text not null default '';
 
 -- 4.2) LOGIN DE ACESSO (o site inteiro) -------------------------------------------
 -- Dado sensível de organização interna, então quem edita precisa entrar com login.
@@ -497,6 +510,10 @@ create table if not exists destinacoes_loa (
 );
 
 alter table destinacoes_loa add column if not exists contingenciado boolean not null default false;
+-- Liga esta destinação à captação (planilha da assessoria) que a originou, pra não duplicar
+-- valor quando as duas telas mostrarem o mesmo dinheiro. Fica nula pra destinação sem
+-- captação correspondente (ex: carga antiga, antes de existir "captacoes.codigo").
+alter table destinacoes_loa add column if not exists captacao_id bigint references captacoes(id) on delete set null;
 alter table destinacoes_loa drop constraint if exists destinacoes_loa_chave_unica;
 alter table destinacoes_loa add constraint destinacoes_loa_chave_unica unique (parlamentar_key, ano_loa, objeto, municipio);
 
