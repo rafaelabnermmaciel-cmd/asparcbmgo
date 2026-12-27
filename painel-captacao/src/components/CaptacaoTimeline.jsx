@@ -46,6 +46,19 @@ export function AlertaParado({ captacao, eventos }) {
 
 const ANDAMENTO_VAZIO = { data: hoje(), descricao: '', presentes: '', anexos: [] };
 
+// Cor/destaque da etapa do andamento (quando vem de importação de planilha) — etapas principais
+// (1. contato, 2. ofício, 3. resposta) têm uma cor cada, as intermediárias (Articulação
+// do comandante/Tratativa) ficam neutras, e "Pendente..." ganha destaque âmbar pra chamar
+// atenção de quem ainda precisa agir.
+function corEtapa(etapa) {
+  if (!etapa) return null;
+  if (/pendente/i.test(etapa)) return { ponto: 'bg-amber-500', texto: 'text-amber-700 dark:text-amber-400', fundo: 'bg-amber-50 dark:bg-amber-500/10' };
+  if (etapa.startsWith('1.')) return { ponto: 'bg-blue-500', texto: 'text-blue-700 dark:text-blue-400', fundo: 'bg-blue-50 dark:bg-blue-500/10' };
+  if (etapa.startsWith('2.')) return { ponto: 'bg-teal-500', texto: 'text-teal-700 dark:text-teal-400', fundo: 'bg-teal-50 dark:bg-teal-500/10' };
+  if (etapa.startsWith('3.')) return { ponto: 'bg-emerald-500', texto: 'text-emerald-700 dark:text-emerald-400', fundo: 'bg-emerald-50 dark:bg-emerald-500/10' };
+  return { ponto: 'bg-slate-400', texto: 'text-slate-500 dark:text-slate-400', fundo: 'bg-slate-50 dark:bg-slate-800/60' };
+}
+
 function AnexosEvento({ anexos }) {
   if (!anexos?.length) return null;
   return (
@@ -132,22 +145,28 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, removeEvento, onMud
 
       {doCaptacao.length > 0 ? (
         <ol className="mt-2 flex flex-col gap-2 border-l-2 border-slate-100 pl-3 dark:border-slate-800">
-          {doCaptacao.map((e) => (
-            <li key={e.id} className="relative">
-              <span className="absolute -left-[17px] top-1 h-2 w-2 rounded-full bg-red-500" />
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-[11px] font-medium text-slate-400">{new Date(`${e.data}T00:00:00`).toLocaleDateString('pt-BR')}</p>
-                  <p className="text-sm text-slate-700 dark:text-slate-200">{e.descricao}</p>
-                  {e.presentes && <p className="mt-0.5 text-[11px] text-slate-400">Presentes: {e.presentes}</p>}
-                  <AnexosEvento anexos={e.anexos} />
+          {doCaptacao.map((e) => {
+            const cor = corEtapa(e.etapa);
+            return (
+              <li key={e.id} className="relative">
+                <span className={`absolute -left-[17px] top-1 h-2 w-2 rounded-full ${cor?.ponto || 'bg-red-500'}`} />
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="text-[11px] font-medium text-slate-400">{new Date(`${e.data}T00:00:00`).toLocaleDateString('pt-BR')}</p>
+                      {e.etapa && <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${cor.fundo} ${cor.texto}`}>{e.etapa}</span>}
+                    </div>
+                    <p className="text-sm text-slate-700 dark:text-slate-200">{e.descricao}</p>
+                    {e.presentes && <p className="mt-0.5 text-[11px] text-slate-400">Presentes: {e.presentes}</p>}
+                    <AnexosEvento anexos={e.anexos} />
+                  </div>
+                  <button type="button" onClick={() => excluir(e.id)} className="shrink-0 text-slate-300 hover:text-red-600" aria-label="Remover andamento">
+                    <LuTrash2 className="h-3.5 w-3.5" />
+                  </button>
                 </div>
-                <button type="button" onClick={() => excluir(e.id)} className="shrink-0 text-slate-300 hover:text-red-600" aria-label="Remover andamento">
-                  <LuTrash2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ol>
       ) : (
         <p className="mt-1 text-xs text-slate-400">Nenhum andamento registrado ainda.</p>
