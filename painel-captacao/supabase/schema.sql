@@ -264,6 +264,10 @@ alter table captacoes add column if not exists data_primeiro_contato date;
 alter table captacoes add column if not exists situacao text not null default '';
 -- C30 (ex.: "não vai destinar") é só um registro de intenção, sem quartel associado.
 alter table captacoes alter column quartel_id drop not null;
+-- Liga a captação ao parlamentar certo (mesmo padrão "casa:id" de assessores/stakeholders),
+-- pra clicar nele na lista e ir direto pra ficha dele. Fica vazio ("") pra captação lançada
+-- pelo quartel sem vínculo com um parlamentar específico.
+alter table captacoes add column if not exists parlamentar_key text not null default '';
 
 -- 4.1) ANDAMENTOS (LINHA DO TEMPO) DA CAPTAÇÃO ------------------------------------
 -- Cada "andamento" (reunião, visita, atualização) registrado dentro de uma captação — com
