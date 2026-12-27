@@ -1699,14 +1699,6 @@
       }
     ]
   },
-  "senado:5899": {
-    "nome": "Vanderlan Cardoso",
-    "partido": "PSD",
-    "votosNominais": 633843,
-    "ano": 2026,
-    "cargo": "Senador",
-    "eleito": false
-  },
   "alego:122": {
     "nome": "Gustavo Sebba",
     "partido": "PSDB",
@@ -1806,64 +1798,6 @@
         "votos": 331
       }
     ]
-  },
-  "camara:220568": {
-    "nome": "Gustavo Gayer",
-    "partido": "PL",
-    "votosNominais": 1639247,
-    "ano": 2026,
-    "cargo": "Senador",
-    "eleito": true,
-    "topMunicipios": [
-      {
-        "municipio": "GOIÂNIA",
-        "votos": 359222
-      },
-      {
-        "municipio": "ANÁPOLIS",
-        "votos": 121488
-      },
-      {
-        "municipio": "APARECIDA DE GOIÂNIA",
-        "votos": 97165
-      },
-      {
-        "municipio": "RIO VERDE",
-        "votos": 67722
-      },
-      {
-        "municipio": "ÁGUAS LINDAS DE GOIÁS",
-        "votos": 40405
-      },
-      {
-        "municipio": "LUZIÂNIA",
-        "votos": 39038
-      },
-      {
-        "municipio": "JATAÍ",
-        "votos": 31032
-      },
-      {
-        "municipio": "VALPARAÍSO DE GOIÁS",
-        "votos": 29692
-      },
-      {
-        "municipio": "FORMOSA",
-        "votos": 26721
-      },
-      {
-        "municipio": "ITUMBIARA",
-        "votos": 26552
-      }
-    ]
-  },
-  "camara:204412": {
-    "nome": "Dr. Zacharias Calil",
-    "partido": "MDB",
-    "votosNominais": 998319,
-    "ano": 2026,
-    "cargo": "Senador",
-    "eleito": false
   },
   "camara:2026-1": {
     "nome": "Fred Rodrigues",
@@ -3012,6 +2946,206 @@
       {
         "municipio": "FORMOSA",
         "votos": 22842
+      }
+    ]
+  },
+  "camara:2026-24": {
+    "nome": "Bruno Peixoto",
+    "partido": "UNIÃO",
+    "votosNominais": 207899,
+    "ano": 2026,
+    "cargo": "Deputado Federal",
+    "eleito": true,
+    "topMunicipios": [
+      {
+        "municipio": "GOIÂNIA",
+        "votos": 45642
+      },
+      {
+        "municipio": "APARECIDA DE GOIÂNIA",
+        "votos": 9335
+      },
+      {
+        "municipio": "ANÁPOLIS",
+        "votos": 5575
+      },
+      {
+        "municipio": "ÁGUAS LINDAS DE GOIÁS",
+        "votos": 5514
+      },
+      {
+        "municipio": "GOIANÉSIA",
+        "votos": 4923
+      },
+      {
+        "municipio": "PADRE BERNARDO",
+        "votos": 4129
+      },
+      {
+        "municipio": "MORRINHOS",
+        "votos": 3937
+      },
+      {
+        "municipio": "SANTA HELENA DE GOIÁS",
+        "votos": 3898
+      },
+      {
+        "municipio": "RUBIATABA",
+        "votos": 3127
+      },
+      {
+        "municipio": "FORMOSA",
+        "votos": 3010
+      }
+    ]
+  },
+  "camara:2026-25": {
+    "nome": "Lucas do Vale",
+    "partido": "PSD",
+    "votosNominais": 126679,
+    "ano": 2026,
+    "cargo": "Deputado Federal",
+    "eleito": true,
+    "topMunicipios": [
+      {
+        "municipio": "RIO VERDE",
+        "votos": 54967
+      },
+      {
+        "municipio": "URUAÇU",
+        "votos": 5321
+      },
+      {
+        "municipio": "GOIÂNIA",
+        "votos": 3186
+      },
+      {
+        "municipio": "SANTA HELENA DE GOIÁS",
+        "votos": 3005
+      },
+      {
+        "municipio": "APARECIDA DE GOIÂNIA",
+        "votos": 2571
+      },
+      {
+        "municipio": "QUIRINÓPOLIS",
+        "votos": 2561
+      },
+      {
+        "municipio": "ACREÚNA",
+        "votos": 2268
+      },
+      {
+        "municipio": "MONTIVIDIU",
+        "votos": 1998
+      },
+      {
+        "municipio": "JATAÍ",
+        "votos": 1597
+      },
+      {
+        "municipio": "MINEIROS",
+        "votos": 1424
+      }
+    ]
+  },
+  "camara:2026-26": {
+    "nome": "Lucas Calil",
+    "partido": "PRD",
+    "votosNominais": 109025,
+    "ano": 2026,
+    "cargo": "Deputado Federal",
+    "eleito": true,
+    "topMunicipios": [
+      {
+        "municipio": "INHUMAS",
+        "votos": 16990
+      },
+      {
+        "municipio": "GOIÂNIA",
+        "votos": 14547
+      },
+      {
+        "municipio": "CALDAS NOVAS",
+        "votos": 5612
+      },
+      {
+        "municipio": "APARECIDA DE GOIÂNIA",
+        "votos": 2880
+      },
+      {
+        "municipio": "GOIANIRA",
+        "votos": 2541
+      },
+      {
+        "municipio": "PIRENÓPOLIS",
+        "votos": 2524
+      },
+      {
+        "municipio": "POSSE",
+        "votos": 2331
+      },
+      {
+        "municipio": "PLANALTINA",
+        "votos": 2232
+      },
+      {
+        "municipio": "TRINDADE",
+        "votos": 2076
+      },
+      {
+        "municipio": "SENADOR CANEDO",
+        "votos": 1427
+      }
+    ]
+  },
+  "senado:2026-27": {
+    "nome": "Gustavo Gayer",
+    "partido": "PL",
+    "votosNominais": 1639247,
+    "ano": 2026,
+    "cargo": "Senador",
+    "eleito": true,
+    "topMunicipios": [
+      {
+        "municipio": "GOIÂNIA",
+        "votos": 359222
+      },
+      {
+        "municipio": "ANÁPOLIS",
+        "votos": 121488
+      },
+      {
+        "municipio": "APARECIDA DE GOIÂNIA",
+        "votos": 97165
+      },
+      {
+        "municipio": "RIO VERDE",
+        "votos": 67722
+      },
+      {
+        "municipio": "ÁGUAS LINDAS DE GOIÁS",
+        "votos": 40405
+      },
+      {
+        "municipio": "LUZIÂNIA",
+        "votos": 39038
+      },
+      {
+        "municipio": "JATAÍ",
+        "votos": 31032
+      },
+      {
+        "municipio": "VALPARAÍSO DE GOIÁS",
+        "votos": 29692
+      },
+      {
+        "municipio": "FORMOSA",
+        "votos": 26721
+      },
+      {
+        "municipio": "ITUMBIARA",
+        "votos": 26552
       }
     ]
   }

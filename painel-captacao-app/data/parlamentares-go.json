@@ -475,7 +475,7 @@
     "urlCamara": "https://www.camara.leg.br/deputados/220570",
     "cargo": "Deputado Federal",
     "instagram": "https://www.instagram.com/ismael.alexandrino",
-    "aviso2026": "Em exercício até 2026."
+    "aviso2026": "Mandato até 31/01/2027."
   },
   {
     "id": 204412,
@@ -506,7 +506,7 @@
     "urlCamara": "https://www.camara.leg.br/deputados/204412",
     "cargo": "Deputado Federal",
     "instagram": "https://www.instagram.com/drzachariascalil",
-    "aviso2026": "Em exercício até 2026."
+    "aviso2026": "Mandato até 31/01/2027."
   },
   {
     "id": "825",
@@ -753,7 +753,7 @@
     "urlCamara": "https://www.camara.leg.br/deputados/220567",
     "cargo": "Deputado Federal",
     "instagram": "https://www.instagram.com/depjeferson10/",
-    "aviso2026": "Em exercício até 2026."
+    "aviso2026": "Mandato até 31/01/2027."
   },
   {
     "id": "5895",
@@ -775,7 +775,7 @@
     "urlSenado": "http://www25.senado.leg.br/web/senadores/senador/-/perfil/5895",
     "cargo": "Senador",
     "instagram": "https://www.instagram.com/senadorkajuru/",
-    "aviso2026": "Em exercício até 2026."
+    "aviso2026": "Mandato até 31/01/2027."
   },
   {
     "id": "814",
@@ -901,7 +901,7 @@
     "urlCamara": "https://www.camara.leg.br/deputados/220566",
     "cargo": "Deputado Federal",
     "instagram": "https://www.instagram.com/ledaborgesm/",
-    "aviso2026": "Em exercício até 2026."
+    "aviso2026": "Mandato até 31/01/2027."
   },
   {
     "id": "64",
@@ -1149,7 +1149,7 @@
     "urlCamara": "https://www.camara.leg.br/deputados/204390",
     "cargo": "Deputado Federal",
     "instagram": "https://www.instagram.com/professoralcidesoficial",
-    "aviso2026": "Em exercício até 2026."
+    "aviso2026": "Mandato até 31/01/2027."
   },
   {
     "id": "821",
@@ -1341,7 +1341,7 @@
     "urlSenado": "http://www25.senado.leg.br/web/senadores/senador/-/perfil/5899",
     "cargo": "Senador",
     "instagram": "https://www.instagram.com/vanderlancardosooficial/",
-    "aviso2026": "Em exercício até 2026."
+    "aviso2026": "Mandato até 31/01/2027."
   },
   {
     "id": "823",
@@ -1481,7 +1481,8 @@
     "cargo": "Deputado Federal",
     "nome": "Fred Rodrigues",
     "partido": "PL",
-    "uf": "GO"
+    "uf": "GO",
+    "notaEleicao2026": "Eleito(a) em 2026 – posse em 01/02/2027."
   },
   {
     "id": "2026-2",
@@ -1489,7 +1490,8 @@
     "cargo": "Deputado Federal",
     "nome": "Major Vitor Hugo",
     "partido": "PL",
-    "uf": "GO"
+    "uf": "GO",
+    "notaEleicao2026": "Eleito(a) em 2026 – posse em 01/02/2027."
   },
   {
     "id": "2026-3",
@@ -1497,7 +1499,8 @@
     "cargo": "Deputado Federal",
     "nome": "Fábio Sousa",
     "partido": "PL",
-    "uf": "GO"
+    "uf": "GO",
+    "notaEleicao2026": "Eleito(a) em 2026 – posse em 01/02/2027."
   },
   {
     "id": "2026-4",
@@ -1657,7 +1660,8 @@
     "cargo": "Senador",
     "nome": "Gracinha Caiado",
     "partido": "UNIÃO",
-    "uf": "GO"
+    "uf": "GO",
+    "notaEleicao2026": "Eleito(a) em 2026 – posse em 01/02/2027."
   },
   {
     "id": "2026-24",
@@ -1673,7 +1677,7 @@
       "https://twitter.com/brunopeixoto15"
     ],
     "instagram": "https://www.instagram.com/brunopeixotooficial/",
-    "notaEleicao2026": "Eleito(a) Deputado Federal em 2026."
+    "notaEleicao2026": "Eleito(a) em 2026 – posse em 01/02/2027."
   },
   {
     "id": "2026-25",
@@ -1688,7 +1692,7 @@
       "https://www.instagram.com/lucasdovalego/"
     ],
     "instagram": "https://www.instagram.com/lucasdovalego/",
-    "notaEleicao2026": "Eleito(a) Deputado Federal em 2026."
+    "notaEleicao2026": "Eleito(a) em 2026 – posse em 01/02/2027."
   },
   {
     "id": "2026-26",
@@ -1704,7 +1708,7 @@
       "https://twitter.com/LucasCalilGo"
     ],
     "instagram": "https://www.instagram.com/lucascalilgo/",
-    "notaEleicao2026": "Eleito(a) Deputado Federal em 2026."
+    "notaEleicao2026": "Eleito(a) em 2026 – posse em 01/02/2027."
   },
   {
     "id": "2026-27",
@@ -1721,6 +1725,6 @@
       "https://youtube.com/GustavoGayer"
     ],
     "instagram": "https://www.instagram.com/gusgayer",
-    "notaEleicao2026": "Eleito(a) Senador em 2026."
+    "notaEleicao2026": "Eleito(a) em 2026 – posse em 01/02/2027."
   }
 ]
