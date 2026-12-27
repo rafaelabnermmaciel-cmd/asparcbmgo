@@ -83,7 +83,7 @@ export default function DestinacoesLoa() {
       <ScrollReveal>
         <h1 className="text-2xl font-semibold text-slate-900 dark:text-white">Destinações de emenda (LOA)</h1>
         <p className="mt-1 text-sm text-slate-400">
-          Panorama geral de UR/ABTF/ABTS/obras por parlamentar e ano orçamentário. "Articulado" é tudo que foi pleiteado; "Destinado" é só o que o parlamentar já confirmou oficialmente; "Em execução" é a parte disso que já virou compra/obra/contrato em andamento.
+          Panorama geral de UR/ABTF/ABTS/obras por parlamentar e ano orçamentário. "Solicitado" é tudo que foi pleiteado; "Indicado pelo parlamentar" é só o que ele já confirmou oficialmente; "Efetivamente captado" é a parte disso que já virou compra/obra/contrato em andamento.
         </p>
       </ScrollReveal>
 
@@ -106,14 +106,14 @@ export default function DestinacoesLoa() {
       </ScrollReveal>
 
       <ScrollReveal delay={0.06} className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatCard onClick={() => setEstagio('todos')} active={estagio === 'todos'} dense valueSize="text-2xl" label="Total articulado" value={fmtRCompact(totalArticulado)} icon={<LuBanknote />} accent="red" />
-        <StatCard onClick={() => setEstagio('destinado')} active={estagio === 'destinado'} dense valueSize="text-2xl" label="Total destinado" value={fmtRCompact(totalDestinado)} icon={<LuFlag />} accent="amber" />
-        <StatCard onClick={() => setEstagio('execucao')} active={estagio === 'execucao'} dense valueSize="text-2xl" label="Total em execução" value={fmtRCompact(totalEmExecucao)} icon={<LuTrophy />} accent="emerald" />
+        <StatCard onClick={() => setEstagio('todos')} active={estagio === 'todos'} dense valueSize="text-2xl" label="Total solicitado" value={fmtRCompact(totalArticulado)} icon={<LuBanknote />} accent="red" />
+        <StatCard onClick={() => setEstagio('destinado')} active={estagio === 'destinado'} dense valueSize="text-2xl" label="Total indicado pelo parlamentar" value={fmtRCompact(totalDestinado)} icon={<LuFlag />} accent="amber" />
+        <StatCard onClick={() => setEstagio('execucao')} active={estagio === 'execucao'} dense valueSize="text-2xl" label="Total efetivamente captado" value={fmtRCompact(totalEmExecucao)} icon={<LuTrophy />} accent="emerald" />
         <StatCard onClick={() => setEstagio('todos')} active={false} dense valueSize="text-2xl" label="Destinações" value={filtradas.length} icon={<LuHandshake />} accent="indigo" />
       </ScrollReveal>
       {estagio !== 'todos' && (
         <p className="mt-2 text-xs text-slate-400">
-          Mostrando só {estagio === 'destinado' ? 'as destinadas (ou mais)' : 'as em execução'}. <button type="button" onClick={() => setEstagio('todos')} className="font-medium text-red-600 hover:underline">Limpar filtro</button>
+          Mostrando só {estagio === 'destinado' ? 'as indicadas pelo parlamentar (ou mais)' : 'as efetivamente captadas'}. <button type="button" onClick={() => setEstagio('todos')} className="font-medium text-red-600 hover:underline">Limpar filtro</button>
         </p>
       )}
 

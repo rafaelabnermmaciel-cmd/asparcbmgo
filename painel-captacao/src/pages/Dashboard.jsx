@@ -217,9 +217,9 @@ export default function Dashboard() {
           </>
         ) : (
           <>
-            <StatCard to={`/${esfera}/destinacoes?ano=${anoSelecionado}`} dense valueSize="text-2xl" label="Total articulado" value={fmtRCompact(totalArticuladoLoa)} icon={<LuBanknote />} accent="red" />
-            <StatCard to={`/${esfera}/destinacoes?ano=${anoSelecionado}`} dense valueSize="text-2xl" label="Total destinado" value={fmtRCompact(totalDestinadoLoa)} icon={<LuFlag />} accent="amber" />
-            <StatCard to={`/${esfera}/destinacoes?ano=${anoSelecionado}`} dense valueSize="text-2xl" label="Total em execução" value={fmtRCompact(totalEmExecucaoLoa)} icon={<LuTrophy />} accent="emerald" />
+            <StatCard to={`/${esfera}/destinacoes?ano=${anoSelecionado}`} dense valueSize="text-2xl" label="Total solicitado" value={fmtRCompact(totalArticuladoLoa)} icon={<LuBanknote />} accent="red" />
+            <StatCard to={`/${esfera}/destinacoes?ano=${anoSelecionado}`} dense valueSize="text-2xl" label="Total indicado pelo parlamentar" value={fmtRCompact(totalDestinadoLoa)} icon={<LuFlag />} accent="amber" />
+            <StatCard to={`/${esfera}/destinacoes?ano=${anoSelecionado}`} dense valueSize="text-2xl" label="Total efetivamente captado" value={fmtRCompact(totalEmExecucaoLoa)} icon={<LuTrophy />} accent="emerald" />
           </>
         )}
         <StatCard dense valueSize="text-2xl" label="Articulações cadastradas" value={totalArticulacoes} icon={<LuHandshake />} accent="indigo" />
@@ -228,7 +228,7 @@ export default function Dashboard() {
 
       {!ehMilitar && (
         <ScrollReveal delay={0.06} className="mt-2 text-xs text-slate-400">
-          Articulado/destinado/em execução vêm das destinações de emenda (LOA) — "articulado" é tudo que foi pleiteado, "destinado" é só o que o parlamentar já confirmou oficialmente, "em execução" é a parte disso que já virou compra/obra/contrato. Articulações cadastradas e reuniões registradas são da captação feita pelos quartéis.
+          Solicitado/indicado pelo parlamentar/efetivamente captado vêm das destinações de emenda (LOA) — "solicitado" é tudo que foi pleiteado, "indicado pelo parlamentar" é só o que ele já confirmou oficialmente, "efetivamente captado" é a parte disso que já virou compra/obra/contrato. Articulações cadastradas e reuniões registradas são da captação feita pelos quartéis.
         </ScrollReveal>
       )}
 
