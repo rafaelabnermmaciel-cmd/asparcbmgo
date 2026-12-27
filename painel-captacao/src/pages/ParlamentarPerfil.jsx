@@ -421,7 +421,7 @@ export default function ParlamentarPerfil() {
       {ehAssessoria && <Comissoes lista={comissoesDoParlamentar} />}
 
       <ScrollReveal delay={0.1} className="mt-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <p className="text-sm font-semibold text-slate-900 dark:text-white">Votos recebidos na eleição de 2022</p>
+        <p className="text-sm font-semibold text-slate-900 dark:text-white">Votos recebidos na eleição de {eleicao?.ano || 2022}</p>
         {eleicao ? (
           <>
             <div className="mt-3 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">

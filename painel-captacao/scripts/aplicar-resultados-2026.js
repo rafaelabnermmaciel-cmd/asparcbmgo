@@ -97,6 +97,10 @@ function main() {
             foto: p.foto || null,
             redeSocial: p.redeSocial || [],
             instagram: p.instagram || null,
+            // Sem isso, a 2ª passada (abaixo) marcava esse cadastro novo com "não foi
+            // reeleito" — errado, porque ele acabou de ser eleito aqui, só ainda não tomou
+            // posse (ver bug corrigido em 2026-12-27).
+            notaEleicao2026: `Eleito(a) ${voto.cargo} em 2026.`,
           };
           parlamentares.push(novo);
           porChave.set(`${casaNova}:${idNovo}`, novo);
