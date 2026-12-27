@@ -837,11 +837,11 @@
     "condicaoEleitoral": "Titular",
     "foto": "https://www.camara.leg.br/internet/deputado/bandep/107970.jpg",
     "email": "dep.anapaulaleao@camara.leg.br",
-    "telefone": "3215-5658",
+    "telefone": "3215-5943",
     "gabinete": {
       "predio": "4",
-      "sala": "658",
-      "andar": "6"
+      "sala": "943",
+      "andar": "9"
     },
     "dataNascimento": "1965-08-22",
     "municipioNascimento": "Varginha",
@@ -3154,10 +3154,10 @@
     "condicaoEleitoral": "Titular",
     "foto": "https://www.camara.leg.br/internet/deputado/bandep/204409.jpg",
     "email": "dep.danieltrzeciak@camara.leg.br",
-    "telefone": "3215-5924",
+    "telefone": "3215-5919",
     "gabinete": {
       "predio": "4",
-      "sala": "924",
+      "sala": "919",
       "andar": "9"
     },
     "dataNascimento": "1986-11-04",
@@ -3826,10 +3826,10 @@
     "condicaoEleitoral": "Titular",
     "foto": "https://www.camara.leg.br/internet/deputado/bandep/220671.jpg",
     "email": "dep.dilvandafaro@camara.leg.br",
-    "telefone": "3215-5723",
+    "telefone": "3215-5742",
     "gabinete": {
       "predio": "4",
-      "sala": "723",
+      "sala": "742",
       "andar": "7"
     },
     "dataNascimento": "1969-05-08",
@@ -3950,7 +3950,7 @@
     "casa": "camara",
     "nome": "Dorinaldo Malafaia",
     "nomeCivil": "DORINALDO BARBOSA MALAFAIA",
-    "partido": "PDT",
+    "partido": "PT",
     "uf": "AP",
     "situacao": "Exercício",
     "condicaoEleitoral": "Titular",
@@ -5289,7 +5289,7 @@
     "sexo": "F",
     "redeSocial": [
       "https://www.facebook.com/FláviaMorais",
-      "https://www.instagram.com/flaviamorais1212"
+      "https://www.instagram.com/flaviamorais1515"
     ],
     "urlCamara": "https://www.camara.leg.br/deputados/160598"
   },
@@ -5513,10 +5513,10 @@
     "condicaoEleitoral": "Titular",
     "foto": "https://www.camara.leg.br/internet/deputado/bandep/220611.jpg",
     "email": "dep.generalpazuello@camara.leg.br",
-    "telefone": "3215-5919",
+    "telefone": "3215-5924",
     "gabinete": {
       "predio": "4",
-      "sala": "919",
+      "sala": "924",
       "andar": "9"
     },
     "dataNascimento": "1963-07-19",
@@ -7733,10 +7733,10 @@
     "condicaoEleitoral": "Titular",
     "foto": "https://www.camara.leg.br/internet/deputado/bandep/220566.jpg",
     "email": "dep.ledaborges@camara.leg.br",
-    "telefone": "3215-5742",
+    "telefone": "3215-5723",
     "gabinete": {
       "predio": "4",
-      "sala": "742",
+      "sala": "723",
       "andar": "7"
     },
     "dataNascimento": "1961-11-02",
@@ -8939,7 +8939,7 @@
     "casa": "camara",
     "nome": "Marcos Tavares",
     "nomeCivil": "MARCOS PAULO BARBOSA TAVARES",
-    "partido": "PDT",
+    "partido": "PODE",
     "uf": "RJ",
     "situacao": "Exercício",
     "condicaoEleitoral": "Titular",
@@ -9700,7 +9700,7 @@
       "andar": "9"
     },
     "dataNascimento": "1974-12-28",
-    "municipioNascimento": null,
+    "municipioNascimento": "Fortaleza",
     "ufNascimento": "CE",
     "sexo": "M",
     "redeSocial": [],
@@ -9857,11 +9857,11 @@
     "condicaoEleitoral": "Titular",
     "foto": "https://www.camara.leg.br/internet/deputado/bandep/220622.jpg",
     "email": "dep.nelyaquino@camara.leg.br",
-    "telefone": "3215-5943",
+    "telefone": "3215-5658",
     "gabinete": {
       "predio": "4",
-      "sala": "943",
-      "andar": "9"
+      "sala": "658",
+      "andar": "6"
     },
     "dataNascimento": "1972-11-17",
     "municipioNascimento": "São Sebastião do Maranhão",
@@ -9879,7 +9879,7 @@
     "casa": "camara",
     "nome": "Neto Carletto",
     "nomeCivil": "ORLANDO SULZ DE ALMEIDA NETO",
-    "partido": "AVANTE",
+    "partido": "PODE",
     "uf": "BA",
     "situacao": "Exercício",
     "condicaoEleitoral": "Titular",

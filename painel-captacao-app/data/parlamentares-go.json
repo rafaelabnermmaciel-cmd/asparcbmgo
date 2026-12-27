@@ -1658,5 +1658,69 @@
     "nome": "Gracinha Caiado",
     "partido": "UNIÃO",
     "uf": "GO"
+  },
+  {
+    "id": "2026-24",
+    "casa": "camara",
+    "cargo": "Deputado Federal",
+    "nome": "Bruno Peixoto",
+    "partido": "UNIÃO",
+    "uf": "GO",
+    "foto": "https://saba.al.go.leg.br/v1/view/portal/public/LffZ1UG-ghSGsZy_iDOPLg==",
+    "redeSocial": [
+      "https://www.facebook.com/brunopeixotooficial?fref=ts",
+      "https://www.instagram.com/brunopeixotooficial/",
+      "https://twitter.com/brunopeixoto15"
+    ],
+    "instagram": "https://www.instagram.com/brunopeixotooficial/",
+    "aviso2026": "Em exercício até 2026."
+  },
+  {
+    "id": "2026-25",
+    "casa": "camara",
+    "cargo": "Deputado Federal",
+    "nome": "Lucas do Vale",
+    "partido": "PSD",
+    "uf": "GO",
+    "foto": "https://saba.al.go.leg.br/v1/view/portal/public/eORwKWgHhg91u69QpZm7Cw==",
+    "redeSocial": [
+      "https://www.facebook.com/LucasDoValeRV",
+      "https://www.instagram.com/lucasdovalego/"
+    ],
+    "instagram": "https://www.instagram.com/lucasdovalego/",
+    "aviso2026": "Em exercício até 2026."
+  },
+  {
+    "id": "2026-26",
+    "casa": "camara",
+    "cargo": "Deputado Federal",
+    "nome": "Lucas Calil",
+    "partido": "PRD",
+    "uf": "GO",
+    "foto": "https://saba.al.go.leg.br/v1/view/portal/public/lxR3W7v5JcB1nWWZ6b6Ndg==",
+    "redeSocial": [
+      "https://www.facebook.com/lucascalill?fref=ts",
+      "https://www.instagram.com/lucascalilgo/",
+      "https://twitter.com/LucasCalilGo"
+    ],
+    "instagram": "https://www.instagram.com/lucascalilgo/",
+    "aviso2026": "Em exercício até 2026."
+  },
+  {
+    "id": "2026-27",
+    "casa": "senado",
+    "cargo": "Senador",
+    "nome": "Gustavo Gayer",
+    "partido": "PL",
+    "uf": "GO",
+    "foto": "https://www.camara.leg.br/internet/deputado/bandep/220568.jpg",
+    "redeSocial": [
+      "https://twitter.com/GayerGus",
+      "https://www.facebook.com/gustavogayer",
+      "https://www.instagram.com/gusgayer",
+      "https://youtube.com/GustavoGayer"
+    ],
+    "instagram": "https://www.instagram.com/gusgayer",
+    "aviso2026": "Em exercício até 2026."
   }
 ]
