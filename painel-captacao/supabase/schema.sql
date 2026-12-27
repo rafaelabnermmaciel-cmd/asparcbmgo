@@ -153,6 +153,10 @@ alter table stakeholders drop column if exists email;
 -- pela assessoria parlamentar, sem vínculo com um quartel específico — visível só pra ela.
 alter table stakeholders add column if not exists quartel_id text references quarteis(id) on delete set null;
 
+-- Permite reimportar a mesma pessoa (ex: planilha de captações) sem duplicar.
+alter table stakeholders drop constraint if exists stakeholders_nome_telefone_chave;
+alter table stakeholders add constraint stakeholders_nome_telefone_chave unique (nome, telefone);
+
 -- 3.1) ASSESSORES DE GABINETE ----------------------------------------------------
 -- Nome/cargo/telefone de quem trabalha no gabinete de cada parlamentar (chefe de gabinete,
 -- assessor parlamentar etc.) — dado de contato que só a assessoria parlamentar usa/vê (ver RLS
@@ -292,6 +296,11 @@ alter table captacao_eventos add column if not exists anexos jsonb not null defa
 -- comandante com..."), usada só pra colorir/destacar a linha do tempo — não muda o status da
 -- captação (isso continua só pela aba, ver bloco 4 acima).
 alter table captacao_eventos add column if not exists etapa text not null default '';
+-- Chave de reimportação (ex: "xlsx-2027:C01:3") pra rodar a planilha de novo sem duplicar
+-- andamento — fica vazia ("") pra andamento lançado direto no site, que não precisa disso.
+alter table captacao_eventos add column if not exists chave_importacao text not null default '';
+create unique index if not exists captacao_eventos_chave_importacao_unica
+  on captacao_eventos (chave_importacao) where chave_importacao <> '';
 
 -- 4.2) LOGIN DE ACESSO (o site inteiro) -------------------------------------------
 -- Dado sensível de organização interna, então quem edita precisa entrar com login.
