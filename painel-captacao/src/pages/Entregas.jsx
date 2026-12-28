@@ -1,14 +1,16 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { LuTruck, LuPlus, LuTrash2, LuPencil } from 'react-icons/lu';
-import { useEntregas, useParlamentaresGO, useQuarteis, useAssessores, useStakeholders, filtrarParlamentaresPorEsfera, SITUACOES_ENTREGA } from '../lib/data.js';
+import { useEntregas, useParlamentaresGO, useQuarteis, useAssessores, useStakeholders, useCaptacoes, useDestinacoesLoa, filtrarParlamentaresPorEsfera, fichasComEsseNome, resolverFichaPorAno, SITUACOES_ENTREGA } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
 import { inputClass, labelClass, btnPrimary, btnGhost, btnDanger, fmtR } from '../components/CaptacaoForm.jsx';
+import FileField from '../components/FileField.jsx';
 import ScrollReveal from '../components/ScrollReveal.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import StatCard from '../components/StatCard.jsx';
 
 const OBJETOS_COMUNS = ['UR', 'ABTS', 'ABTF', 'ASA', 'ACF', 'ATP'];
+const OUTRO = '__outro__';
 
 function corSituacao(s) {
   if (s === 'Entregue em cerimônia') return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300';
@@ -17,27 +19,110 @@ function corSituacao(s) {
 }
 
 const VAZIO = {
-  prefixo: '', objeto: '', parlamentarNome: '', quartelId: '', situacao: 'Pronta',
+  prefixo: '', objeto: '', parlamentarNome: '', parlamentarKey: '', quartelId: '', situacao: 'Pronta',
   dataChegada: '', dataCerimonia: '', localCerimonia: '', anoLoa: '', valor: '',
   observacoes: '', representanteTipo: '', representanteRef: '', representanteNome: '',
-  comandantePresente: false, comandanteNome: '', participantes: '',
+  comandantePresente: false, comandanteNome: '', participantes: '', anexos: [],
+  captacaoId: '', destinacaoLoaId: '',
 };
 
-function EntregaForm({ valores, onChange, parlamentares, quarteis, assessores, stakeholders, quartelFixoId, onCancelar, onSalvar }) {
+function entregaParaForm(e) {
+  return {
+    prefixo: e.prefixo || '', objeto: e.objeto || '', parlamentarNome: e.parlamentar_nome || '', parlamentarKey: e.parlamentar_key || '',
+    quartelId: e.quartel_id || '', situacao: e.situacao || 'Pronta',
+    dataChegada: e.data_chegada || '', dataCerimonia: e.data_cerimonia || '', localCerimonia: e.local_cerimonia || '',
+    anoLoa: e.ano_loa || '', valor: e.valor || '', observacoes: e.observacoes || '',
+    representanteTipo: e.representante_tipo || '', representanteRef: e.representante_ref || '', representanteNome: e.representante_nome || '',
+    comandantePresente: e.comandante_presente || false, comandanteNome: e.comandante_nome || '', participantes: e.participantes || '',
+    anexos: e.anexos || [], captacaoId: e.captacao_id ? String(e.captacao_id) : '', destinacaoLoaId: e.destinacao_loa_id ? String(e.destinacao_loa_id) : '',
+  };
+}
+
+function formParaLinha(f) {
+  return {
+    prefixo: f.prefixo.trim(),
+    objeto: f.objeto.trim(),
+    parlamentar_key: f.parlamentarKey,
+    parlamentar_nome: f.parlamentarNome,
+    quartel_id: f.quartelId,
+    situacao: f.situacao,
+    data_chegada: f.dataChegada || null,
+    data_cerimonia: f.dataCerimonia || null,
+    local_cerimonia: f.localCerimonia,
+    ano_loa: f.anoLoa ? Number(f.anoLoa) : null,
+    valor: f.valor ? Number(f.valor) : 0,
+    observacoes: f.observacoes,
+    representante_tipo: f.representanteTipo,
+    representante_ref: f.representanteRef,
+    representante_nome: f.representanteNome,
+    comandante_presente: f.comandantePresente,
+    comandante_nome: f.comandanteNome,
+    participantes: f.participantes,
+    anexos: f.anexos,
+    captacao_id: f.captacaoId || null,
+    destinacao_loa_id: f.destinacaoLoaId || null,
+  };
+}
+
+function EntregaForm({ valores, onChange, parlamentares, quarteis, assessores, stakeholders, captacoes, destinacoesLoa, quartelFixoId, onCancelar, onSalvar }) {
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState(null);
-  const parlamentarSelecionado = parlamentares.find((p) => p.nome === valores.parlamentarNome);
-  const parlamentarKey = parlamentarSelecionado ? `${parlamentarSelecionado.casa}:${parlamentarSelecionado.id}` : null;
+  const [parlamentarManual, setParlamentarManual] = useState(!valores.parlamentarKey && !!valores.parlamentarNome);
+
+  // Rótulo com cargo quando duas fichas dividem o mesmo nome (ex: Gustavo Gayer deputado e
+  // senador) — grava sempre pela chave, nunca só pelo nome.
+  const opcoesParlamentares = useMemo(() => {
+    const porNome = new Map();
+    parlamentares.forEach((p) => porNome.set(p.nome, (porNome.get(p.nome) || 0) + 1));
+    return parlamentares
+      .map((p) => ({ key: `${p.casa}:${p.id}`, label: porNome.get(p.nome) > 1 ? `${p.nome} (${p.cargo})` : p.nome }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [parlamentares]);
+
+  function selecionarParlamentar(e) {
+    const valor = e.target.value;
+    if (valor === OUTRO) {
+      setParlamentarManual(true);
+      onChange('parlamentarKey', '');
+      return;
+    }
+    setParlamentarManual(false);
+    const p = parlamentares.find((x) => `${x.casa}:${x.id}` === valor);
+    onChange('parlamentarKey', valor);
+    onChange('parlamentarNome', p?.nome || '');
+  }
+
+  // Até a LOA 2027 (mandato atual), grava na ficha de deputado; a partir de 2028 (próxima
+  // legislatura), na de senador — só quando o nome tem mais de uma ficha (ex: Gustavo Gayer).
+  useEffect(() => {
+    if (!valores.parlamentarNome) return;
+    const fichas = fichasComEsseNome(parlamentares, valores.parlamentarNome);
+    if (fichas.length <= 1) return;
+    const certa = resolverFichaPorAno(fichas, valores.anoLoa);
+    const chaveCerta = `${certa.casa}:${certa.id}`;
+    if (chaveCerta !== valores.parlamentarKey) onChange('parlamentarKey', chaveCerta);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [valores.anoLoa, valores.parlamentarNome]);
+
   const representantesPossiveis = useMemo(() => {
-    if (!parlamentarKey) return [];
-    const doAssessor = assessores.filter((a) => a.parlamentar_key === parlamentarKey).map((a) => ({ ref: `assessor:${a.id}`, nome: a.nome }));
-    const doStakeholder = stakeholders.filter((s) => s.parlamentares_keys?.includes(parlamentarKey)).map((s) => ({ ref: `stakeholder:${s.id}`, nome: s.nome }));
+    if (!valores.parlamentarKey) return [];
+    const doAssessor = assessores.filter((a) => a.parlamentar_key === valores.parlamentarKey).map((a) => ({ ref: `assessor:${a.id}`, nome: a.nome }));
+    const doStakeholder = stakeholders.filter((s) => s.parlamentares_keys?.includes(valores.parlamentarKey)).map((s) => ({ ref: `stakeholder:${s.id}`, nome: s.nome }));
     return [...doAssessor, ...doStakeholder];
-  }, [parlamentarKey, assessores, stakeholders]);
+  }, [valores.parlamentarKey, assessores, stakeholders]);
+
+  const captacoesPossiveis = useMemo(
+    () => (valores.parlamentarKey ? captacoes.filter((c) => c.parlamentarKey === valores.parlamentarKey) : []),
+    [valores.parlamentarKey, captacoes]
+  );
+  const destinacoesPossiveis = useMemo(
+    () => (valores.parlamentarKey ? destinacoesLoa.filter((d) => d.parlamentar_key === valores.parlamentarKey) : []),
+    [valores.parlamentarKey, destinacoesLoa]
+  );
 
   async function salvar() {
     setErro(null);
-    if (!valores.objeto.trim() || !valores.prefixo.trim() || !valores.parlamentarNome || !valores.quartelId || !valores.situacao) {
+    if (!valores.objeto.trim() || !valores.prefixo.trim() || !(valores.parlamentarKey || valores.parlamentarNome.trim()) || !valores.quartelId || !valores.situacao) {
       setErro('Preencha objeto, prefixo, parlamentar, unidade e situação.');
       return;
     }
@@ -66,10 +151,22 @@ function EntregaForm({ valores, onChange, parlamentares, quarteis, assessores, s
         <p className={labelClass}>Prefixo / identificação *</p>
         <input className={inputClass} value={valores.prefixo} onChange={(e) => onChange('prefixo', e.target.value)} placeholder="Ex: ASA-303" />
       </div>
-      <div>
+      <div className="sm:col-span-2">
         <p className={labelClass}>Parlamentar *</p>
-        <input className={inputClass} list="parlamentares-entrega" value={valores.parlamentarNome} onChange={(e) => onChange('parlamentarNome', e.target.value)} placeholder="Selecione ou digite o nome" />
-        <datalist id="parlamentares-entrega">{parlamentares.map((p) => <option key={`${p.casa}-${p.id}`} value={p.nome} />)}</datalist>
+        {!parlamentarManual ? (
+          <select className={inputClass} value={valores.parlamentarKey} onChange={selecionarParlamentar}>
+            <option value="">Selecione...</option>
+            {opcoesParlamentares.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+            <option value={OUTRO}>Outro (digitar nome)</option>
+          </select>
+        ) : (
+          <div className="flex gap-2">
+            <input className={inputClass} value={valores.parlamentarNome} onChange={(e) => onChange('parlamentarNome', e.target.value)} placeholder="Nome do parlamentar" />
+            <button type="button" onClick={() => setParlamentarManual(false)} className="shrink-0 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-500 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-400">
+              Escolher da lista
+            </button>
+          </div>
+        )}
       </div>
       <div>
         <p className={labelClass}>Unidade (o município vem junto) *</p>
@@ -104,6 +201,24 @@ function EntregaForm({ valores, onChange, parlamentares, quarteis, assessores, s
         <p className={labelClass}>Valor</p>
         <input type="number" className={inputClass} value={valores.valor} onChange={(e) => onChange('valor', e.target.value)} />
       </div>
+      {captacoesPossiveis.length > 0 && (
+        <div>
+          <p className={labelClass}>Ligar a uma captação</p>
+          <select className={inputClass} value={valores.captacaoId} onChange={(e) => onChange('captacaoId', e.target.value)}>
+            <option value="">Nenhuma</option>
+            {captacoesPossiveis.map((c) => <option key={c.id} value={c.id}>{c.objeto} · {c.municipio || c.quartelNome}</option>)}
+          </select>
+        </div>
+      )}
+      {destinacoesPossiveis.length > 0 && (
+        <div>
+          <p className={labelClass}>Ligar a uma destinação da LOA</p>
+          <select className={inputClass} value={valores.destinacaoLoaId} onChange={(e) => onChange('destinacaoLoaId', e.target.value)}>
+            <option value="">Nenhuma</option>
+            {destinacoesPossiveis.map((d) => <option key={d.id} value={d.id}>{d.objeto} · {d.municipio} (LOA {d.ano_loa})</option>)}
+          </select>
+        </div>
+      )}
       <div className="sm:col-span-2">
         <p className={labelClass}>Quem representou o parlamentar</p>
         <div className="mt-1 flex flex-wrap gap-2">
@@ -143,6 +258,12 @@ function EntregaForm({ valores, onChange, parlamentares, quarteis, assessores, s
         <input className={inputClass} value={valores.participantes} onChange={(e) => onChange('participantes', e.target.value)} />
       </div>
       <div className="sm:col-span-2">
+        <p className={labelClass}>Foto ou documento</p>
+        <div className="mt-1">
+          <FileField anexos={valores.anexos} onChange={(a) => onChange('anexos', a)} />
+        </div>
+      </div>
+      <div className="sm:col-span-2">
         <p className={labelClass}>Observações</p>
         <textarea rows={2} className={inputClass} value={valores.observacoes} onChange={(e) => onChange('observacoes', e.target.value)} />
       </div>
@@ -164,6 +285,8 @@ export default function Entregas() {
   const { quarteis } = useQuarteis();
   const { assessores } = useAssessores();
   const { stakeholders } = useStakeholders();
+  const { captacoes } = useCaptacoes();
+  const { destinacoes } = useDestinacoesLoa();
   const parlamentares = useMemo(() => filtrarParlamentaresPorEsfera(todosParlamentares, esfera), [todosParlamentares, esfera]);
   const nomePorKey = useMemo(() => new Map(parlamentares.map((p) => [`${p.casa}:${p.id}`, p])), [parlamentares]);
 
@@ -173,6 +296,8 @@ export default function Entregas() {
   const [cadastrando, setCadastrando] = useState(false);
   const [novo, setNovo] = useState(VAZIO);
   const [editandoId, setEditandoId] = useState(null);
+  const [edicao, setEdicao] = useState(VAZIO);
+  const [trocaCerimonia, setTrocaCerimonia] = useState(null); // { id, data } — pedindo a data ao marcar "Entregue em cerimônia"
 
   const anosDisponiveis = useMemo(() => [...new Set(entregas.map((e) => e.ano_loa).filter(Boolean))].sort((a, b) => b - a), [entregas]);
 
@@ -191,40 +316,39 @@ export default function Entregas() {
     return m;
   }, [entregas]);
 
-  function campoDe(valores, setValores) {
+  function campoDe(setValores) {
     return (campo, valor) => setValores((p) => ({ ...p, [campo]: valor }));
   }
 
   async function salvarNova() {
-    const p = parlamentares.find((x) => x.nome === novo.parlamentarNome);
-    await addEntrega({
-      prefixo: novo.prefixo.trim(),
-      objeto: novo.objeto.trim(),
-      parlamentar_key: p ? `${p.casa}:${p.id}` : '',
-      parlamentar_nome: novo.parlamentarNome,
-      quartel_id: novo.quartelId,
-      situacao: novo.situacao,
-      data_chegada: novo.dataChegada || null,
-      data_cerimonia: novo.dataCerimonia || null,
-      local_cerimonia: novo.localCerimonia,
-      ano_loa: novo.anoLoa ? Number(novo.anoLoa) : null,
-      valor: novo.valor ? Number(novo.valor) : 0,
-      observacoes: novo.observacoes,
-      representante_tipo: novo.representanteTipo,
-      representante_ref: novo.representanteRef,
-      representante_nome: novo.representanteNome,
-      comandante_presente: novo.comandantePresente,
-      comandante_nome: novo.comandanteNome,
-      participantes: novo.participantes,
-      origem: 'manual',
-    });
+    await addEntrega({ ...formParaLinha(novo), origem: 'manual' });
     setNovo(VAZIO);
     setCadastrando(false);
+  }
+
+  async function salvarEdicao() {
+    await updateEntrega(editandoId, formParaLinha(edicao));
+    setEditandoId(null);
   }
 
   async function excluir(e) {
     if (!confirm(`Remover a entrega "${e.prefixo}"?`)) return;
     try { await removeEntrega(e.id); } catch (err) { alert(err.message || 'Falha ao excluir.'); }
+  }
+
+  async function mudarSituacao(e, s) {
+    if (s === 'Entregue em cerimônia') {
+      setTrocaCerimonia({ id: e.id, data: e.data_cerimonia || new Date().toISOString().slice(0, 10) });
+      return;
+    }
+    await mudarSituacaoEntrega(e.id, s, new Date().toISOString().slice(0, 10));
+  }
+
+  async function confirmarCerimonia() {
+    if (!trocaCerimonia.data) return;
+    await updateEntrega(trocaCerimonia.id, { data_cerimonia: trocaCerimonia.data });
+    await mudarSituacaoEntrega(trocaCerimonia.id, 'Entregue em cerimônia', trocaCerimonia.data);
+    setTrocaCerimonia(null);
   }
 
   if (tipo === null) return null;
@@ -248,11 +372,13 @@ export default function Entregas() {
         <ScrollReveal delay={0.02} className="mt-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <EntregaForm
             valores={novo}
-            onChange={campoDe(novo, setNovo)}
+            onChange={campoDe(setNovo)}
             parlamentares={parlamentares}
             quarteis={quarteis}
             assessores={assessores}
             stakeholders={stakeholders}
+            captacoes={captacoes}
+            destinacoesLoa={destinacoes}
             quartelFixoId={tipo === 'militar' ? quartelDoMilitar : null}
             onCancelar={() => { setCadastrando(false); setNovo(VAZIO); }}
             onSalvar={salvarNova}
@@ -281,6 +407,25 @@ export default function Entregas() {
             const p = nomePorKey.get(e.parlamentar_key);
             const q = quarteis.find((x) => x.id === e.quartel_id);
             const destacar = e.situacao === 'No quartel de destino';
+            if (editandoId === e.id) {
+              return (
+                <div key={e.id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                  <EntregaForm
+                    valores={edicao}
+                    onChange={campoDe(setEdicao)}
+                    parlamentares={parlamentares}
+                    quarteis={quarteis}
+                    assessores={assessores}
+                    stakeholders={stakeholders}
+                    captacoes={captacoes}
+                    destinacoesLoa={destinacoes}
+                    quartelFixoId={tipo === 'militar' ? quartelDoMilitar : null}
+                    onCancelar={() => setEditandoId(null)}
+                    onSalvar={salvarEdicao}
+                  />
+                </div>
+              );
+            }
             return (
               <div key={e.id} className={`rounded-xl border p-4 shadow-sm dark:bg-slate-900 ${destacar ? 'border-amber-300 bg-amber-50/40 dark:border-amber-800 dark:bg-amber-500/5' : 'border-slate-200 bg-white dark:border-slate-800'}`}>
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -294,13 +439,23 @@ export default function Entregas() {
                 {e.representante_nome && <p className="mt-0.5 text-xs text-slate-400">Representado por: {e.representante_nome}</p>}
                 {e.comandante_presente && e.comandante_nome && <p className="mt-0.5 text-xs text-slate-400">Comandante presente: {e.comandante_nome}</p>}
                 {e.observacoes && <p className="mt-1 text-xs text-slate-500">{e.observacoes}</p>}
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] text-slate-400">Mudar situação:</span>
-                  {SITUACOES_ENTREGA.filter((s) => s !== e.situacao).map((s) => (
-                    <button key={s} type="button" onClick={() => mudarSituacaoEntrega(e.id, s, new Date().toISOString().slice(0, 10))} className={btnGhost}>{s}</button>
-                  ))}
-                  <button type="button" onClick={() => excluir(e)} className={`ml-auto flex items-center gap-1 ${btnDanger}`}><LuTrash2 className="h-3 w-3" /> Excluir</button>
-                </div>
+                {trocaCerimonia?.id === e.id ? (
+                  <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-2 dark:bg-slate-800/60">
+                    <span className="text-xs text-slate-600 dark:text-slate-300">Data da cerimônia:</span>
+                    <input type="date" className={inputClass + ' max-w-[160px]'} value={trocaCerimonia.data} onChange={(ev) => setTrocaCerimonia((p) => ({ ...p, data: ev.target.value }))} />
+                    <button type="button" onClick={confirmarCerimonia} className={btnPrimary}>Confirmar</button>
+                    <button type="button" onClick={() => setTrocaCerimonia(null)} className="text-xs font-medium text-slate-400 hover:text-slate-600">Cancelar</button>
+                  </div>
+                ) : (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] text-slate-400">Mudar situação:</span>
+                    {SITUACOES_ENTREGA.filter((s) => s !== e.situacao).map((s) => (
+                      <button key={s} type="button" onClick={() => mudarSituacao(e, s)} className={btnGhost}>{s}</button>
+                    ))}
+                    <button type="button" onClick={() => { setEditandoId(e.id); setEdicao(entregaParaForm(e)); }} className={`flex items-center gap-1 ${btnGhost}`}><LuPencil className="h-3 w-3" /> Editar</button>
+                    <button type="button" onClick={() => excluir(e)} className={`ml-auto flex items-center gap-1 ${btnDanger}`}><LuTrash2 className="h-3 w-3" /> Excluir</button>
+                  </div>
+                )}
               </div>
             );
           })

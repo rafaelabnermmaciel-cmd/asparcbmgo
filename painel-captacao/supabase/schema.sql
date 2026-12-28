@@ -217,10 +217,10 @@ insert into assessores (parlamentar_key, nome, cargo, telefone, observacoes) val
   ('camara:204419', 'Jefferson Monteiro de Sousa', 'Chefe de Gabinete', '(62) 99351-0882', ''),
   ('camara:204419', 'Natália de Freitas Nascimento', 'Assessora de Orçamento', '(61) 98149-8839', ''),
   ('camara:204419', 'Aurilene', 'Assessora de Agenda', '(61) 99639-1050', 'Nome não encontrado no rol oficial de gabinete do site da Câmara — conferir com o parlamentar se ela está formalmente no quadro.')
-on conflict (parlamentar_key, telefone) do update set
-  nome = excluded.nome,
-  cargo = excluded.cargo,
-  observacoes = excluded.observacoes;
+-- Só insere quem for realmente novo (telefone ainda não cadastrado) — nunca mais sobrescreve
+-- nome/cargo/observações de quem já existe, pra não desfazer uma correção feita direto no
+-- banco (ex: completar "Luma" para "Luma Rosa Paschoalato").
+on conflict (parlamentar_key, telefone) do nothing;
 
 -- 4) CAPTAÇÕES ----------------------------------------------------------------
 create table if not exists captacoes (
@@ -542,57 +542,10 @@ alter table destinacoes_loa add column if not exists estagio text not null defau
 alter table destinacoes_loa drop constraint if exists destinacoes_loa_chave_unica;
 alter table destinacoes_loa add constraint destinacoes_loa_chave_unica unique (parlamentar_key, ano_loa, objeto, municipio);
 
--- Carga inicial — 2026 veio da planilha Notion "Destinações 2026", 2027 veio do PDF "Guia de
--- Visitas – Pleitos 2027" (ASPAR, 25/11/2026). Alguns parlamentares da planilha de 2026 ainda
--- não têm objeto/local/valor definido (ficaram só com a ação "21º BBM" e tudo em branco) —
--- esses não entraram aqui, só os que já têm destinação concreta.
---
--- As destinações de 2027 saíram daqui — viraram captações (tabela "captacoes", com
--- codigo C01..C31, linha do tempo e stakeholders próprios), pra não duplicar a mesma
--- informação em dois lugares da ficha do parlamentar. 2026 continua só aqui, como sempre.
-delete from destinacoes_loa where ano_loa = 2026;
-delete from destinacoes_loa where ano_loa = 2027;
--- "observacoes" aqui é o único texto exibido no cartão (ver DestinacaoLoaCard.jsx) — por isso
--- carrega junto, em linguagem natural, o que antes aparecia espalhado em selos separados
--- (etapa/ação/processo SEI). "etapa" continua só descritivo; "estagio" (preenchido logo
--- abaixo) é que alimenta os totais do Dashboard/DestinacoesLoa.jsx agora.
-insert into destinacoes_loa (parlamentar_key, ano_loa, objeto, municipio, valor, acao, etapa, observacoes, processo_sei, contingenciado) values
-  ('camara:220570', 2026, 'Construção do Posto Avançado', 'Alexânia', 1200000, 'Negociação com prefeito via saúde', 'Publicado na LOA', 'Publicado na LOA. Previsão de término da licitação em agosto, segundo o prefeito.', 'Não tem', false),
-  ('camara:220566', 2026, 'Extensão do Quartel', 'Valparaíso', 1200000, 'Transferência especial', 'Em processo de compra/licitação', 'Em processo de compra/licitação — o dinheiro já está na conta da prefeitura.', 'Não tem específico da emenda', false),
-  ('camara:220566', 2026, 'Construção do Posto Avançado', 'Campos Lindos', 2000000, 'Transferência especial', 'Em processo de compra/licitação', 'Em processo de compra/licitação — o dinheiro já está na conta da prefeitura.', 'Não tem específico da emenda', false),
-  ('camara:204391', 2026, '1 UR', 'Catalão', 600000, 'Negociação com prefeito via saúde', 'Não consta no BI', 'Acordo com a prefeitura, via saúde — aguardando repasse na 2ª parte do orçamento, segundo a assessoria.', 'Não tem', false),
-  ('camara:220566', 2026, '1 ABTS', 'Formosa', 1800000, '21º BBM', 'Em processo de compra/licitação', 'Em processo de compra/licitação — recebimento e gestão do contrato (SEI 202500011015724).', '202500011015724', true),
-  ('camara:220569', 2026, '1 ATP', 'Valparaíso', 600000, '21º BBM', 'Em processo de compra/licitação', 'Em processo de compra/licitação — o dinheiro já está na SSP.', 'Não tem específico da emenda', true),
-  ('camara:220572', 2026, 'Equipamentos', 'Pontalina', 250000, '21º BBM', 'Não consta no BI', 'Não deu certo — arquivado.', 'Não tem', false),
-  ('camara:204412', 2026, '1 UR', 'Santo Antônio do Descoberto', 500000, '21º BBM', 'Em processo de compra/licitação', 'Em processo de compra/licitação — contingenciado, ficou para a 2ª parte do orçamento, após as eleições.', 'Não tem', true),
-  ('camara:121948', 2026, '1 ABTS', 'Cidade Ocidental', 1700000, '21º BBM', 'Em processo de compra/licitação', 'Em processo de compra/licitação — início da licitação previsto para agosto de 2026.', 'Não tem', true),
-  ('camara:160598', 2026, 'Complemento para UR', 'Inhumas', 190000, '21º BBM', '', 'É a mesma de 2023 — aguardando acordo governamental.', '202400011009281', false),
-  ('camara:160598', 2026, '1 UR', 'Aragarças', 600000, '21º BBM', 'Em processo de compra/licitação', 'Em processo de compra/licitação — previsão de entrar na LOA 2025/26.', 'Não tem', true),
-  ('camara:160598', 2026, '1 ABTF', 'Caiapônia', 1600000, '', 'Confirmado, aguardando liberação', 'Confirmado, mas ainda não foi pago — aguardando o governador liberar o dinheiro, que vai sair da economia do estado.', '', false),
-  ('camara:220571', 2026, 'ASV + KIT combate a incêndio', 'Bom Jesus de Goiás', 250000, '21º BBM', 'Em processo de compra/licitação', 'Em processo de compra/licitação — o dinheiro já está na SSP.', 'Não tem', true)
-on conflict (parlamentar_key, ano_loa, objeto, municipio) do update set
-  valor = excluded.valor,
-  acao = excluded.acao,
-  etapa = excluded.etapa,
-  observacoes = excluded.observacoes,
-  processo_sei = excluded.processo_sei,
-  contingenciado = excluded.contingenciado;
-
--- Classificação das 13 destinações de 2026 na régua única (ver ETAPAS_CAPTACAO em
--- src/lib/data.js) — só muda o estágio, valor/texto/etiqueta continuam como estavam.
-update destinacoes_loa set estagio = 'Efetivamente captado'
-  where ano_loa = 2026 and etapa = 'Em processo de compra/licitação';
-update destinacoes_loa set estagio = 'Indicado pelo parlamentar'
-  where ano_loa = 2026 and (
-    (parlamentar_key = 'camara:220570' and municipio = 'Alexânia') or
-    (parlamentar_key = 'camara:160598' and municipio = 'Caiapônia') or
-    (parlamentar_key = 'camara:204391' and municipio = 'Catalão') -- aguardando repasse, já indicado
-  );
-update destinacoes_loa set estagio = 'Em articulação'
-  where ano_loa = 2026 and (
-    (parlamentar_key = 'camara:160598' and municipio = 'Inhumas') or
-    (parlamentar_key = 'camara:220572' and municipio = 'Pontalina') -- não deu certo o pleito original, mas segue em articulação, não arquivada
-  );
+-- Sem carga de dado aqui de propósito — este arquivo cuida só da estrutura. As destinações de
+-- 2026 (e as de 2027, que viraram captações com codigo C01..C31) já estão certas no banco,
+-- carregadas e corrigidas numa importação à parte; rodar este arquivo de novo (pra aplicar uma
+-- mudança de estrutura futura) nunca mais apaga, recria ou reclassifica essas linhas.
 
 -- 4.3) ENTREGAS -------------------------------------------------------------------
 -- Registra quando o bem (viatura/equipamento/obra) chega de fato na unidade — bem

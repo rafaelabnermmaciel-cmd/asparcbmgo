@@ -216,7 +216,7 @@ function Assessores({ lista, onAdicionar, onEditar, onExcluir }) {
 // Acompanhamento macro de emendas (UR/ABTF/ABTS/obras) por ano orçamentário — importado
 // periodicamente das planilhas da assessoria, não é cadastro do dia a dia do captador (por
 // isso é só leitura aqui, diferente de Assessores/Stakeholders/Captações).
-function DestinacoesLoa({ lista, destaqueLinkId }) {
+function DestinacoesLoa({ lista, destaqueLinkId, updateDestinacaoLoa }) {
   const porAno = useMemo(() => {
     const mapa = new Map();
     for (const d of lista) {
@@ -241,7 +241,7 @@ function DestinacoesLoa({ lista, destaqueLinkId }) {
             <div className="mt-2 flex flex-col gap-2">
               {itens.map((d) => (
                 <div key={d.id} id={`loa-${d.id}`} className={`rounded-xl transition ${destaqueLinkId === `loa-${d.id}` ? 'ring-2 ring-red-400 ring-offset-2 dark:ring-offset-slate-950' : ''}`}>
-                  <DestinacaoLoaCard destinacao={d} />
+                  <DestinacaoLoaCard destinacao={d} onMudarEstagio={(estagio) => updateDestinacaoLoa(d.id, { estagio })} />
                 </div>
               ))}
             </div>
@@ -283,7 +283,7 @@ export default function ParlamentarPerfil() {
   const { comissoes } = useComissoesGO();
   const { stakeholders, updateStakeholder, removeStakeholder } = useStakeholders();
   const { assessores, addAssessor, updateAssessor, removeAssessor } = useAssessores();
-  const { destinacoes } = useDestinacoesLoa();
+  const { destinacoes, updateDestinacaoLoa } = useDestinacoesLoa();
   const { entregas } = useEntregas();
   const { quarteis } = useQuarteis();
   const { militares } = useMilitares();
@@ -619,7 +619,7 @@ export default function ParlamentarPerfil() {
         )}
       </ScrollReveal>
 
-      {ehAssessoria && <DestinacoesLoa lista={destinacoesDoParlamentar} destaqueLinkId={destaqueLinkId} />}
+      {ehAssessoria && <DestinacoesLoa lista={destinacoesDoParlamentar} destaqueLinkId={destaqueLinkId} updateDestinacaoLoa={updateDestinacaoLoa} />}
 
       {entregasDoParlamentar.length > 0 && (
         <ScrollReveal delay={0.24} className="mt-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">

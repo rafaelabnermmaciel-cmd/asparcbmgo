@@ -52,6 +52,7 @@ export const VAZIO_CAPTACAO = {
   responsavel: '',
   stakeholder: '',
   parlamentarNome: '',
+  parlamentarKey: '',
   objeto: '',
   valorPrevisto: '',
   observacoes: '', // "Descrição" no formulário (nome do campo mantido por compatibilidade)
@@ -115,7 +116,15 @@ function ComboboxTexto({ valor, onChange, opcoes, placeholder }) {
 // o campo aparece preenchido e desabilitado em vez de uma lista pra escolher (a RLS também
 // rejeitaria um quartel diferente do dele, ver supabase/schema.sql).
 export function CamposCaptacao({ valores, onChange, quarteis, militares, parlamentares, stakeholders, addStakeholder, quartelFixoId }) {
-  const nomesParlamentares = useMemo(() => parlamentares.map((p) => p.nome).sort(), [parlamentares]);
+  // Rótulo com cargo/casa quando dois parlamentares dividem o mesmo nome (ex: Gustavo Gayer
+  // deputado e senador) — pra nunca gravar pelo nome sozinho, sempre pela chave certa.
+  const opcoesParlamentares = useMemo(() => {
+    const porNome = new Map();
+    parlamentares.forEach((p) => porNome.set(p.nome, (porNome.get(p.nome) || 0) + 1));
+    return parlamentares
+      .map((p) => ({ key: parlamentarKeyDe(p), label: porNome.get(p.nome) > 1 ? `${p.nome} (${p.cargo})` : p.nome, nome: p.nome }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [parlamentares]);
 
   useEffect(() => {
     if (quartelFixoId && valores.quartelId !== quartelFixoId) onChange('quartelId', quartelFixoId);
@@ -125,8 +134,7 @@ export function CamposCaptacao({ valores, onChange, quarteis, militares, parlame
   // antiguidade (Coronel primeiro, e assim por diante).
   const nomesMilitares = useMemo(() => militares.slice().sort(compararPorAntiguidade).map(nomeMilitar), [militares]);
 
-  const parlamentarSelecionado = useMemo(() => parlamentares.find((p) => p.nome === valores.parlamentarNome), [parlamentares, valores.parlamentarNome]);
-  const parlamentarKey = parlamentarSelecionado ? parlamentarKeyDe(parlamentarSelecionado) : null;
+  const parlamentarKey = valores.parlamentarKey || null;
   const stakeholdersDoParlamentar = useMemo(
     () => (parlamentarKey ? stakeholders.filter((s) => s.parlamentares_keys?.includes(parlamentarKey)) : []),
     [stakeholders, parlamentarKey]
@@ -138,17 +146,16 @@ export function CamposCaptacao({ valores, onChange, quarteis, militares, parlame
   }
 
   function selecionarParlamentar(e) {
-    const nome = e.target.value;
-    const p = parlamentares.find((x) => x.nome === nome);
-    const key = p ? parlamentarKeyDe(p) : null;
+    const key = e.target.value;
+    const p = parlamentares.find((x) => parlamentarKeyDe(x) === key);
     const doParlamentar = key ? stakeholders.filter((s) => s.parlamentares_keys?.includes(key)) : [];
+    onChange('parlamentarKey', key);
+    onChange('parlamentarNome', p?.nome || '');
     if (doParlamentar.length === 1) {
       setStakeholderManual(false);
-      onChange('parlamentarNome', nome);
       onChange('stakeholder', doParlamentar[0].nome);
     } else {
       setStakeholderManual(doParlamentar.length === 0);
-      onChange('parlamentarNome', nome);
       onChange('stakeholder', '');
     }
   }
@@ -176,10 +183,10 @@ export function CamposCaptacao({ valores, onChange, quarteis, militares, parlame
       </div>
       <div>
         <p className={labelClass}>Parlamentar *</p>
-        <select className={inputClass} value={valores.parlamentarNome} onChange={selecionarParlamentar}>
+        <select className={inputClass} value={valores.parlamentarKey || ''} onChange={selecionarParlamentar}>
           <option value="">Selecione...</option>
-          {nomesParlamentares.map((n) => (
-            <option key={n} value={n}>{n}</option>
+          {opcoesParlamentares.map((o) => (
+            <option key={o.key} value={o.key}>{o.label}</option>
           ))}
         </select>
       </div>
@@ -242,7 +249,7 @@ export function CamposCaptacao({ valores, onChange, quarteis, militares, parlame
 export function validarCaptacao(f) {
   if (!f.quartelId) return 'Selecione o quartel.';
   if (!f.responsavel.trim()) return 'Informe o responsável pela articulação.';
-  if (!f.parlamentarNome) return 'Selecione o parlamentar.';
+  if (!f.parlamentarKey) return 'Selecione o parlamentar.';
   if (!f.stakeholder.trim()) return 'Informe o stakeholder / contato-chave.';
   if (!f.objeto.trim()) return 'Descreva o objeto da captação.';
   if (!f.observacoes.trim()) return 'Preencha a descrição.';
@@ -258,6 +265,7 @@ export function paraPayloadCaptacao(f, quarteis) {
     responsavel: f.responsavel.trim(),
     stakeholder: f.stakeholder.trim(),
     parlamentarNome: f.parlamentarNome,
+    parlamentarKey: f.parlamentarKey,
     objeto: f.objeto.trim(),
     valorPrevisto: f.valorPrevisto ? parseFloat(f.valorPrevisto) : 0,
     observacoes: f.observacoes.trim(),
@@ -273,6 +281,7 @@ export function EdicaoCaptacao({ captacao, quarteis, militares, parlamentares, s
     responsavel: captacao.responsavel,
     stakeholder: captacao.stakeholder || '',
     parlamentarNome: captacao.parlamentarNome,
+    parlamentarKey: captacao.parlamentarKey || '',
     objeto: captacao.objeto,
     valorPrevisto: captacao.valorPrevisto || '',
     observacoes: captacao.observacoes || '',

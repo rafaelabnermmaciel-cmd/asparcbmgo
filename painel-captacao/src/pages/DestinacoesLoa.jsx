@@ -19,7 +19,7 @@ function fmtRCompact(v) {
 export default function DestinacoesLoa() {
   const { esfera } = useParams();
   const { tipo } = useAuthContext();
-  const { loading, destinacoes } = useDestinacoesLoa();
+  const { loading, destinacoes, updateDestinacaoLoa } = useDestinacoesLoa();
   const { loading: loadingCaptacoes, captacoes } = useCaptacoes();
   const { parlamentares } = useParlamentaresGO();
   const [searchParams] = useSearchParams();
@@ -133,10 +133,11 @@ export default function DestinacoesLoa() {
           filtradas.map((it) => (
             <DestinacaoLoaCard
               key={`${it.tipo}-${it.id}`}
-              destinacao={{ objeto: it.objeto, municipio: it.municipio, valor: it.valor, ano_loa: it.anoLoa, contingenciado: it.contingenciado, observacoes: it.observacoes }}
+              destinacao={{ objeto: it.objeto, municipio: it.municipio, valor: it.valor, ano_loa: it.anoLoa, contingenciado: it.contingenciado, observacoes: it.observacoes, estagio: it.arquivado ? 'Arquivado' : it.estagio }}
               esfera={esfera}
               parlamentar={nomePorChave.get(it.parlamentarKey)}
               linkId={it.linkId}
+              onMudarEstagio={it.tipo === 'loa' ? (estagio) => updateDestinacaoLoa(it.id, { estagio }) : undefined}
             />
           ))
         ) : (

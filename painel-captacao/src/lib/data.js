@@ -506,6 +506,7 @@ export function useCaptacoes() {
         responsavel: payload.responsavel,
         stakeholder: payload.stakeholder || '',
         parlamentar_nome: payload.parlamentarNome,
+        parlamentar_key: payload.parlamentarKey || '',
         objeto: payload.objeto,
         valor_previsto: payload.valorPrevisto || 0,
         status: 'Em articulação',
@@ -535,6 +536,7 @@ export function useCaptacoes() {
     if ('responsavel' in patch) linha.responsavel = patch.responsavel;
     if ('stakeholder' in patch) linha.stakeholder = patch.stakeholder;
     if ('parlamentarNome' in patch) linha.parlamentar_nome = patch.parlamentarNome;
+    if ('parlamentarKey' in patch) linha.parlamentar_key = patch.parlamentarKey;
     if ('objeto' in patch) linha.objeto = patch.objeto;
     if ('valorPrevisto' in patch) linha.valor_previsto = patch.valorPrevisto;
     if ('status' in patch) linha.status = patch.status;
@@ -685,6 +687,24 @@ export function esferaDoCasa(casa) {
 
 export function filtrarParlamentaresPorEsfera(parlamentares, esfera) {
   return parlamentares.filter((p) => esferaDoCasa(p.casa) === esfera);
+}
+
+// Todas as fichas com esse nome (normalmente só uma — mas alguém pode ter duas, ex: Gustavo
+// Gayer como deputado E como senador) — pra sempre gravar pelo "casa:id" certo, nunca só pelo
+// nome (ver CaptacaoForm.jsx e Entregas.jsx).
+export function fichasComEsseNome(parlamentares, nome) {
+  return parlamentares.filter((p) => p.nome === nome);
+}
+
+// Entre fichas do mesmo nome, escolhe a certa pro ano da LOA informado: até 2027 (mandato
+// atual), prioriza quem NÃO é "Senador" (o cargo de hoje); a partir de 2028 (próxima
+// legislatura), prioriza "Senador". Sem ano informado, ou só uma ficha, não precisa escolher.
+export function resolverFichaPorAno(fichas, anoLoa) {
+  if (fichas.length <= 1) return fichas[0] || null;
+  const ano = Number(anoLoa) || 0;
+  const querSenador = ano >= 2028;
+  const achada = fichas.find((p) => (p.cargo === 'Senador') === querSenador);
+  return achada || fichas[0];
 }
 
 // Uma captação não guarda a esfera — ela é descoberta pela casa do parlamentar vinculado
