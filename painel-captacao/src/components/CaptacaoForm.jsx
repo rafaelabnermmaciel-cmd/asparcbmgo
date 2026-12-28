@@ -198,6 +198,10 @@ export function CamposCaptacao({ valores, onChange, quarteis, militares, parlame
     [stakeholders, parlamentarKey]
   );
   const [stakeholderManual, setStakeholderManual] = useState(() => !stakeholdersDoParlamentar.some((s) => s.nome === valores.stakeholder));
+  // Ex-deputado/ex-senador: já tem nome gravado mas nenhuma chave (não está mais na bancada
+  // atual, não tem ficha pra escolher na lista) — edição abre direto no modo "digitar nome",
+  // sem forçar escolher alguém da lista atual (ver correção do pedido).
+  const [parlamentarManual, setParlamentarManual] = useState(() => valores.origem !== 'Ministerial' && !valores.parlamentarKey && !!valores.parlamentarNome);
 
   function selecionarQuartel(e) {
     const id = e.target.value;
@@ -214,6 +218,11 @@ export function CamposCaptacao({ valores, onChange, quarteis, militares, parlame
 
   function selecionarParlamentar(e) {
     const key = e.target.value;
+    if (key === '__outro__') {
+      setParlamentarManual(true);
+      onChange('parlamentarKey', '');
+      return;
+    }
     const p = parlamentares.find((x) => parlamentarKeyDe(x) === key);
     const doParlamentar = key ? stakeholders.filter((s) => s.parlamentares_keys?.includes(key)) : [];
     onChange('parlamentarKey', key);
@@ -275,12 +284,22 @@ export function CamposCaptacao({ valores, onChange, quarteis, militares, parlame
       ) : (
         <div>
           <p className={labelClass}>Parlamentar *</p>
-          <select className={inputClass} value={valores.parlamentarKey || ''} onChange={selecionarParlamentar}>
-            <option value="">Selecione...</option>
-            {opcoesParlamentares.map((o) => (
-              <option key={o.key} value={o.key}>{o.label}</option>
-            ))}
-          </select>
+          {!parlamentarManual ? (
+            <select className={inputClass} value={valores.parlamentarKey || ''} onChange={selecionarParlamentar}>
+              <option value="">Selecione...</option>
+              {opcoesParlamentares.map((o) => (
+                <option key={o.key} value={o.key}>{o.label}</option>
+              ))}
+              <option value="__outro__">Outro (ex-parlamentar fora da lista)</option>
+            </select>
+          ) : (
+            <div className="flex gap-2">
+              <input className={inputClass} value={valores.parlamentarNome} onChange={(e) => onChange('parlamentarNome', e.target.value)} placeholder="Nome do parlamentar" />
+              <button type="button" onClick={() => setParlamentarManual(false)} className="shrink-0 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-500 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-400">
+                Escolher da lista
+              </button>
+            </div>
+          )}
         </div>
       )}
       <div>
@@ -366,8 +385,8 @@ export function validarCaptacao(f) {
   if (!f.objeto.trim()) return 'Descreva o objeto da captação.';
   if (f.origem === 'Ministerial') {
     if (!f.orgao.trim()) return 'Informe o órgão.';
-  } else if (!f.parlamentarKey) {
-    return 'Selecione o parlamentar.';
+  } else if (!f.parlamentarKey && !f.parlamentarNome?.trim()) {
+    return 'Selecione o parlamentar (ou digite o nome, se for ex-parlamentar).';
   }
   return null;
 }

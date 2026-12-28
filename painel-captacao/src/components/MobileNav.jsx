@@ -10,7 +10,7 @@ import { useAuthContext } from '../lib/auth.js';
 const MOBILE_LABEL = {
   Dashboard: 'Início',
   Parlamentares: 'Parlamento',
-  Stakeholders: 'Contatos',
+  Stakeholders: 'Stakeholder',
   Destinações: 'Destinações',
   Entregas: 'Entregas',
   'Cadastrar primeiro contato': 'Cadastrar',

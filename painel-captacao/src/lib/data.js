@@ -780,6 +780,10 @@ export function filtrarCaptacoesPorEsfera(captacoes, parlamentares, esfera) {
       const prefixo = c.parlamentarKey.split(':')[0];
       if (CASAS_VALIDAS.includes(prefixo)) casa = prefixo;
     }
+    // Captação "Parlamentar" sem parlamentar_key nenhuma e cujo nome não bate com ninguém da
+    // bancada atual (ex-deputado/ex-senador cadastrado só com o nome, sem chave) — entra na
+    // esfera federal (ver correção do pedido).
+    if (!casa && !c.parlamentarKey && c.origem === 'Parlamentar') casa = 'camara';
     return casa && esferaDoCasa(casa) === esfera;
   });
 }
