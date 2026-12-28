@@ -17,6 +17,14 @@ export function fmtR(v) {
   return (v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 }
 
+// Valor compacto em padrão brasileiro: "R$ 49,4 mi", "R$ 600 mil" — nunca "R$49.4Mi".
+export function fmtRCompact(v) {
+  if (!v) return 'R$ 0';
+  if (v >= 1e6) return `R$ ${(v / 1e6).toFixed(1).replace('.', ',')} mi`;
+  if (v >= 1e3) return `R$ ${Math.round(v / 1e3)} mil`;
+  return fmtR(v);
+}
+
 // Botão "copiar" reaproveitado em qualquer campo copiável (telefone, processo SEI...).
 export function CopyButton({ value }) {
   const [copiado, setCopiado] = useState(false);

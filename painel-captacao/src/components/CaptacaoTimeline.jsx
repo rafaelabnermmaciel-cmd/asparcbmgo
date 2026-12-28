@@ -47,17 +47,41 @@ export function AlertaParado({ captacao, eventos }) {
 
 const ANDAMENTO_VAZIO = { data: hoje(), descricao: '', presentes: '', tipo: '', anexos: [] };
 
-// Cor/destaque da etapa do andamento (quando vem de importação de planilha) — etapas principais
-// (1. contato, 2. ofício, 3. resposta) têm uma cor cada, as intermediárias (Articulação
-// do comandante/Tratativa) ficam neutras, e "Pendente..." ganha destaque âmbar pra chamar
-// atenção de quem ainda precisa agir.
+// Classificação do "tipo" de um andamento, por palavra-chave — funciona tanto pro texto
+// numerado de planilhas antigas ("1. Contato com a ASPAR") quanto pro valor puro escolhido no
+// formulário hoje ("Contato com a ASPAR"), sem precisar bater o texto exato. A ORDEM da lista
+// é a ordem certa de acontecer no mesmo dia (ver item 9 do pedido: contato → articulação do
+// comandante/tratativa → ofício → resposta → pendente → solenidade).
+const ORDEM_TIPOS_ANDAMENTO = [
+  { re: /contato.*aspar/i, ponto: 'bg-blue-500', texto: 'text-blue-700 dark:text-blue-400', fundo: 'bg-blue-50 dark:bg-blue-500/10' },
+  { re: /articula.*comandante/i, ponto: 'bg-slate-400', texto: 'text-slate-500 dark:text-slate-400', fundo: 'bg-slate-50 dark:bg-slate-800/60' },
+  { re: /tratativa.*gabinete/i, ponto: 'bg-slate-400', texto: 'text-slate-500 dark:text-slate-400', fundo: 'bg-slate-50 dark:bg-slate-800/60' },
+  { re: /of[íi]cio/i, ponto: 'bg-teal-500', texto: 'text-teal-700 dark:text-teal-400', fundo: 'bg-teal-50 dark:bg-teal-500/10' },
+  { re: /resposta/i, ponto: 'bg-emerald-500', texto: 'text-emerald-700 dark:text-emerald-400', fundo: 'bg-emerald-50 dark:bg-emerald-500/10' },
+  { re: /pendente/i, ponto: 'bg-amber-500', texto: 'text-amber-700 dark:text-amber-400', fundo: 'bg-amber-50 dark:bg-amber-500/10' },
+  { re: /solenidade/i, ponto: 'bg-rose-500', texto: 'text-rose-700 dark:text-rose-400', fundo: 'bg-rose-50 dark:bg-rose-500/10' },
+];
+const SEM_TIPO = { ponto: 'bg-slate-400', texto: 'text-slate-500 dark:text-slate-400', fundo: 'bg-slate-50 dark:bg-slate-800/60' };
+
+// Lista de opções do <select> de tipo, incluindo o valor atual mesmo quando ele é um texto
+// antigo (ex: "1. Contato com a ASPAR", de planilha importada) que não bate com nenhuma opção
+// de TIPOS_ANDAMENTO — assim editar e salvar sem mexer no tipo nunca apaga o texto original.
+function opcoesTipoCom(valorAtual) {
+  if (!valorAtual || TIPOS_ANDAMENTO.includes(valorAtual)) return TIPOS_ANDAMENTO;
+  return [valorAtual, ...TIPOS_ANDAMENTO];
+}
+
 function corEtapa(etapa) {
   if (!etapa) return null;
-  if (/pendente/i.test(etapa)) return { ponto: 'bg-amber-500', texto: 'text-amber-700 dark:text-amber-400', fundo: 'bg-amber-50 dark:bg-amber-500/10' };
-  if (etapa.startsWith('1.')) return { ponto: 'bg-blue-500', texto: 'text-blue-700 dark:text-blue-400', fundo: 'bg-blue-50 dark:bg-blue-500/10' };
-  if (etapa.startsWith('2.')) return { ponto: 'bg-teal-500', texto: 'text-teal-700 dark:text-teal-400', fundo: 'bg-teal-50 dark:bg-teal-500/10' };
-  if (etapa.startsWith('3.')) return { ponto: 'bg-emerald-500', texto: 'text-emerald-700 dark:text-emerald-400', fundo: 'bg-emerald-50 dark:bg-emerald-500/10' };
-  return { ponto: 'bg-slate-400', texto: 'text-slate-500 dark:text-slate-400', fundo: 'bg-slate-50 dark:bg-slate-800/60' };
+  return ORDEM_TIPOS_ANDAMENTO.find((t) => t.re.test(etapa)) || SEM_TIPO;
+}
+
+// Posição na ordem (0, 1, 2...) pra desempatar andamentos do mesmo dia — sem tipo reconhecido
+// fica bem no meio (nem antes do contato, nem depois da resposta).
+function rankEtapa(etapa) {
+  if (!etapa) return (ORDEM_TIPOS_ANDAMENTO.length - 1) / 2;
+  const i = ORDEM_TIPOS_ANDAMENTO.findIndex((t) => t.re.test(etapa));
+  return i === -1 ? (ORDEM_TIPOS_ANDAMENTO.length - 1) / 2 : i;
 }
 
 const COR_REGUA = {
@@ -194,11 +218,10 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, remov
     () => eventos.filter((e) => e.captacao_id === captacao.id).slice().sort((a, b) => {
       const porData = a.data.localeCompare(b.data);
       if (porData !== 0) return porData;
-      // No mesmo dia, "1. Contato com a ASPAR" sempre vem primeiro — não depende da ordem
-      // em que foi inserido no banco.
-      const aPrimeiro = a.etapa?.startsWith('1.') ? 0 : 1;
-      const bPrimeiro = b.etapa?.startsWith('1.') ? 0 : 1;
-      return aPrimeiro - bPrimeiro;
+      // No mesmo dia: contato com a ASPAR → articulação do comandante/tratativa com o
+      // gabinete → ofício → resposta — não depende da ordem em que foi inserido no banco
+      // (ver ORDEM_TIPOS_ANDAMENTO acima e item 9 do pedido).
+      return rankEtapa(a.etapa) - rankEtapa(b.etapa);
     }),
     [eventos, captacao.id]
   );
@@ -293,7 +316,7 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, remov
                       <p className={labelClass}>Tipo</p>
                       <select className={inputClass} value={edicao.tipo} onChange={(ev) => setEdicao((p) => ({ ...p, tipo: ev.target.value }))}>
                         <option value="">Sem tipo</option>
-                        {TIPOS_ANDAMENTO.map((t) => <option key={t} value={t}>{t}</option>)}
+                        {opcoesTipoCom(edicao.tipo).map((t) => <option key={t} value={t}>{t}</option>)}
                       </select>
                     </div>
                     <div>

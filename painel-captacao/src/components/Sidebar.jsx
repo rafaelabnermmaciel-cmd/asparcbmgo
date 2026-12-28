@@ -13,16 +13,18 @@ const TITULO_ESFERA = {
 // "Acesso restrito" (quartéis/militares/aprovação de contas) é dado global, administrado só
 // pela assessoria parlamentar — um militar nem vê o link no menu (a página em si também se
 // protege, ver Gerenciamento.jsx, caso alguém digite a URL direto).
+// Ordem pedida: Dashboard, Parlamentares, Stakeholders, Destinações, Entregas, Cadastrar
+// primeiro contato, Adicionar andamento, Acesso restrito.
 export function buildNav(esfera, tipo) {
   const base = `/${esfera}`;
   const itens = [
     { to: base, label: 'Dashboard', icon: LuHouse, end: true },
     { to: `${base}/parlamentares`, label: 'Parlamentares', mobileLabel: 'Parlamento', icon: LuLandmark },
     { to: `${base}/stakeholders`, label: 'Stakeholders', icon: LuUsers },
-    { to: `${base}/cadastro`, label: 'Cadastrar primeiro contato', mobileLabel: 'Cadastrar', icon: LuClipboardPlus },
-    { to: `${base}/andamentos`, label: 'Adicionar andamento', mobileLabel: 'Andamento', icon: LuClock },
     { to: `${base}/destinacoes`, label: 'Destinações', icon: LuBanknote },
     { to: `${base}/entregas`, label: 'Entregas', icon: LuTruck },
+    { to: `${base}/cadastro`, label: 'Cadastrar primeiro contato', mobileLabel: 'Cadastrar', icon: LuClipboardPlus },
+    { to: `${base}/andamentos`, label: 'Adicionar andamento', mobileLabel: 'Andamento', icon: LuClock },
   ];
   if (tipo === 'assessoria') itens.push({ to: `${base}/gerenciamento`, label: 'Acesso restrito', icon: LuSettings });
   return itens;
@@ -53,13 +55,13 @@ export default function Sidebar({ esfera }) {
   const quartel = quarteis.find((q) => q.id === quartelId);
 
   return (
-    <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white/80 px-4 py-6 backdrop-blur lg:flex dark:border-slate-800 dark:bg-slate-950/80 print:hidden">
+    <aside className="sticky top-0 hidden h-screen w-72 shrink-0 flex-col overflow-y-auto border-r border-slate-200 bg-white/80 px-4 py-6 backdrop-blur lg:flex dark:border-slate-800 dark:bg-slate-950/80 print:hidden">
       <div className="mb-8 flex items-center gap-2.5 px-2">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0f1f3d]">
           <img src={brasaoCbmgo} alt="Brasão da ASPAR" className="h-9 w-9 object-contain" />
         </div>
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">{TITULO_ESFERA[esfera] || 'Captação'} - CBMGO</p>
+          <p className="text-sm font-semibold leading-tight text-slate-900 dark:text-white">{TITULO_ESFERA[esfera] || 'Captação'} - CBMGO</p>
           <p className="text-[11px] text-slate-400">Quartéis · Goiás</p>
         </div>
       </div>

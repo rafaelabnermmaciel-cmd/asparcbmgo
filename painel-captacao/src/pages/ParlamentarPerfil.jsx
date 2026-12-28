@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { LuBanknote, LuUserRound, LuPencil, LuTrash2, LuInstagram, LuTriangleAlert, LuArrowUpRight, LuLandmark } from 'react-icons/lu';
-import { useParlamentaresGO, useResultadosEleitorais, useComissoesGO, useStakeholders, useAssessores, useQuarteis, useMilitares, useCaptacoes, useEventos, useEntregas, initials, esferaDoCasa, STATUS_CAPTACAO } from '../lib/data.js';
+import { useParlamentaresGO, useResultadosEleitorais, useComissoesGO, useStakeholders, useAssessores, useQuarteis, useMilitares, useCaptacoes, useEventos, useEntregas, tituloEntrega, initials, esferaDoCasa, STATUS_CAPTACAO } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
 import ScrollReveal from '../components/ScrollReveal.jsx';
 import EmptyState from '../components/EmptyState.jsx';
@@ -519,7 +519,7 @@ export default function ParlamentarPerfil() {
             {entregasDoParlamentar.map((e) => (
               <div key={e.id} className="rounded-xl border border-slate-100 p-3 dark:border-slate-800">
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{e.objeto}{e.prefixo ? <span className="font-normal text-slate-400"> · {e.prefixo}</span> : null}</p>
+                  <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{tituloEntrega(e)}</p>
                   <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">{e.situacao}</span>
                 </div>
                 {e.data_cerimonia && <p className="mt-0.5 text-xs text-slate-500">Realizada em {new Date(`${e.data_cerimonia}T00:00:00`).toLocaleDateString('pt-BR')}</p>}

@@ -4,6 +4,7 @@ import { LuTruck, LuPlus, LuTrash2, LuPencil, LuX } from 'react-icons/lu';
 import {
   useEntregas, useParlamentaresGO, useQuarteis, useAssessores, useStakeholders, useCaptacoes,
   filtrarParlamentaresPorEsfera, fichasComEsseNome, resolverFichaPorAno, pessoasPresentes, SITUACOES_ENTREGA,
+  tituloEntrega, cidadeEntrega, juntarPartes,
 } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
 import { inputClass, labelClass, btnPrimary, btnGhost, btnDanger, fmtR, SeiBadge } from '../components/CaptacaoForm.jsx';
@@ -23,7 +24,7 @@ function corSituacao(s) {
 
 const VAZIO = {
   prefixo: '', objeto: '', parlamentarNome: '', parlamentarKey: '', quartelId: '', situacao: 'Pendente',
-  dia: '', cidade: '', anoLoa: '', valor: '', observacoes: '', processoSei: '', presentes: [], anexos: [],
+  dia: '', cidade: '', anoLoa: String(new Date().getFullYear()), valor: '', observacoes: '', processoSei: '', presentes: [], anexos: [],
   captacaoId: '',
 };
 
@@ -132,8 +133,8 @@ function EntregaForm({ valores, onChange, parlamentares, quarteis, captacoes, qu
       setErro('Preencha objeto, parlamentar e situação.');
       return;
     }
-    if (valores.situacao === 'Realizada' && !valores.dia) {
-      setErro('Informe o dia da entrega.');
+    if (!valores.anoLoa) {
+      setErro('Selecione o ano da LOA.');
       return;
     }
     setSalvando(true);
@@ -186,7 +187,7 @@ function EntregaForm({ valores, onChange, parlamentares, quarteis, captacoes, qu
         <input className={inputClass} value={valores.cidade} onChange={(e) => onChange('cidade', e.target.value)} placeholder="Vem do quartel, mas pode editar" />
       </div>
       <div>
-        <p className={labelClass}>Ano da LOA</p>
+        <p className={labelClass}>Ano da LOA *</p>
         <input type="number" className={inputClass} value={valores.anoLoa} onChange={(e) => onChange('anoLoa', e.target.value)} placeholder="2027" />
       </div>
       <div>
@@ -261,15 +262,20 @@ export default function Entregas() {
   const [edicao, setEdicao] = useState(VAZIO);
   const [trocaSituacao, setTrocaSituacao] = useState(null); // { id, alvo, dia, presentes } — pedindo dia/presentes antes de confirmar
 
-  const anosDisponiveis = useMemo(() => [...new Set(entregas.map((e) => e.ano_loa).filter(Boolean))].sort((a, b) => b - a), [entregas]);
+  const anosDisponiveis = useMemo(() => [...new Set(entregas.map((e) => e.ano_loa).filter(Boolean))].sort((a, b) => a - b), [entregas]);
 
+  const ORDEM_SITUACAO = SITUACOES_ENTREGA; // Pendente, Planejada, Realizada
   const filtradas = useMemo(() => {
     const term = busca.trim().toLowerCase();
     return entregas
       .filter((e) => anoFiltro === 'todos' || String(e.ano_loa) === anoFiltro)
       .filter((e) => situacaoFiltro === 'todas' || e.situacao === situacaoFiltro)
       .filter((e) => !term || (e.parlamentar_nome || '').toLowerCase().includes(term) || (e.objeto || '').toLowerCase().includes(term) || (e.prefixo || '').toLowerCase().includes(term))
-      .sort((a, b) => (b.criado_em || '').localeCompare(a.criado_em || ''));
+      .sort((a, b) => {
+        const porSituacao = ORDEM_SITUACAO.indexOf(a.situacao) - ORDEM_SITUACAO.indexOf(b.situacao);
+        if (porSituacao !== 0) return porSituacao;
+        return (b.criado_em || '').localeCompare(a.criado_em || '');
+      });
   }, [entregas, anoFiltro, situacaoFiltro, busca]);
 
   const contadores = useMemo(() => {
@@ -361,12 +367,12 @@ export default function Entregas() {
       </ScrollReveal>
 
       <ScrollReveal delay={0.06} className="mt-4 flex flex-wrap items-center gap-2">
-        <span className="text-[11px] font-medium uppercase tracking-wide text-slate-400">Ano</span>
+        <span className="text-[11px] font-medium uppercase tracking-wide text-slate-400">LOA</span>
         <button type="button" onClick={() => setAnoFiltro('todos')} className={`rounded-full px-3 py-1 text-xs font-medium ${anoFiltro === 'todos' ? 'bg-red-600 text-white' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>Todos</button>
         {anosDisponiveis.map((a) => (
           <button key={a} type="button" onClick={() => setAnoFiltro(String(a))} className={`rounded-full px-3 py-1 text-xs font-medium ${anoFiltro === String(a) ? 'bg-red-600 text-white' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>{a}</button>
         ))}
-        <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar parlamentar, objeto ou prefixo..." className="ml-auto min-w-[180px] flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 outline-none transition focus:border-red-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 sm:flex-none sm:max-w-xs" />
+        <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar parlamentar, objeto ou prefixo..." className="ml-auto min-w-[180px] flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 leading-5 text-sm text-slate-700 outline-none transition focus:border-red-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 sm:flex-none sm:max-w-xs" />
       </ScrollReveal>
 
       <ScrollReveal delay={0.1} className="mt-6 flex flex-col gap-2">
@@ -400,8 +406,8 @@ export default function Entregas() {
               <div key={e.id} className={`rounded-xl border p-4 shadow-sm dark:bg-slate-900 ${destacar ? 'border-amber-300 bg-amber-50/40 dark:border-amber-800 dark:bg-amber-500/5' : 'border-slate-200 bg-white dark:border-slate-800'}`}>
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{e.objeto}{e.prefixo ? <span className="font-normal text-slate-400"> · {e.prefixo}</span> : null}</p>
-                    <p className="mt-0.5 text-xs text-slate-500">{p?.nome || e.parlamentar_nome} · {q ? `${q.nome} — ${q.municipio}` : (e.local_cerimonia || '—')}{e.valor ? ` · ${fmtR(e.valor)}` : ''}</p>
+                    <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{tituloEntrega(e)}</p>
+                    <p className="mt-0.5 text-xs text-slate-500">{juntarPartes([p?.nome || e.parlamentar_nome, q?.nome, cidadeEntrega(e, q), e.valor ? fmtR(e.valor) : null])}</p>
                   </div>
                   <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium ${corSituacao(e.situacao)}`}>{e.situacao}</span>
                 </div>

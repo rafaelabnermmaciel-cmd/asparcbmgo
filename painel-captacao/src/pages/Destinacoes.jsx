@@ -1,23 +1,16 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { LuBanknote, LuHandshake, LuFlag, LuTrophy, LuTriangleAlert, LuRotateCw } from 'react-icons/lu';
 import {
   useCaptacoes, useQuarteis, useMilitares, useStakeholders, useParlamentaresGO, useEventos, useEntregas,
-  filtrarParlamentaresPorEsfera, anosLoaDisponiveis, totaisPorEtapaCaptacoes,
+  filtrarCaptacoesPorEsfera, filtrarParlamentaresPorEsfera, anosLoaDisponiveis, totaisPorEtapaCaptacoes,
 } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
-import { fmtR } from '../components/CaptacaoForm.jsx';
+import { fmtRCompact } from '../components/CaptacaoForm.jsx';
 import ScrollReveal from '../components/ScrollReveal.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import StatCard from '../components/StatCard.jsx';
 import CaptacaoCard from '../components/CaptacaoCard.jsx';
-
-function fmtRCompact(v) {
-  if (!v) return 'R$0';
-  if (v >= 1e6) return `R$${(v / 1e6).toFixed(1)}Mi`;
-  if (v >= 1e3) return `R$${(v / 1e3).toFixed(0)}mil`;
-  return fmtR(v);
-}
 
 // Única tela de destinações/emendas — mostra direto as captações (nenhuma leitura de
 // destinacoes_loa, ver item 1 do pedido), de todos os anos, incluindo as ministeriais.
@@ -26,28 +19,36 @@ export default function Destinacoes() {
   const { tipo, quartelId } = useAuthContext();
   const { loading, erro, captacoes: todasCaptacoes, updateCaptacao, removeCaptacao, tentarDeNovo } = useCaptacoes();
   const { eventos, addEvento: addEventoGlobal, updateEvento, removeEvento } = useEventos();
-  const { quarteis } = useQuarteis();
+  const { loading: loadingQuarteis, quarteis } = useQuarteis();
   const { militares } = useMilitares();
   const { stakeholders, addStakeholder } = useStakeholders();
   const { entregas } = useEntregas();
-  const { parlamentares: todosParlamentares } = useParlamentaresGO();
+  const { loading: loadingParlamentares, parlamentares: todosParlamentares } = useParlamentaresGO();
   const [searchParams] = useSearchParams();
 
   const parlamentares = useMemo(() => filtrarParlamentaresPorEsfera(todosParlamentares, esfera), [todosParlamentares, esfera]);
   const nomePorKey = useMemo(() => new Map(parlamentares.map((p) => [`${p.casa}:${p.id}`, p])), [parlamentares]);
-  const chavesDaEsfera = useMemo(() => new Set(parlamentares.map((p) => `${p.casa}:${p.id}`)), [parlamentares]);
 
   const [anoSelecionado, setAnoSelecionado] = useState(searchParams.get('ano') || 'todos');
-  const [busca, setBusca] = useState('');
+  const [busca, setBusca] = useState(searchParams.get('busca') || '');
   const [origemFiltro, setOrigemFiltro] = useState(searchParams.get('origem') || 'todas');
   const [etapaFiltro, setEtapaFiltro] = useState(searchParams.get('etapa') ?? 'todos');
 
-  // Captações da esfera: parlamentares dela, mais as ministeriais quando a esfera é federal
-  // (ver filtrarCaptacoesPorEsfera em lib/data.js — aqui filtra na mão porque também quer
-  // manter as sem-parlamentar antigas fora, sem misturar esferas).
+  // Os filtros também respondem quando o LINK muda (ex: clicar em "Ver destinação" vindo de
+  // outra captação já aberta nesta mesma tela não remonta o componente) — ver item 11.
+  useEffect(() => {
+    setAnoSelecionado(searchParams.get('ano') || 'todos');
+    setBusca(searchParams.get('busca') || '');
+    setOrigemFiltro(searchParams.get('origem') || 'todas');
+    setEtapaFiltro(searchParams.get('etapa') ?? 'todos');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
+
+  // Captações da esfera: todas as que vieram de filtrarCaptacoesPorEsfera (inclui ex-deputado/
+  // ex-senador sem ficha e, pra federal, as ministeriais — ver item 4 e 7 do pedido).
   const itensDaEsfera = useMemo(
-    () => todasCaptacoes.filter((c) => (c.origem === 'Ministerial' ? esfera === 'federal' : chavesDaEsfera.has(c.parlamentarKey))),
-    [todasCaptacoes, chavesDaEsfera, esfera]
+    () => filtrarCaptacoesPorEsfera(todasCaptacoes, todosParlamentares, esfera),
+    [todasCaptacoes, todosParlamentares, esfera]
   );
 
   const anosDisponiveis = useMemo(() => anosLoaDisponiveis(itensDaEsfera), [itensDaEsfera]);
@@ -64,7 +65,9 @@ export default function Destinacoes() {
       .sort((a, b) => (b.valorPrevisto || 0) - (a.valorPrevisto || 0));
   }, [itensDaEsfera, anoSelecionado, origemFiltro, busca]);
 
-  const totais = useMemo(() => totaisPorEtapaCaptacoes(baseFiltradas.filter((c) => c.origem !== 'Ministerial')), [baseFiltradas]);
+  // Soma tudo que está na lista (respeita o filtro de origem escolhido acima) — ministerial
+  // entra na soma quando ele aparece na lista (ver item 5 do pedido).
+  const totais = useMemo(() => totaisPorEtapaCaptacoes(baseFiltradas), [baseFiltradas]);
 
   const filtradas = useMemo(() => {
     if (etapaFiltro === 'todos') return baseFiltradas;
@@ -72,7 +75,7 @@ export default function Destinacoes() {
     return baseFiltradas.filter((c) => c.status === etapaFiltro);
   }, [baseFiltradas, etapaFiltro]);
 
-  if (loading) return <div className="mx-auto max-w-5xl px-4 py-16 text-center text-sm text-slate-400">Carregando...</div>;
+  if (loading || loadingQuarteis || loadingParlamentares) return <div className="mx-auto max-w-5xl px-4 py-16 text-center text-sm text-slate-400">Carregando...</div>;
   if (erro) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-16 text-center">
@@ -115,11 +118,11 @@ export default function Destinacoes() {
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
           placeholder="Buscar parlamentar, órgão, objeto ou município..."
-          className="ml-auto min-w-[180px] flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 outline-none transition focus:border-red-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 sm:flex-none sm:max-w-xs"
+          className="ml-auto min-w-[180px] flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 leading-5 text-sm text-slate-700 outline-none transition focus:border-red-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 sm:flex-none sm:max-w-xs"
         />
       </ScrollReveal>
 
-      <ScrollReveal delay={0.05}>
+      <ScrollReveal delay={0.05} className="mt-6">
         <StatCard onClick={() => setEtapaFiltro('todos')} active={etapaFiltro === 'todos'} dense valueSize="text-3xl" label="Total solicitado" value={fmtRCompact(totais.solicitado)} icon={<LuBanknote />} accent="red" />
       </ScrollReveal>
       <ScrollReveal delay={0.06} className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">

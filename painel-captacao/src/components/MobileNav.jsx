@@ -1,12 +1,29 @@
-import { NavLink } from 'react-router-dom';
+import { useState } from 'react';
+import { NavLink, Link } from 'react-router-dom';
+import { LuEllipsis, LuArrowLeftRight, LuX } from 'react-icons/lu';
 import { buildNav } from './Sidebar.jsx';
 import { useAuthContext } from '../lib/auth.js';
 
-function ItemNav({ to, label, mobileLabel, icon: Icon, end }) {
+// No celular o nome não pode quebrar no meio de uma palavra ("Dashboa-rd") — cada item cabe
+// numa única linha, por isso os rótulos mais longos (ver MOBILE_LABEL abaixo) ganham uma
+// versão curta só pra essa barra.
+const MOBILE_LABEL = {
+  Dashboard: 'Início',
+  Parlamentares: 'Parlamento',
+  Stakeholders: 'Contatos',
+  Destinações: 'Destinações',
+  Entregas: 'Entregas',
+  'Cadastrar primeiro contato': 'Cadastrar',
+  'Adicionar andamento': 'Andamento',
+  'Acesso restrito': 'Acesso',
+};
+
+function ItemNav({ to, label, icon: Icon, end, onClick }) {
   return (
     <NavLink
       to={to}
       end={end}
+      onClick={onClick}
       className={({ isActive }) =>
         `flex min-w-0 flex-1 flex-col items-center gap-0.5 px-0.5 py-2.5 text-center text-[10px] font-medium leading-tight transition ${
           isActive ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-500'
@@ -14,20 +31,68 @@ function ItemNav({ to, label, mobileLabel, icon: Icon, end }) {
       }
     >
       <Icon className="h-5 w-5 shrink-0" />
-      <span className="w-full break-words text-[9.5px]">{mobileLabel || label}</span>
+      <span className="w-full whitespace-nowrap text-[9.5px]">{MOBILE_LABEL[label] || label}</span>
     </NavLink>
   );
 }
 
-// As seções cabem todas na barra inferior, sem precisar de um menu "Mais". O botão "Trocar
-// esfera" fica só na Sidebar (desktop) — aqui embaixo o espaço é mais apertado.
+const PRINCIPAIS_NA_BARRA = 4;
+
+// Só os 4 primeiros itens ficam fixos na barra — o resto entra atrás de "Mais", num painel
+// que sobe de baixo, pra nenhum rótulo quebrar no meio da palavra (ver item 2 do pedido).
 export default function MobileNav({ esfera }) {
   const { tipo } = useAuthContext();
+  const [abertoMais, setAbertoMais] = useState(false);
+  const itens = buildNav(esfera, tipo);
+  const principais = itens.slice(0, PRINCIPAIS_NA_BARRA);
+  const resto = itens.slice(PRINCIPAIS_NA_BARRA);
+
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-950/95 print:hidden">
-      {buildNav(esfera, tipo).map((item) => (
-        <ItemNav key={item.to} {...item} />
-      ))}
-    </nav>
+    <>
+      {abertoMais && (
+        <div className="fixed inset-0 z-40 bg-black/30 lg:hidden" onClick={() => setAbertoMais(false)}>
+          <div
+            className="absolute inset-x-0 bottom-[60px] rounded-t-2xl border-t border-slate-200 bg-white p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-xl dark:border-slate-800 dark:bg-slate-950"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-1 flex items-center justify-between px-2 py-1">
+              <span className="text-xs font-semibold text-slate-500">Mais</span>
+              <button type="button" onClick={() => setAbertoMais(false)} className="text-slate-400"><LuX className="h-4 w-4" /></button>
+            </div>
+            {resto.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                onClick={() => setAbertoMais(false)}
+                className={({ isActive }) =>
+                  `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium ${isActive ? 'bg-red-600 text-white' : 'text-slate-600 dark:text-slate-300'}`
+                }
+              >
+                <item.icon className="h-[18px] w-[18px] shrink-0" /> {item.label}
+              </NavLink>
+            ))}
+            <Link to="/" onClick={() => setAbertoMais(false)} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 dark:text-slate-300">
+              <LuArrowLeftRight className="h-[18px] w-[18px] shrink-0" /> Trocar esfera
+            </Link>
+          </div>
+        </div>
+      )}
+      <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-950/95 print:hidden">
+        {principais.map((item) => (
+          <ItemNav key={item.to} {...item} />
+        ))}
+        {resto.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setAbertoMais((v) => !v)}
+            className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 px-0.5 py-2.5 text-center text-[10px] font-medium leading-tight transition ${abertoMais ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-500'}`}
+          >
+            <LuEllipsis className="h-5 w-5 shrink-0" />
+            <span className="w-full whitespace-nowrap text-[9.5px]">Mais</span>
+          </button>
+        )}
+      </nav>
+    </>
   );
 }

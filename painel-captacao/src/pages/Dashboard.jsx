@@ -2,27 +2,16 @@ import { useMemo, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, LabelList } from 'recharts';
 import { LuBanknote, LuHandshake, LuTrophy, LuTriangleAlert, LuUsers, LuCalendarCheck, LuFlag, LuSnowflake, LuLandmark, LuRotateCw } from 'react-icons/lu';
-import { useCaptacoes, useQuarteis, useEventos, useParlamentaresGO, filtrarCaptacoesPorEsfera, anosLoaDisponiveis, totaisPorEtapaCaptacoes, STATUS_TERMINAL } from '../lib/data.js';
+import { useCaptacoes, useQuarteis, useEventos, useParlamentaresGO, filtrarCaptacoesPorEsfera, linkParlamentarDaCaptacao, juntarPartes, anosLoaDisponiveis, totaisPorEtapaCaptacoes, STATUS_TERMINAL } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
 import { computeQuartelRanking, rankPorCaptacao, rankPorArticulacao } from '../lib/ranking.js';
 import { useTheme } from '../lib/theme.jsx';
 import { CATEGORICO } from '../lib/palette.js';
-import { statusBadgeClass } from '../components/CaptacaoForm.jsx';
+import { statusBadgeClass, fmtRCompact } from '../components/CaptacaoForm.jsx';
 import { AlertaParado, diasSemAndamento } from '../components/CaptacaoTimeline.jsx';
 import ScrollReveal from '../components/ScrollReveal.jsx';
 import StatCard from '../components/StatCard.jsx';
 import EmptyState from '../components/EmptyState.jsx';
-
-function fmtR(v) {
-  return (v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
-}
-function fmtRCompact(v) {
-  if (!v) return 'R$0';
-  if (v >= 1e6) return `R$${(v / 1e6).toFixed(1)}Mi`;
-  if (v >= 1e3) return `R$${(v / 1e3).toFixed(0)}mil`;
-  return fmtR(v);
-}
-
 function ChartCard({ title, sub, icon: Icon, children }) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -80,7 +69,7 @@ export default function Dashboard() {
   const ehMilitar = tipo !== 'assessoria';
   const { loading, erro, captacoes: todasCaptacoes, tentarDeNovo } = useCaptacoes();
   const { loading: loadingQuarteis, erro: erroQuarteis, quarteis, tentarDeNovo: tentarQuarteisDeNovo } = useQuarteis();
-  const { parlamentares } = useParlamentaresGO();
+  const { loading: loadingParlamentares, parlamentares } = useParlamentaresGO();
   const { eventos } = useEventos();
   const { theme } = useTheme();
   const quartelDoMilitar = quarteis.find((q) => q.id === quartelId);
@@ -114,7 +103,12 @@ export default function Dashboard() {
   const totaisMinisterial = useMemo(() => totaisPorEtapaCaptacoes(ministeriaisDoAno), [ministeriaisDoAno]);
   const totalCaptadoGeral = totaisLoa.captado + totaisMinisterial.captado;
   const totalArticulacoes = captacoesDoAno.length;
-  const totalReunioes = ranking.reduce((s, q) => s + q.qtdReunioes, 0);
+  // Todos os andamentos das captações do ano (parlamentar + ministerial) — não só das que têm
+  // quartel (o ranking, usado só nos gráficos de quartel, exclui quem não tem).
+  const totalAndamentos = useMemo(() => {
+    const ids = new Set([...captacoesDoAno, ...ministeriaisDoAno].map((c) => c.id));
+    return eventos.filter((e) => ids.has(e.captacao_id)).length;
+  }, [captacoesDoAno, ministeriaisDoAno, eventos]);
 
   const recentes = useMemo(
     () => [...captacoesDoAno].sort((a, b) => (b.criadoEm || '').localeCompare(a.criadoEm || '')).slice(0, 8),
@@ -139,7 +133,7 @@ export default function Dashboard() {
   const trackColor = theme === 'dark' ? '#1e293b' : '#f1f5f9';
   const tooltipStyle = { borderRadius: 12, border: theme === 'dark' ? '1px solid #334155' : '1px solid #e2e8f0', fontSize: 12, background: theme === 'dark' ? '#0f172a' : '#fff', color: theme === 'dark' ? '#e2e8f0' : '#0f172a' };
 
-  if (loading || loadingQuarteis) {
+  if (loading || loadingQuarteis || loadingParlamentares) {
     return <div className="mx-auto max-w-6xl px-4 py-16 text-center text-sm text-slate-400">Carregando...</div>;
   }
   if (erro || erroQuarteis) {
@@ -163,7 +157,9 @@ export default function Dashboard() {
         <p className="mt-1 text-sm text-slate-400">
           {ehMilitar
             ? `Articulações e captações do seu quartel junto ${esfera === 'estadual' ? 'à Assembleia Legislativa de Goiás' : 'ao Congresso Nacional'}.`
-            : `Ranking gamificado dos quartéis do CBMGO na captação de recursos junto ${esfera === 'estadual' ? 'à Assembleia Legislativa de Goiás' : 'ao Congresso Nacional'}.`}
+            : esfera === 'estadual'
+              ? 'Captação de recursos estaduais para o CBMGO.'
+              : 'Captação de recursos federais para o CBMGO.'}
         </p>
       </ScrollReveal>
 
@@ -188,32 +184,61 @@ export default function Dashboard() {
 
       {(() => {
         const t = totaisLoa;
-        const linkEtapa = (estagio) => `/${esfera}/destinacoes?ano=${anoSelecionado}${estagio ? `&etapa=${encodeURIComponent(estagio)}` : ''}`;
+        // Sempre filtra Destinações respeitando o ano escolhido aqui — ver item 1 do pedido.
+        const linkEtapa = (estagio, origem) =>
+          `/${esfera}/destinacoes?ano=${anoSelecionado}${estagio ? `&etapa=${encodeURIComponent(estagio)}` : ''}${origem ? `&origem=${origem}` : ''}`;
+
+        if (ehMilitar) {
+          return (
+            <>
+              <ScrollReveal delay={0.04} className="mt-6">
+                <StatCard to={linkEtapa()} dense valueSize="text-3xl" label="Total solicitado" value={fmtRCompact(t.solicitado)} icon={<LuBanknote />} accent="red" />
+              </ScrollReveal>
+              <ScrollReveal delay={0.05} className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <StatCard to={linkEtapa('Em articulação')} dense valueSize="text-2xl" label="Em articulação" value={fmtRCompact(t.emArticulacao)} icon={<LuHandshake />} accent="indigo" />
+                <StatCard to={linkEtapa('Confirmado verbalmente')} dense valueSize="text-2xl" label="Confirmado verbalmente" value={fmtRCompact(t.confirmadoVerbal)} icon={<LuFlag />} accent="amber" />
+                <StatCard to={linkEtapa('Indicado pelo parlamentar')} dense valueSize="text-2xl" label="Indicado pelo parlamentar" value={fmtRCompact(t.indicado)} sub={t.contingenciado > 0 ? `${fmtRCompact(t.contingenciado)} contingenciado` : undefined} icon={<LuTrophy />} accent="emerald" />
+                <StatCard to={linkEtapa('Efetivamente captado')} dense valueSize="text-2xl" label="Efetivamente captado" value={fmtRCompact(t.captado)} icon={<LuTrophy />} accent="emerald" />
+              </ScrollReveal>
+              {t.arquivadoQtd > 0 && (
+                <ScrollReveal delay={0.055} className="mt-2 text-xs text-slate-400">
+                  Arquivado: {t.arquivadoQtd} ({fmtRCompact(t.arquivadoValor)}) — não vai destinar.
+                </ScrollReveal>
+              )}
+            </>
+          );
+        }
+
         return (
           <>
-            <ScrollReveal delay={0.04}>
-              <StatCard to={linkEtapa()} dense valueSize="text-3xl" label="Total solicitado" value={fmtRCompact(t.solicitado)} icon={<LuBanknote />} accent="red" />
+            {/* a) Total captado — o maior cartão, parlamentar + ministerial, só o efetivamente
+                captado. */}
+            <ScrollReveal delay={0.04} className="mt-6">
+              <StatCard to={linkEtapa('Efetivamente captado')} dense valueSize="text-4xl" label="Total captado" value={fmtRCompact(totalCaptadoGeral)} icon={<LuTrophy />} accent="emerald" />
             </ScrollReveal>
-            <ScrollReveal delay={0.05} className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <StatCard to={linkEtapa('Em articulação')} dense valueSize="text-2xl" label="Em articulação" value={fmtRCompact(t.emArticulacao)} icon={<LuHandshake />} accent="indigo" />
+            {/* b) Os dois que somam o total acima. */}
+            <ScrollReveal delay={0.045} className="mt-3 grid grid-cols-2 gap-3">
+              <StatCard to={linkEtapa('Efetivamente captado', 'Ministerial')} dense valueSize="text-2xl" label="Ministerial" value={fmtRCompact(totaisMinisterial.captado)} icon={<LuLandmark />} accent="emerald" />
+              <StatCard to={linkEtapa('Efetivamente captado', 'Parlamentar')} dense valueSize="text-2xl" label="Parlamentar (Congresso Nacional)" value={fmtRCompact(t.captado)} icon={<LuTrophy />} accent="emerald" />
+            </ScrollReveal>
+            {/* c) Indicado (com contingenciado embaixo), Confirmado verbalmente, Em articulação. */}
+            <ScrollReveal delay={0.05} className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <StatCard to={linkEtapa('Indicado pelo parlamentar')} dense valueSize="text-2xl" label="Indicado pelo parlamentar" value={fmtRCompact(t.indicado)} sub={t.contingenciado > 0 ? `${fmtRCompact(t.contingenciado)} contingenciado` : undefined} icon={<LuTrophy />} accent="indigo" />
               <StatCard to={linkEtapa('Confirmado verbalmente')} dense valueSize="text-2xl" label="Confirmado verbalmente" value={fmtRCompact(t.confirmadoVerbal)} icon={<LuFlag />} accent="amber" />
-              <StatCard to={linkEtapa('Indicado pelo parlamentar')} dense valueSize="text-2xl" label="Indicado pelo parlamentar" value={fmtRCompact(t.indicado)} sub={t.contingenciado > 0 ? `${fmtRCompact(t.contingenciado)} contingenciado` : undefined} icon={<LuTrophy />} accent="emerald" />
-              <StatCard to={linkEtapa('Efetivamente captado')} dense valueSize="text-2xl" label="Efetivamente captado" value={fmtRCompact(t.captado)} sub="já incluído no indicado" icon={<LuTrophy />} accent="emerald" />
+              <StatCard to={linkEtapa('Em articulação')} dense valueSize="text-2xl" label="Em articulação" value={fmtRCompact(t.emArticulacao)} icon={<LuHandshake />} accent="rose" />
             </ScrollReveal>
             {t.arquivadoQtd > 0 && (
               <ScrollReveal delay={0.055} className="mt-2 text-xs text-slate-400">
                 Arquivado: {t.arquivadoQtd} ({fmtRCompact(t.arquivadoValor)}) — não vai destinar.
               </ScrollReveal>
             )}
-            {!ehMilitar && (
-              <ScrollReveal delay={0.058} className="mt-3 grid grid-cols-2 gap-3">
-                <StatCard to={`/${esfera}/destinacoes?ano=${anoSelecionado}&origem=Ministerial`} dense valueSize="text-2xl" label="Captação ministerial" value={fmtRCompact(totaisMinisterial.solicitado)} icon={<LuLandmark />} accent="rose" />
-                <StatCard dense valueSize="text-2xl" label="Total captado" value={fmtRCompact(totalCaptadoGeral)} sub="parlamentar + ministerial" icon={<LuTrophy />} accent="emerald" />
-              </ScrollReveal>
-            )}
+            {/* d) Total solicitado por último, menor. */}
+            <ScrollReveal delay={0.058} className="mt-3">
+              <StatCard to={linkEtapa()} dense valueSize="text-lg" label="Total solicitado" value={fmtRCompact(t.solicitado + totaisMinisterial.solicitado)} icon={<LuBanknote />} accent="red" />
+            </ScrollReveal>
             <ScrollReveal delay={0.06} className="mt-3 grid grid-cols-2 gap-3">
               <StatCard dense valueSize="text-2xl" label="Articulações cadastradas" value={totalArticulacoes} icon={<LuHandshake />} accent="indigo" />
-              <StatCard dense valueSize="text-2xl" label="Reuniões registradas" value={totalReunioes} icon={<LuCalendarCheck />} accent="rose" />
+              <StatCard dense valueSize="text-2xl" label="Andamentos registrados" value={totalAndamentos} icon={<LuCalendarCheck />} accent="rose" />
             </ScrollReveal>
           </>
         );
@@ -221,7 +246,7 @@ export default function Dashboard() {
 
       {!ehMilitar && (
         <ScrollReveal delay={0.07} className="mt-2 text-xs text-slate-400">
-          "Solicitado" é tudo que foi pleiteado (menos o arquivado). "Em articulação" e "Confirmado verbalmente" ainda não são oficiais. "Indicado pelo parlamentar" é só o que ele já oficializou — já inclui o "Efetivamente captado" (a parte que virou compra/obra/contrato). Articulações cadastradas e reuniões registradas são da captação feita pelos quartéis.
+          "Em articulação" e "Confirmado verbalmente" ainda não são oficiais. "Indicado pelo parlamentar" é só o que ele já oficializou — já inclui o "Efetivamente captado" (a parte que virou compra/obra/contrato). "Total solicitado" é tudo que foi pleiteado (menos o arquivado). Articulações e andamentos são da captação feita pelos quartéis.
         </ScrollReveal>
       )}
 
@@ -267,21 +292,20 @@ export default function Dashboard() {
           </p>
           <div className="flex flex-col gap-2">
             {esfriando.map(({ captacao: c }) => {
-              const [casaC, idC] = (c.parlamentarKey || '').split(':');
+              const linkTo = linkParlamentarDaCaptacao(esfera, parlamentares, c);
+              const quemOuOrgao = c.origem === 'Ministerial' ? c.orgao : c.parlamentarNome;
               const linha = (
                 <>
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">
-                      {c.quartelNome} <span className="font-normal text-slate-400">· {c.parlamentarNome}</span>
-                    </p>
+                    <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">{juntarPartes([c.quartelNome || c.municipio, quemOuOrgao])}</p>
                     <p className="truncate text-xs text-slate-500">{c.objeto}</p>
                   </div>
                   <AlertaParado captacao={c} eventos={eventos} />
                 </>
               );
               const className = 'flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/40 p-3 transition dark:border-amber-900 dark:bg-amber-500/5';
-              return casaC && idC ? (
-                <Link key={c.id} to={`/${esfera}/parlamentares/${casaC}/${idC}?destinacao=cap-${c.id}`} className={`${className} hover:border-red-300 dark:hover:border-red-900`}>{linha}</Link>
+              return linkTo ? (
+                <Link key={c.id} to={linkTo} className={`${className} hover:border-red-300 dark:hover:border-red-900`}>{linha}</Link>
               ) : (
                 <div key={c.id} className={className}>{linha}</div>
               );
@@ -297,21 +321,20 @@ export default function Dashboard() {
         {recentes.length ? (
           <div className="flex flex-col gap-2">
             {recentes.map((c) => {
-              const [casaC, idC] = (c.parlamentarKey || '').split(':');
+              const linkTo = linkParlamentarDaCaptacao(esfera, parlamentares, c);
+              const quemOuOrgao = c.origem === 'Ministerial' ? c.orgao : c.parlamentarNome;
               const linha = (
                 <>
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">
-                      {c.quartelNome} <span className="font-normal text-slate-400">· {c.parlamentarNome}</span>
-                    </p>
+                    <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">{juntarPartes([c.quartelNome || c.municipio, quemOuOrgao])}</p>
                     <p className="truncate text-xs text-slate-500">{c.objeto}{c.valorPrevisto ? ` · ${fmtRCompact(c.valorPrevisto)}` : ''}</p>
                   </div>
                   <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium ${statusBadgeClass(c.status)}`}>{c.status}</span>
                 </>
               );
               const className = 'flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm transition dark:border-slate-800 dark:bg-slate-900';
-              return casaC && idC ? (
-                <Link key={c.id} to={`/${esfera}/parlamentares/${casaC}/${idC}?destinacao=cap-${c.id}`} className={`${className} hover:border-red-300 dark:hover:border-red-900`}>{linha}</Link>
+              return linkTo ? (
+                <Link key={c.id} to={linkTo} className={`${className} hover:border-red-300 dark:hover:border-red-900`}>{linha}</Link>
               ) : (
                 <div key={c.id} className={className}>{linha}</div>
               );

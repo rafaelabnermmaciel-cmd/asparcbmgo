@@ -22,7 +22,7 @@ export default function Andamentos() {
   const { loading, captacoes: todasCaptacoes, updateCaptacao, removeCaptacao } = useCaptacoes();
   const { eventos, addEvento, updateEvento, removeEvento } = useEventos();
   const { entregas } = useEntregas();
-  const { parlamentares: todosParlamentares } = useParlamentaresGO();
+  const { loading: loadingParlamentares, parlamentares: todosParlamentares } = useParlamentaresGO();
   const parlamentares = useMemo(() => filtrarParlamentaresPorEsfera(todosParlamentares, esfera), [todosParlamentares, esfera]);
   const captacoes = useMemo(() => filtrarCaptacoesPorEsfera(todasCaptacoes, todosParlamentares, esfera), [todasCaptacoes, todosParlamentares, esfera]);
   const { stakeholders, addStakeholder } = useStakeholders();
@@ -43,7 +43,7 @@ export default function Andamentos() {
       .sort((a, b) => (b.criadoEm || '').localeCompare(a.criadoEm || ''));
   }, [captacoes, filtroQuartel, anoFiltro, busca]);
 
-  if (loading) return <div className="mx-auto max-w-4xl px-4 py-16 text-center text-sm text-slate-400">Carregando...</div>;
+  if (loading || loadingParlamentares) return <div className="mx-auto max-w-4xl px-4 py-16 text-center text-sm text-slate-400">Carregando...</div>;
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 pb-24 sm:px-6 lg:px-10 lg:pb-8">

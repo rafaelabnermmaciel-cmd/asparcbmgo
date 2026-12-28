@@ -1,8 +1,26 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { LuPencil, LuTrash2, LuChevronDown, LuChevronUp } from 'react-icons/lu';
+import { LuPencil, LuTrash2, LuChevronDown, LuChevronUp, LuTruck } from 'react-icons/lu';
 import { fmtR, statusBadgeClass, btnDanger, SeiBadge, EdicaoCaptacao } from './CaptacaoForm.jsx';
 import { LinhaDoTempo, MudarEtapaBotao, AlertaParado } from './CaptacaoTimeline.jsx';
+import { juntarPartes, tituloEntrega } from '../lib/data.js';
+
+function valorLabel(c) {
+  if (c.origem === 'Ministerial') {
+    if (!c.valorPrevisto) return 'Valor a informar';
+    if (c.status === 'Efetivamente captado') return fmtR(c.valorPrevisto);
+    return `${fmtR(c.valorPrevisto)}${/estimad/i.test(c.observacoes || '') ? ' (valor estimado)' : ''}`;
+  }
+  if (!c.valorPrevisto) return 'sem valor definido ainda';
+  if (c.status === 'Efetivamente captado') return fmtR(c.valorPrevisto);
+  return `${fmtR(c.valorPrevisto)} previsto`;
+}
+
+function corSituacaoEntrega(s) {
+  if (s === 'Realizada') return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300';
+  if (s === 'Planejada') return 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300';
+  return 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300';
+}
 
 // Cartão único de captação, reaproveitado em todas as telas que mostram uma captação (ficha do
 // parlamentar, Adicionar andamento, Destinações) — mesmo cabeçalho, mesmo "Mudar etapa" sempre
@@ -22,11 +40,12 @@ export default function CaptacaoCard({
   esfera,
   entregas,
 }) {
-  const entregaLigada = entregas?.find((e) => e.captacao_id === c.id);
+  const entregasLigadas = entregas?.filter((e) => e.captacao_id === c.id) || [];
   const [aberta, setAberta] = useState(abertaInicial);
   const [editando, setEditando] = useState(false);
 
   const quemOuOrgao = c.origem === 'Ministerial' ? c.orgao || 'Órgão não informado' : c.parlamentarNome;
+  const local = c.quartelNome || c.municipio;
 
   async function excluir() {
     if (!confirm(`Excluir a captação "${c.objeto}"? Essa ação não pode ser desfeita.`)) return;
@@ -37,28 +56,25 @@ export default function CaptacaoCard({
     }
   }
 
+  async function alternarContingenciado() {
+    try {
+      await updateCaptacao(c.id, { contingenciado: !c.contingenciado });
+    } catch (err) {
+      alert(err.message || 'Falha ao atualizar. Tente novamente.');
+    }
+  }
+
   return (
     <div id={domId} className={`rounded-xl border border-slate-100 transition dark:border-slate-800 ${destaque ? 'ring-2 ring-red-400 ring-offset-2 dark:ring-offset-slate-950' : ''}`}>
       <div className="flex w-full flex-wrap items-start justify-between gap-2 p-3">
-        <button type="button" onClick={() => { setAberta((v) => !v); setEditando(false); }} className="min-w-0 flex-1 text-left">
+        <div className="min-w-0 flex-1 cursor-pointer" onClick={() => { setAberta((v) => !v); setEditando(false); }}>
           <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
-            {c.objeto} <span className="font-normal text-slate-400">· {c.municipio || c.quartelNome || '—'}</span>
+            {juntarPartes([c.objeto, local])} {c.anoLoa && <span className="font-normal text-slate-400">· LOA {c.anoLoa}</span>}
           </p>
           <p className="mt-0.5 text-xs text-slate-500">
-            {mostrarParlamentar && <>{quemOuOrgao} · </>}
-            {c.quartelNome ? `${c.quartelNome} · ` : ''}
-            {c.origem === 'Ministerial'
-              ? (c.valorPrevisto ? `${fmtR(c.valorPrevisto)}${/estimad/i.test(c.observacoes || '') ? ' (valor estimado)' : ''}` : 'Valor a informar')
-              : (c.valorPrevisto ? `${fmtR(c.valorPrevisto)} previsto` : 'sem valor definido ainda')}
+            {juntarPartes([mostrarParlamentar ? quemOuOrgao : null, valorLabel(c)])}
           </p>
-          <div className="mt-1 flex flex-wrap items-center gap-1.5">
-            <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${statusBadgeClass(c.status)}`}>{c.status}</span>
-            {c.origem === 'Ministerial' && <span className="inline-block rounded-full border border-indigo-200 px-2 py-0.5 text-[11px] font-medium text-indigo-600 dark:border-indigo-800 dark:text-indigo-400">Ministerial</span>}
-            {c.contingenciado && <span className="inline-block rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">Contingenciado</span>}
-            <SeiBadge processoSei={c.processoSei} />
-            <AlertaParado captacao={c} eventos={eventos} />
-          </div>
-        </button>
+        </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <MudarEtapaBotao compact captacao={c} onMudarStatus={(status) => updateCaptacao(c.id, { status })} addEvento={addEvento} />
           <button type="button" onClick={() => setAberta((v) => !v)} className="text-slate-400">
@@ -67,16 +83,48 @@ export default function CaptacaoCard({
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-1.5 px-3 pb-3">
+        <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${statusBadgeClass(c.status)}`}>{c.status}</span>
+        {c.origem === 'Ministerial' && <span className="inline-block rounded-full border border-indigo-200 px-2 py-0.5 text-[11px] font-medium text-indigo-600 dark:border-indigo-800 dark:text-indigo-400">Ministerial</span>}
+        <button
+          type="button"
+          onClick={alternarContingenciado}
+          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium transition ${c.contingenciado ? 'bg-amber-50 text-amber-700 hover:opacity-80 dark:bg-amber-500/10 dark:text-amber-400' : 'border border-slate-200 text-slate-400 hover:border-amber-300 hover:text-amber-600 dark:border-slate-700'}`}
+        >
+          {c.contingenciado ? 'Contingenciado' : 'Marcar contingenciado'}
+        </button>
+        <SeiBadge processoSei={c.processoSei} />
+        <AlertaParado captacao={c} eventos={eventos} />
+      </div>
+
       {aberta && (
         <div className="border-t border-slate-100 p-3 dark:border-slate-800">
           <div className="flex flex-wrap items-center gap-3">
             {linkFichaTo && (
               <Link to={linkFichaTo} className="text-xs font-medium text-red-600 hover:underline">Ver na ficha do parlamentar →</Link>
             )}
-            {entregaLigada && esfera && (
-              <Link to={`/${esfera}/entregas?busca=${encodeURIComponent(entregaLigada.prefixo || entregaLigada.objeto || '')}`} className="text-xs font-medium text-red-600 hover:underline">Ver entrega →</Link>
-            )}
           </div>
+          {entregasLigadas.length > 0 && (
+            <div className="mt-2 flex flex-col gap-1.5 rounded-lg bg-slate-50 p-2 dark:bg-slate-800/60">
+              <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                <LuTruck className="h-3 w-3" /> Entregas ligadas
+              </p>
+              {entregasLigadas.map((e) => {
+                const data = e.situacao === 'Realizada' ? e.data_cerimonia : e.data_chegada;
+                return (
+                  <div key={e.id} className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                    {esfera ? (
+                      <Link to={`/${esfera}/entregas?busca=${encodeURIComponent(e.prefixo || e.objeto || '')}`} className="font-medium text-red-600 hover:underline">{tituloEntrega(e)}</Link>
+                    ) : (
+                      <span className="font-medium">{tituloEntrega(e)}</span>
+                    )}
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${corSituacaoEntrega(e.situacao)}`}>{e.situacao}</span>
+                    {data && <span className="text-slate-400">{new Date(`${data}T00:00:00`).toLocaleDateString('pt-BR')}</span>}
+                  </div>
+                );
+              })}
+            </div>
+          )}
           {editando ? (
             <EdicaoCaptacao
               captacao={c}

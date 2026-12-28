@@ -248,6 +248,23 @@ export function useAssessores() {
 // propósito: cadastrar/mudar uma entrega nunca muda etapa nem soma nos totais do Dashboard.
 export const SITUACOES_ENTREGA = ['Pendente', 'Planejada', 'Realizada'];
 
+// Título de uma entrega sem repetir a mesma coisa duas vezes — "UR-385" (não "UR · UR-385")
+// quando o prefixo já começa com o próprio objeto; senão "ASA-303 · Viatura", prefixo primeiro.
+export function tituloEntrega(e) {
+  const prefixo = (e.prefixo || '').trim();
+  const objeto = (e.objeto || '').trim();
+  if (!prefixo) return objeto || 'Sem objeto definido';
+  if (!objeto || prefixo.toUpperCase().startsWith(objeto.toUpperCase())) return prefixo;
+  return `${prefixo} · ${objeto}`;
+}
+
+// Cidade de uma entrega: o local da cerimônia tem prioridade (uma UR pode ser entregue numa
+// cidade diferente da sede do quartel, ex: UR-375 é de Padre Bernardo, com quartel sediado em
+// Águas Lindas de Goiás) — o município do quartel só entra quando o local não foi preenchido.
+export function cidadeEntrega(e, quartel) {
+  return e.local_cerimonia || quartel?.municipio || '';
+}
+
 // Junta num só jeito de mostrar (lista de {nome, funcao}) a lista estruturada nova — gravada
 // como JSON dentro da própria coluna "participantes" que já existia, sem precisar de nenhuma
 // coluna nova no banco — com os campos antigos representante/comandante/participantes em
@@ -749,14 +766,40 @@ export function resolverFichaPorAno(fichas, anoLoa) {
 // captação "Ministerial" não tem parlamentar nenhum — pertence sempre à esfera federal (ver
 // item 7 do pedido). Captação cujo parlamentar não bate com nenhum atual (cadastro antigo,
 // nome digitado errado) não aparece em nenhuma das duas esferas.
+const CASAS_VALIDAS = ['camara', 'senado', 'alego'];
+
 export function filtrarCaptacoesPorEsfera(captacoes, parlamentares, esfera) {
   const casaPorKey = new Map(parlamentares.map((p) => [`${p.casa}:${p.id}`, p.casa]));
   const casaPorNome = new Map(parlamentares.map((p) => [p.nome, p.casa]));
   return captacoes.filter((c) => {
     if (c.origem === 'Ministerial') return esfera === 'federal';
-    const casa = (c.parlamentarKey && casaPorKey.get(c.parlamentarKey)) || casaPorNome.get(c.parlamentarNome);
+    let casa = (c.parlamentarKey && casaPorKey.get(c.parlamentarKey)) || casaPorNome.get(c.parlamentarNome);
+    // Ex-deputado/ex-senador (não faz mais parte da bancada atual, por isso não tem ficha) —
+    // a chave ainda diz de qual casa ele era, mesmo sem ninguém pra casar pelo nome.
+    if (!casa && c.parlamentarKey) {
+      const prefixo = c.parlamentarKey.split(':')[0];
+      if (CASAS_VALIDAS.includes(prefixo)) casa = prefixo;
+    }
     return casa && esferaDoCasa(casa) === esfera;
   });
+}
+
+// Link pra ficha de um parlamentar a partir de uma captação — só quando a ficha existe de
+// verdade na bancada atual (ex-deputado/ex-senador não tem ficha — aparece como texto puro,
+// nunca como link quebrado). Ver item 4 do pedido.
+export function linkParlamentarDaCaptacao(esfera, parlamentares, c) {
+  if (!c.parlamentarKey) return null;
+  const [casa, id] = c.parlamentarKey.split(':');
+  if (!casa || !id) return null;
+  const existe = parlamentares.some((p) => p.casa === casa && String(p.id) === id);
+  return existe ? `/${esfera}/parlamentares/${casa}/${id}?destinacao=cap-${c.id}` : null;
+}
+
+// Monta "Quartel — Cidade" (ou só o que existir) sem nunca deixar um "·"/"—" solto quando
+// falta uma das partes — usado em qualquer lugar que mostre local de uma captação sem quartel
+// (ex-deputado, ministerial) ou de uma entrega.
+export function juntarPartes(partes, separador = ' · ') {
+  return partes.filter(Boolean).join(separador);
 }
 
 // Anos pra filtrar/escolher em qualquer tela (Dashboard, Destinações, cadastro de captação,
