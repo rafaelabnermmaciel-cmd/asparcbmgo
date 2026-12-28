@@ -1,18 +1,26 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
-import { LuBanknote, LuHandshake, LuFlag, LuTrophy, LuTriangleAlert, LuRotateCw } from 'react-icons/lu';
+import { useParams } from 'react-router-dom';
+import { LuHandshake, LuFlag, LuTrophy, LuTriangleAlert, LuRotateCw } from 'react-icons/lu';
 import {
   useCaptacoes, useQuarteis, useMilitares, useStakeholders, useParlamentaresGO, useEventos, useEntregas, useAgenda,
   filtrarCaptacoesPorEsfera, filtrarParlamentaresPorEsfera, anosLoaDisponiveis, totaisPorEtapaCaptacoes, normalizarBusca,
 } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
-import { useEstadoPersistente, useRolagemPersistente } from '../lib/persistencia.js';
-import { fmtRCompact, inputClassAuto, btnGhost } from '../components/CaptacaoForm.jsx';
+import { useFiltrosComOrigem, useRolagemPersistente } from '../lib/persistencia.js';
+import { fmtRCompact, fmtRCompact2, inputClassAuto, btnGhost } from '../components/CaptacaoForm.jsx';
 import ScrollReveal from '../components/ScrollReveal.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import StatCard from '../components/StatCard.jsx';
 import CaptacaoCard from '../components/CaptacaoCard.jsx';
 import InfoDica from '../components/InfoDica.jsx';
+
+// Ordem padrão (etapa "mais pronta" primeiro, depois valor do maior pro menor — ver item 14
+// do pedido); qualquer status fora dessa lista (ex: Arquivado) vai pro final.
+const ORDEM_ETAPA_PADRAO = ['Efetivamente captado', 'Indicado pelo parlamentar', 'Confirmado verbalmente', 'Em articulação'];
+function prioridadeEtapa(status) {
+  const i = ORDEM_ETAPA_PADRAO.indexOf(status);
+  return i === -1 ? ORDEM_ETAPA_PADRAO.length : i;
+}
 
 // Única tela de destinações/emendas — mostra direto as captações (nenhuma leitura de
 // destinacoes_loa, ver item 1 do pedido), de todos os anos, incluindo as ministeriais.
@@ -28,15 +36,18 @@ export default function Destinacoes() {
   const { agenda } = useAgenda();
   const agendaDaEsfera = useMemo(() => (tipo === 'assessoria' ? agenda.filter((a) => a.esfera === esfera) : []), [agenda, esfera, tipo]);
   const { loading: loadingParlamentares, parlamentares: todosParlamentares } = useParlamentaresGO();
-  const [searchParams] = useSearchParams();
 
   const parlamentares = useMemo(() => filtrarParlamentaresPorEsfera(todosParlamentares, esfera), [todosParlamentares, esfera]);
   const nomePorKey = useMemo(() => new Map(parlamentares.map((p) => [`${p.casa}:${p.id}`, p])), [parlamentares]);
 
-  // Filtros ficam na sessão (sobrevivem a ir numa ficha/destinação e voltar, ver item 24) —
-  // mas um link explícito (ex: "Ver destinação" vindo do Dashboard) ainda pode sobrescrever.
-  const [filtros, setFiltros] = useEstadoPersistente(`filtros:destinacoes:${esfera}`, {
+  // Filtros respeitam a origem da navegação (ver "quebrou" #2 do pedido): voltando de uma
+  // ficha/destinação mantém; pelo menu zera tudo; por um link com filtro (ex: "Ver destinação"
+  // do Dashboard) aplica só o que veio no link.
+  const valorInicialFiltros = useMemo(() => ({
     ano: 'todos', busca: '', origem: 'todas', etapa: 'todos', ordenacao: 'valor',
+  }), []);
+  const [filtros, setFiltros] = useFiltrosComOrigem(`filtros:destinacoes:${esfera}`, valorInicialFiltros, {
+    ano: 'ano', busca: 'busca', origem: 'origem', etapa: 'etapa',
   });
   const { ano: anoSelecionado, busca, origem: origemFiltro, etapa: etapaFiltro, ordenacao } = filtros;
   function setAnoSelecionado(v) { setFiltros((f) => ({ ...f, ano: v })); }
@@ -44,22 +55,9 @@ export default function Destinacoes() {
   function setOrigemFiltro(v) { setFiltros((f) => ({ ...f, origem: v })); }
   function setEtapaFiltro(v) { setFiltros((f) => ({ ...f, etapa: v })); }
   function setOrdenacao(v) { setFiltros((f) => ({ ...f, ordenacao: v })); }
+  function limparFiltros() { setFiltros(valorInicialFiltros); }
+  const filtroAtivo = anoSelecionado !== 'todos' || !!busca || origemFiltro !== 'todas' || etapaFiltro !== 'todos' || ordenacao !== 'valor';
   const [mostrarQtd, setMostrarQtd] = useState(20);
-
-  // Só aplica o que veio na URL quando ela realmente traz algum desses parâmetros — senão o
-  // filtro salvo da sessão seria sempre apagado ao simplesmente voltar pra esta aba.
-  useEffect(() => {
-    const temParam = ['ano', 'busca', 'origem', 'etapa'].some((k) => searchParams.has(k));
-    if (!temParam) return;
-    setFiltros((f) => ({
-      ano: searchParams.get('ano') || f.ano,
-      busca: searchParams.has('busca') ? searchParams.get('busca') : f.busca,
-      origem: searchParams.get('origem') || f.origem,
-      etapa: searchParams.has('etapa') ? searchParams.get('etapa') : f.etapa,
-      ordenacao: f.ordenacao,
-    }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams]);
 
   useRolagemPersistente(`scroll:destinacoes:${esfera}`, !loading && !loadingQuarteis && !loadingParlamentares);
 
@@ -84,7 +82,8 @@ export default function Destinacoes() {
       .sort((a, b) => {
         if (ordenacao === 'recente') return (b.criadoEm || '').localeCompare(a.criadoEm || '');
         if (ordenacao === 'parlamentar') return (a.parlamentarNome || a.orgao || '').localeCompare(b.parlamentarNome || b.orgao || '');
-        return (b.valorPrevisto || 0) - (a.valorPrevisto || 0);
+        const prioridade = prioridadeEtapa(a.status) - prioridadeEtapa(b.status);
+        return prioridade !== 0 ? prioridade : (b.valorPrevisto || 0) - (a.valorPrevisto || 0);
       });
   }, [itensDaEsfera, anoSelecionado, origemFiltro, busca, ordenacao]);
 
@@ -161,20 +160,24 @@ export default function Destinacoes() {
           <option value="recente">Ordenar: Mais recente</option>
           <option value="parlamentar">Ordenar: Parlamentar</option>
         </select>
+        {filtroAtivo && (
+          <button type="button" onClick={limparFiltros} className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-500 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-400">Limpar filtros</button>
+        )}
       </ScrollReveal>
 
-      <ScrollReveal delay={0.05} className="mt-6">
-        <StatCard onClick={() => setEtapaFiltro('todos')} active={etapaFiltro === 'todos'} dense valueSize="text-3xl" label="Total solicitado" value={fmtRCompact(totais.solicitado)} icon={<LuBanknote />} accent="slate" />
+      <ScrollReveal delay={0.06} className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard onClick={() => setEtapaFiltro(etapaFiltro === 'Efetivamente captado' ? 'todos' : 'Efetivamente captado')} active={etapaFiltro === 'Efetivamente captado'} dense valueSize="text-3xl" label="Efetivamente captado" value={fmtRCompact2(totais.captado)} sub={origemFiltro === 'Parlamentar' ? 'já incluído no indicado' : 'parlamentar + ministério'} icon={<LuTrophy />} accent="emerald" />
+        <StatCard onClick={() => setEtapaFiltro(etapaFiltro === 'Indicado pelo parlamentar' ? 'todos' : 'Indicado pelo parlamentar')} active={etapaFiltro === 'Indicado pelo parlamentar'} dense valueSize="text-2xl" label="Indicado pelo parlamentar" value={fmtRCompact(totaisParlamentar.indicado)} sub={totaisParlamentar.contingenciado > 0 ? `${fmtRCompact(totaisParlamentar.contingenciado)} contingenciado` : undefined} icon={<LuTrophy />} accent="purple" />
+        <StatCard onClick={() => setEtapaFiltro(etapaFiltro === 'Confirmado verbalmente' ? 'todos' : 'Confirmado verbalmente')} active={etapaFiltro === 'Confirmado verbalmente'} dense valueSize="text-2xl" label="Confirmado verbalmente" value={fmtRCompact(totais.confirmadoVerbal)} icon={<LuFlag />} accent="orange" />
+        <StatCard onClick={() => setEtapaFiltro(etapaFiltro === 'Em articulação' ? 'todos' : 'Em articulação')} active={etapaFiltro === 'Em articulação'} dense valueSize="text-2xl" label="Em articulação" value={fmtRCompact(totais.emArticulacao)} icon={<LuHandshake />} accent="slate" />
       </ScrollReveal>
-      <ScrollReveal delay={0.06} className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard onClick={() => setEtapaFiltro('Em articulação')} active={etapaFiltro === 'Em articulação'} dense valueSize="text-2xl" label="Em articulação" value={fmtRCompact(totais.emArticulacao)} icon={<LuHandshake />} accent="slate" />
-        <StatCard onClick={() => setEtapaFiltro('Confirmado verbalmente')} active={etapaFiltro === 'Confirmado verbalmente'} dense valueSize="text-2xl" label="Confirmado verbalmente" value={fmtRCompact(totais.confirmadoVerbal)} icon={<LuFlag />} accent="orange" />
-        <StatCard onClick={() => setEtapaFiltro('Indicado pelo parlamentar')} active={etapaFiltro === 'Indicado pelo parlamentar'} dense valueSize="text-2xl" label="Indicado pelo parlamentar" value={fmtRCompact(totaisParlamentar.indicado)} sub={totaisParlamentar.contingenciado > 0 ? `${fmtRCompact(totaisParlamentar.contingenciado)} contingenciado` : undefined} icon={<LuTrophy />} accent="purple" />
-        <StatCard onClick={() => setEtapaFiltro('Efetivamente captado')} active={etapaFiltro === 'Efetivamente captado'} dense valueSize="text-2xl" label="Efetivamente captado" value={fmtRCompact(totais.captado)} sub={origemFiltro === 'Parlamentar' ? 'já incluído no indicado' : 'parlamentar + ministério'} icon={<LuTrophy />} accent="emerald" />
+
+      <ScrollReveal delay={0.08} className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
+        <button type="button" onClick={() => setEtapaFiltro('todos')} className="font-medium hover:text-red-600 hover:underline dark:hover:text-red-400">
+          Total solicitado: {fmtRCompact(totais.solicitado)} · ver todas as {filtradas.length}
+        </button>
+        {totais.arquivadoQtd > 0 && <span>· Arquivado: {totais.arquivadoQtd} ({fmtRCompact(totais.arquivadoValor)})</span>}
       </ScrollReveal>
-      {totais.arquivadoQtd > 0 && (
-        <p className="mt-2 text-xs text-slate-400">Arquivado: {totais.arquivadoQtd} ({fmtRCompact(totais.arquivadoValor)}) — não vai destinar.</p>
-      )}
 
       {etapaFiltro !== 'todos' && (
         <p className="mt-2 text-xs text-slate-400">

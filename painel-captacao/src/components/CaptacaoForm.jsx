@@ -28,6 +28,16 @@ export function fmtRCompact(v) {
   return fmtR(v);
 }
 
+// Mesma coisa, mas com duas casas — só pro número de destaque "Total efetivamente captado" e
+// sua divisão Parlamentar/Ministerial, pra soma das partes sempre bater com o total exibido
+// (ver item 6 do pedido).
+export function fmtRCompact2(v) {
+  if (!v) return 'R$ 0';
+  if (v >= 1e6) return `R$ ${(v / 1e6).toFixed(2).replace('.', ',')} mi`;
+  if (v >= 1e3) return `R$ ${(v / 1e3).toFixed(2).replace('.', ',')} mil`;
+  return fmtR(v);
+}
+
 // Botão "copiar" reaproveitado em qualquer campo copiável (telefone, processo SEI...). `claro`
 // é pra quando o fundo em volta é escuro (ex: cartão de destinação ministerial).
 export function CopyButton({ value, claro }) {

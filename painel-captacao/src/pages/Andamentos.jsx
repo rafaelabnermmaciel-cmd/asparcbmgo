@@ -5,7 +5,7 @@ import {
   filtrarParlamentaresPorEsfera, filtrarCaptacoesPorEsfera, anosLoaDisponiveis, normalizarBusca,
 } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
-import { useEstadoPersistente, useRolagemPersistente } from '../lib/persistencia.js';
+import { useFiltrosComOrigem, useRolagemPersistente } from '../lib/persistencia.js';
 import ScrollReveal from '../components/ScrollReveal.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import { inputClassAuto } from '../components/CaptacaoForm.jsx';
@@ -30,12 +30,16 @@ export default function Andamentos() {
   const captacoes = useMemo(() => filtrarCaptacoesPorEsfera(todasCaptacoes, todosParlamentares, esfera), [todasCaptacoes, todosParlamentares, esfera]);
   const { stakeholders, addStakeholder } = useStakeholders();
 
-  // Filtros ficam na sessão (sobrevivem a abrir uma captação e voltar, ver item 24 do pedido).
-  const [filtros, setFiltros] = useEstadoPersistente(`filtros:andamentos:${esfera}`, { quartel: '', ano: 'todos', busca: '' });
+  // Filtros respeitam a origem da navegação (ver "quebrou" #2 do pedido): voltando de uma
+  // captação mantém; pelo menu zera tudo.
+  const valorInicialFiltros = useMemo(() => ({ quartel: '', ano: 'todos', busca: '' }), []);
+  const [filtros, setFiltros] = useFiltrosComOrigem(`filtros:andamentos:${esfera}`, valorInicialFiltros);
   const { quartel: filtroQuartel, ano: anoFiltro, busca } = filtros;
   function setFiltroQuartel(v) { setFiltros((f) => ({ ...f, quartel: v })); }
   function setAnoFiltro(v) { setFiltros((f) => ({ ...f, ano: v })); }
   function setBusca(v) { setFiltros((f) => ({ ...f, busca: v })); }
+  function limparFiltros() { setFiltros(valorInicialFiltros); }
+  const filtroAtivo = !!filtroQuartel || anoFiltro !== 'todos' || !!busca;
 
   useRolagemPersistente(`scroll:andamentos:${esfera}`, !loading && !loadingParlamentares);
 
@@ -69,11 +73,14 @@ export default function Andamentos() {
             <option value="todos">Todos os anos</option>
             {anosDisponiveis.map((a) => <option key={a} value={a}>{a}</option>)}
           </select>
-          <select className={inputClassAuto} value={filtroQuartel} onChange={(e) => setFiltroQuartel(e.target.value)}>
+          <select className={`${inputClassAuto} min-w-0 max-w-full`} value={filtroQuartel} onChange={(e) => setFiltroQuartel(e.target.value)}>
             <option value="">Todos os quartéis</option>
             {quarteis.map((q) => <option key={q.id} value={q.id}>{q.nome}</option>)}
           </select>
-          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar parlamentar, município, quartel, objeto ou SEI..." className={`${inputClassAuto} max-w-xs flex-1`} />
+          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar parlamentar, município, quartel, objeto ou SEI..." className={`${inputClassAuto} min-w-0 max-w-xs flex-1`} />
+          {filtroAtivo && (
+            <button type="button" onClick={limparFiltros} className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-500 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-400">Limpar filtros</button>
+          )}
         </div>
         {cadastrosFiltrados.length ? (
           <div className="flex flex-col gap-2">

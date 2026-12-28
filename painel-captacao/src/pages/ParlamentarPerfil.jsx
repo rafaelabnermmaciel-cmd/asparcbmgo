@@ -372,6 +372,12 @@ export default function ParlamentarPerfil() {
     }
   }
 
+  // Rola até a seção pelo id, sem tocar na URL/hash (ver item 1 "quebrou" do pedido) — o
+  // próprio scroll-mt-20 de cada seção já desconta o cabeçalho fixo.
+  function rolarAte(id) {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
   if (loading) return null;
 
   if (!p) {
@@ -426,17 +432,18 @@ export default function ParlamentarPerfil() {
               )}
             </div>
           )}
-          {/* Atalhos que rolam até a seção, sem esconder nada (ver item 16 do pedido) */}
+          {/* Atalhos que rolam até a seção sem mexer na URL (um <a href="#..."> trocaria o hash
+              da rota do HashRouter e jogaria pra tela de escolher esfera — ver item 1 "quebrou"). */}
           <div className="mt-3 flex flex-wrap gap-2">
-            <a href="#destinacoes" className="min-h-[32px] rounded-full border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-300">Destinações</a>
+            <button type="button" onClick={() => rolarAte('destinacoes')} className="min-h-[32px] rounded-full border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-300">Destinações</button>
             {entregasDoParlamentar.length > 0 && (
-              <a href="#entregas" className="min-h-[32px] rounded-full border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-300">Entregas</a>
+              <button type="button" onClick={() => rolarAte('entregas')} className="min-h-[32px] rounded-full border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-300">Entregas</button>
             )}
             {ehAssessoria && (
-              <a href="#agenda" className="min-h-[32px] rounded-full border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-300">Agenda</a>
+              <button type="button" onClick={() => rolarAte('agenda')} className="min-h-[32px] rounded-full border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-300">Agenda</button>
             )}
             {ehAssessoria && (
-              <a href="#assessores" className="min-h-[32px] rounded-full border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-300">Assessores</a>
+              <button type="button" onClick={() => rolarAte('assessores')} className="min-h-[32px] rounded-full border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-300">Assessores</button>
             )}
           </div>
         </div>

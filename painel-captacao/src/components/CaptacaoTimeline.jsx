@@ -1,14 +1,16 @@
 import { useMemo, useState } from 'react';
 import { LuClock, LuPlus, LuTrash2, LuTriangleAlert, LuFileText, LuImage, LuArrowRightLeft, LuPencil } from 'react-icons/lu';
-import { STATUS_TERMINAL, ETAPAS_CAPTACAO, ETAPA_ARQUIVADO, TIPOS_ANDAMENTO } from '../lib/data.js';
+import { STATUS_TERMINAL, ETAPAS_CAPTACAO, ETAPA_ARQUIVADO, TIPOS_ANDAMENTO, chaveDiaSP } from '../lib/data.js';
 import { inputClass, labelClass, btnGhost, statusBadgeClass } from './CaptacaoForm.jsx';
 import { CriarStakeholderInline } from './StakeholderForm.jsx';
 import FileField from './FileField.jsx';
 import { mostrarToast } from './Toast.jsx';
 import { confirmar } from './ConfirmDialog.jsx';
 
+// Dia de hoje no fuso de São Paulo, não em UTC — à noite (21h+ em Brasília), UTC já virou o
+// dia seguinte e a data padrão do andamento/entrega vinha errada (ver item 25 do pedido).
 export function hoje() {
-  return new Date().toISOString().slice(0, 10);
+  return chaveDiaSP(new Date().toISOString());
 }
 
 function diasDesde(dataStr) {
@@ -28,6 +30,15 @@ export function diasSemAndamento(captacao, eventos) {
   const doCaptacao = eventos.filter((e) => e.captacao_id === captacao.id);
   const data = ultimaData(captacao, doCaptacao);
   return data ? diasDesde(data) : null;
+}
+
+// O último andamento de verdade (data + texto) — usado na lista "Precisam de atenção, ver
+// todos" do Dashboard (ver item 9 do pedido). null quando a captação ainda não tem nenhum.
+export function ultimoAndamento(captacao, eventos) {
+  const doCaptacao = eventos.filter((e) => e.captacao_id === captacao.id);
+  if (doCaptacao.length === 0) return null;
+  const maisRecente = doCaptacao.reduce((max, e) => (e.data > max.data ? e : max), doCaptacao[0]);
+  return { data: maisRecente.data, descricao: maisRecente.descricao || maisRecente.etapa || '' };
 }
 
 // "Esfriando"/"Parado" só faz sentido pra quem ainda está nas duas primeiras etapas (Em

@@ -170,8 +170,15 @@ export default function CaptacaoCard({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {c.responsavel && <InfoMini label="Responsável" value={c.responsavel} claro={ministerial} />}
                 {c.stakeholder && <InfoMini label="Stakeholder / contato-chave" value={c.stakeholder} claro={ministerial} />}
-                {c.observacoes && <InfoMini label="Descrição" value={c.observacoes} claro={ministerial} />}
               </div>
+              {/* Texto inteiro, com as quebras de linha preservadas (ver item 15 do pedido) —
+                  nunca resumido ou cortado. */}
+              {c.observacoes && (
+                <div className={`mt-3 rounded-xl p-3 ${ministerial ? 'bg-white/10' : 'bg-slate-50 dark:bg-slate-800/60'}`}>
+                  <p className={`text-[11px] font-medium uppercase tracking-wide ${ministerial ? 'text-blue-200' : 'text-slate-400'}`}>De onde veio o recurso</p>
+                  <p className={`mt-1 whitespace-pre-line break-words text-sm ${ministerial ? 'text-white' : 'text-slate-700 dark:text-slate-200'}`}>{c.observacoes}</p>
+                </div>
+              )}
               <div className="mt-3 flex gap-2">
                 <button
                   type="button"

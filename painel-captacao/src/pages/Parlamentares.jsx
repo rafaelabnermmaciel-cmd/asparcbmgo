@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { useParlamentaresGO, useCaptacoes, useQuarteis, useResultadosEleitorais, useArticulacoesAtivas, filtrarParlamentaresPorEsfera, ETAPA_ARQUIVADO, normalizarBusca } from '../lib/data.js';
-import { useEstadoPersistente, useRolagemPersistente } from '../lib/persistencia.js';
+import { useFiltrosComOrigem, useRolagemPersistente } from '../lib/persistencia.js';
 import ParlamentarCard from '../components/ParlamentarCard.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import ScrollReveal from '../components/ScrollReveal.jsx';
@@ -21,14 +21,18 @@ export default function Parlamentares() {
   const { quarteis } = useQuarteis();
   const { resultados: resultadosEleitorais } = useResultadosEleitorais();
   const articulacoesAtivas = useArticulacoesAtivas();
-  // Filtros ficam na sessão (sobrevivem a abrir uma ficha e voltar, ver item 24 do pedido).
-  const [filtros, setFiltros] = useEstadoPersistente(`filtros:parlamentares:${esfera}`, { q: '', casa: '', partido: '', quartelId: '', municipio: '' });
+  // Filtros respeitam a origem da navegação (ver "quebrou" #2 do pedido): voltando de uma
+  // ficha mantém; pelo menu zera tudo.
+  const valorInicialFiltros = useMemo(() => ({ q: '', casa: '', partido: '', quartelId: '', municipio: '' }), []);
+  const [filtros, setFiltros] = useFiltrosComOrigem(`filtros:parlamentares:${esfera}`, valorInicialFiltros);
   const { q, casa, partido, quartelId, municipio } = filtros;
   function setQ(v) { setFiltros((f) => ({ ...f, q: v })); }
   function setCasa(v) { setFiltros((f) => ({ ...f, casa: v })); }
   function setPartido(v) { setFiltros((f) => ({ ...f, partido: v })); }
   function setQuartelId(v) { setFiltros((f) => ({ ...f, quartelId: v })); }
   function setMunicipio(v) { setFiltros((f) => ({ ...f, municipio: v })); }
+  function limparFiltros() { setFiltros(valorInicialFiltros); }
+  const filtroAtivo = !!q || !!casa || !!partido || !!quartelId || !!municipio;
 
   useRolagemPersistente(`scroll:parlamentares:${esfera}`, !loading);
 
@@ -126,6 +130,9 @@ export default function Parlamentares() {
             <option key={m} value={m}>{m}</option>
           ))}
         </select>
+        {filtroAtivo && (
+          <button type="button" onClick={limparFiltros} className="shrink-0 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-500 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-400">Limpar filtros</button>
+        )}
       </ScrollReveal>
 
       <ScrollReveal delay={0.08} className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
