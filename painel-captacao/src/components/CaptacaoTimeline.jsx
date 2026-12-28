@@ -4,6 +4,8 @@ import { STATUS_TERMINAL, ETAPAS_CAPTACAO, ETAPA_ARQUIVADO, TIPOS_ANDAMENTO } fr
 import { inputClass, labelClass, btnGhost, statusBadgeClass } from './CaptacaoForm.jsx';
 import { CriarStakeholderInline } from './StakeholderForm.jsx';
 import FileField from './FileField.jsx';
+import { mostrarToast } from './Toast.jsx';
+import { confirmar } from './ConfirmDialog.jsx';
 
 export function hoje() {
   return new Date().toISOString().slice(0, 10);
@@ -28,12 +30,18 @@ export function diasSemAndamento(captacao, eventos) {
   return data ? diasDesde(data) : null;
 }
 
+// "Esfriando"/"Parado" só faz sentido pra quem ainda está nas duas primeiras etapas (Em
+// articulação, Confirmado verbalmente) — quem já foi Indicado pelo parlamentar, Efetivamente
+// captado, contingenciado ou Arquivado já teve o desfecho que importava, não precisa de alerta
+// (ver item 3 do pedido).
+export function elegivelParaEsfriar(captacao) {
+  return ['Em articulação', 'Confirmado verbalmente'].includes(captacao.status) && !captacao.contingenciado;
+}
+
 // Badge de alerta quando uma captação em andamento fica muito tempo sem nenhum andamento novo
-// registrado na linha do tempo — só faz sentido pra quem ainda não chegou num desfecho
-// (Arquivado não "esfria", e quem já foi "Efetivamente captado" também não precisa mais de
-// alerta — o que importava já foi resolvido).
+// registrado na linha do tempo.
 export function AlertaParado({ captacao, eventos }) {
-  if (STATUS_TERMINAL.includes(captacao.status) || captacao.status === 'Efetivamente captado') return null;
+  if (!elegivelParaEsfriar(captacao)) return null;
   const dias = diasSemAndamento(captacao, eventos);
   if (dias === null) return null;
   if (dias >= 30) {
@@ -86,8 +94,8 @@ function rankEtapa(etapa) {
 
 const COR_REGUA = {
   slate: { ativo: 'bg-slate-500 text-white', trilho: 'bg-slate-300 dark:bg-slate-700' },
-  amber: { ativo: 'bg-amber-500 text-white', trilho: 'bg-amber-300 dark:bg-amber-800' },
-  indigo: { ativo: 'bg-indigo-500 text-white', trilho: 'bg-indigo-300 dark:bg-indigo-800' },
+  orange: { ativo: 'bg-orange-500 text-white', trilho: 'bg-orange-300 dark:bg-orange-800' },
+  purple: { ativo: 'bg-purple-500 text-white', trilho: 'bg-purple-300 dark:bg-purple-800' },
   emerald: { ativo: 'bg-emerald-500 text-white', trilho: 'bg-emerald-300 dark:bg-emerald-800' },
 };
 
@@ -135,7 +143,7 @@ function AnexosEvento({ anexos }) {
 // destinações, ficha do parlamentar, Adicionar andamento) e dentro da própria linha do tempo —
 // sempre a mesma lógica: escolhe a etapa nova, confirma data/descrição, grava a etapa E um
 // andamento registrando a mudança (nunca uma sem a outra).
-export function MudarEtapaBotao({ captacao, onMudarStatus, addEvento, compact, claro }) {
+export function MudarEtapaBotao({ captacao, onMudarStatus, addEvento, compact, claro, onAlternarContingenciado }) {
   const [trocaEtapa, setTrocaEtapa] = useState(null);
   const [mudandoEtapa, setMudandoEtapa] = useState(false);
 
@@ -149,14 +157,15 @@ export function MudarEtapaBotao({ captacao, onMudarStatus, addEvento, compact, c
     try {
       await onMudarStatus(trocaEtapa.etapa);
     } catch (err) {
-      alert(err.message || 'Falha ao mudar a etapa. Tente novamente.');
+      mostrarToast(err.message || 'Falha ao mudar a etapa. Tente novamente.', 'erro');
       setMudandoEtapa(false);
       return;
     }
     try {
       await addEvento({ captacao_id: captacao.id, data: trocaEtapa.data, descricao: trocaEtapa.descricao.trim() || `Mudou para "${trocaEtapa.etapa}".`, presentes: '', anexos: [] });
+      mostrarToast('Salvo');
     } catch (err) {
-      alert(`A etapa foi mudada, mas não deu pra registrar isso na linha do tempo: ${err.message || 'tente adicionar um andamento manualmente.'}`);
+      mostrarToast(`A etapa foi mudada, mas não deu pra registrar isso na linha do tempo: ${err.message || 'tente adicionar um andamento manualmente.'}`, 'erro');
     } finally {
       setTrocaEtapa(null);
       setMudandoEtapa(false);
@@ -183,6 +192,17 @@ export function MudarEtapaBotao({ captacao, onMudarStatus, addEvento, compact, c
             {v}
           </button>
         ))}
+        {compact && trocaEtapa && !trocaEtapa.etapa && onAlternarContingenciado && (
+          <button
+            type="button"
+            onClick={() => { onAlternarContingenciado(); setTrocaEtapa(null); }}
+            className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition hover:opacity-80 ${
+              captacao.contingenciado ? 'border-transparent bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400' : 'border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-300'
+            }`}
+          >
+            {captacao.contingenciado ? 'Desmarcar contingenciado' : 'Marcar contingenciado'}
+          </button>
+        )}
       </div>
       {trocaEtapa?.etapa && (
         <div className={`mt-3 rounded-lg p-3 ${claro ? 'bg-blue-950/40' : 'bg-slate-50 dark:bg-slate-800/60'}`}>
@@ -270,11 +290,12 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, remov
   }
 
   async function excluir(id) {
-    if (!confirm('Remover este andamento da linha do tempo?')) return;
+    if (!(await confirmar({ titulo: 'Excluir andamento', mensagem: 'Remover este andamento da linha do tempo?', textoConfirmar: 'Excluir', perigo: true }))) return;
     try {
       await removeEvento(id);
+      mostrarToast('Excluído');
     } catch (err) {
-      alert(err.message || 'Falha ao excluir. Tente novamente.');
+      mostrarToast(err.message || 'Falha ao excluir. Tente novamente.', 'erro');
     }
   }
 
@@ -288,8 +309,9 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, remov
       await updateEvento(editandoId, { data: edicao.data, descricao: edicao.descricao.trim(), presentes: edicao.presentes.trim(), etapa: edicao.tipo, anexos: edicao.anexos });
       setEditandoId(null);
       setEdicao(null);
+      mostrarToast('Salvo');
     } catch (err) {
-      alert(err.message || 'Falha ao salvar a edição. Tente novamente.');
+      mostrarToast(err.message || 'Falha ao salvar a edição. Tente novamente.', 'erro');
     }
   }
 

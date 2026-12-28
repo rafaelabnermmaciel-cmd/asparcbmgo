@@ -2,16 +2,20 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { LuTruck, LuPlus, LuTrash2, LuPencil, LuX } from 'react-icons/lu';
 import {
-  useEntregas, useParlamentaresGO, useQuarteis, useAssessores, useStakeholders, useCaptacoes,
+  useEntregas, useParlamentaresGO, useQuarteis, useCaptacoes,
   filtrarParlamentaresPorEsfera, fichasComEsseNome, resolverFichaPorAno, pessoasPresentes, SITUACOES_ENTREGA,
-  tituloEntrega, cidadeEntrega, juntarPartes,
+  tituloEntrega, cidadeEntrega, juntarPartes, normalizarBusca,
 } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
-import { inputClass, labelClass, btnPrimary, btnGhost, btnDanger, fmtR, SeiBadge } from '../components/CaptacaoForm.jsx';
+import { useEstadoPersistente, useRolagemPersistente } from '../lib/persistencia.js';
+import { inputClass, labelClass, btnPrimary, btnGhost, fmtR, SeiBadge } from '../components/CaptacaoForm.jsx';
 import FileField from '../components/FileField.jsx';
 import ScrollReveal from '../components/ScrollReveal.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import StatCard from '../components/StatCard.jsx';
+import { mostrarToast } from '../components/Toast.jsx';
+import InfoDica from '../components/InfoDica.jsx';
+import { confirmar } from '../components/ConfirmDialog.jsx';
 
 const OBJETOS_COMUNS = ['Viatura', 'UR', 'ABTS', 'ABTF', 'ASA', 'ACF', 'ATP', 'Equipamento', 'Obra'];
 const OUTRO = '__outro__';
@@ -253,9 +257,27 @@ export default function Entregas() {
   const parlamentares = useMemo(() => filtrarParlamentaresPorEsfera(todosParlamentares, esfera), [todosParlamentares, esfera]);
   const nomePorKey = useMemo(() => new Map(parlamentares.map((p) => [`${p.casa}:${p.id}`, p])), [parlamentares]);
 
-  const [situacaoFiltro, setSituacaoFiltro] = useState(searchParams.get('situacao') || 'todas');
-  const [anoFiltro, setAnoFiltro] = useState('todos');
-  const [busca, setBusca] = useState(searchParams.get('busca') || '');
+  // Filtros ficam na sessão (sobrevivem a ir numa ficha/destinação e voltar, ver item 24) —
+  // mas um link explícito (ex: "Ver entregas" com situação/busca) ainda pode sobrescrever.
+  const [filtros, setFiltros] = useEstadoPersistente(`filtros:entregas:${esfera}`, { situacao: 'todas', ano: 'todos', busca: '' });
+  const { situacao: situacaoFiltro, ano: anoFiltro, busca } = filtros;
+  function setSituacaoFiltro(v) { setFiltros((f) => ({ ...f, situacao: v })); }
+  function setAnoFiltro(v) { setFiltros((f) => ({ ...f, ano: v })); }
+  function setBusca(v) { setFiltros((f) => ({ ...f, busca: v })); }
+
+  useEffect(() => {
+    const temParam = ['situacao', 'busca'].some((k) => searchParams.has(k));
+    if (!temParam) return;
+    setFiltros((f) => ({
+      situacao: searchParams.get('situacao') || f.situacao,
+      ano: f.ano,
+      busca: searchParams.has('busca') ? searchParams.get('busca') : f.busca,
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
+
+  useRolagemPersistente(`scroll:entregas:${esfera}`, !loading);
+
   const [cadastrando, setCadastrando] = useState(false);
   const [novo, setNovo] = useState(VAZIO);
   const [editandoId, setEditandoId] = useState(null);
@@ -286,14 +308,18 @@ export default function Entregas() {
   }
 
   const filtradas = useMemo(() => {
-    const term = busca.trim().toLowerCase();
+    const term = normalizarBusca(busca);
     return entregas
       .filter((e) => anoFiltro === 'todos' || String(e.ano_loa) === anoFiltro)
       .filter((e) => situacaoFiltro === 'todas' || e.situacao === situacaoFiltro)
-      .filter((e) => !term || (e.parlamentar_nome || '').toLowerCase().includes(term) || (e.objeto || '').toLowerCase().includes(term) || (e.prefixo || '').toLowerCase().includes(term))
+      .filter((e) => {
+        if (!term) return true;
+        const q = quarteis.find((x) => x.id === e.quartel_id);
+        return normalizarBusca([e.parlamentar_nome, e.objeto, e.prefixo, e.local_cerimonia, q?.nome, q?.municipio, e.processo_sei].filter(Boolean).join(' ')).includes(term);
+      })
       .sort(compararEntregas);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entregas, anoFiltro, situacaoFiltro, busca]);
+  }, [entregas, anoFiltro, situacaoFiltro, busca, quarteis]);
 
   const contadores = useMemo(() => {
     const m = Object.fromEntries(SITUACOES_ENTREGA.map((s) => [s, 0]));
@@ -309,16 +335,23 @@ export default function Entregas() {
     await addEntrega({ ...formParaLinha(novo), origem: 'manual' });
     setNovo(VAZIO);
     setCadastrando(false);
+    mostrarToast('Salvo');
   }
 
   async function salvarEdicao() {
     await updateEntrega(editandoId, formParaLinha(edicao));
     setEditandoId(null);
+    mostrarToast('Salvo');
   }
 
   async function excluir(e) {
-    if (!confirm(`Remover a entrega "${e.objeto}"${e.prefixo ? ` (${e.prefixo})` : ''}?`)) return;
-    try { await removeEntrega(e.id); } catch (err) { alert(err.message || 'Falha ao excluir.'); }
+    if (!(await confirmar({ titulo: 'Excluir entrega', mensagem: `Remover a entrega "${e.objeto}"${e.prefixo ? ` (${e.prefixo})` : ''}?`, textoConfirmar: 'Excluir', perigo: true }))) return;
+    try {
+      await removeEntrega(e.id);
+      mostrarToast('Excluído');
+    } catch (err) {
+      mostrarToast(err.message || 'Falha ao excluir.', 'erro');
+    }
   }
 
   async function mudarSituacao(e, alvo) {
@@ -335,8 +368,8 @@ export default function Entregas() {
 
   async function confirmarTroca() {
     const { id, alvo, dia, presentes } = trocaSituacao;
-    if (alvo === 'Realizada' && presentes.length === 0) { alert('Informe ao menos uma pessoa presente.'); return; }
-    if (!dia) { alert('Informe o dia.'); return; }
+    if (alvo === 'Realizada' && presentes.length === 0) { mostrarToast('Informe ao menos uma pessoa presente.', 'erro'); return; }
+    if (!dia) { mostrarToast('Informe o dia.', 'erro'); return; }
     const patch = { participantes: JSON.stringify(presentes.filter((p) => p.nome.trim())) };
     if (alvo === 'Planejada') patch.data_chegada = dia;
     if (alvo === 'Realizada') patch.data_cerimonia = dia;
@@ -346,18 +379,23 @@ export default function Entregas() {
   }
 
   if (tipo === null) return null;
-  if (loading) return <div className="mx-auto max-w-4xl px-4 py-16 text-center text-sm text-slate-400">Carregando...</div>;
+  if (loading) return <div className="mx-auto max-w-6xl px-4 py-16 text-center text-sm text-slate-400">Carregando...</div>;
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 pb-24 sm:px-6 lg:px-10 lg:pb-8">
-      <ScrollReveal className="flex items-center justify-between gap-3">
-        <div>
+    <div className="mx-auto max-w-6xl px-4 py-8 pb-24 sm:px-6 lg:px-10 lg:pb-8">
+      <ScrollReveal className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="flex items-center gap-2 text-2xl font-semibold text-slate-900 dark:text-white">
-            <LuTruck className="h-5 w-5 text-red-500" /> Entregas
+            <LuTruck className="h-5 w-5 shrink-0 text-red-500" /> Entregas
           </h1>
-          <p className="mt-1 text-sm text-slate-400">Quando o bem (viatura, obra ou equipamento) chega de fato na unidade — separado da captação, não muda etapa nem soma no Dashboard de captação.</p>
+          <p className="mt-1 flex items-center gap-1 text-sm text-slate-400">
+            Registro de entregas físicas.
+            <InfoDica>
+              Quando o bem (viatura, obra ou equipamento) chega de fato na unidade — separado da captação, não muda etapa nem soma no Dashboard de captação.
+            </InfoDica>
+          </p>
         </div>
-        <button type="button" onClick={() => setCadastrando((v) => !v)} className={btnPrimary}>
+        <button type="button" onClick={() => setCadastrando((v) => !v)} className={`${btnPrimary} min-h-[44px] shrink-0 whitespace-nowrap`}>
           <LuPlus className="mr-1 inline h-4 w-4" /> Cadastrar
         </button>
       </ScrollReveal>
@@ -389,7 +427,7 @@ export default function Entregas() {
         {anosDisponiveis.map((a) => (
           <button key={a} type="button" onClick={() => setAnoFiltro(String(a))} className={`rounded-full px-3 py-1 text-xs font-medium ${anoFiltro === String(a) ? 'bg-red-600 text-white' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>{a}</button>
         ))}
-        <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar parlamentar, objeto ou prefixo..." className="ml-auto min-w-[180px] flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 leading-5 text-sm text-slate-700 outline-none transition focus:border-red-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 sm:flex-none sm:max-w-xs" />
+        <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar parlamentar, objeto, cidade, quartel ou SEI..." className="ml-auto min-w-[180px] flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 leading-5 text-sm text-slate-700 outline-none transition focus:border-red-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 sm:flex-none sm:max-w-xs" />
       </ScrollReveal>
 
       <ScrollReveal delay={0.1} className="mt-6 flex flex-col gap-2">
@@ -465,7 +503,9 @@ export default function Entregas() {
                       <button key={s} type="button" onClick={() => mudarSituacao(e, s)} className={btnGhost}>{s}</button>
                     ))}
                     <button type="button" onClick={() => { setEditandoId(e.id); setEdicao(entregaParaForm(e)); }} className={`flex items-center gap-1 ${btnGhost}`}><LuPencil className="h-3 w-3" /> Editar</button>
-                    <button type="button" onClick={() => excluir(e)} className={`ml-auto flex items-center gap-1 ${btnDanger}`}><LuTrash2 className="h-3 w-3" /> Excluir</button>
+                    <button type="button" onClick={() => excluir(e)} title="Excluir" aria-label="Excluir" className="ml-auto flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 transition hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10">
+                      <LuTrash2 className="h-4 w-4" />
+                    </button>
                   </div>
                 )}
               </div>

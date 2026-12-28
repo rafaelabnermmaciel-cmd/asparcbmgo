@@ -1,13 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import {
   useQuarteis, useMilitares, useCaptacoes, useEventos, useEntregas, useParlamentaresGO, useStakeholders, useAgenda,
-  filtrarParlamentaresPorEsfera, filtrarCaptacoesPorEsfera, anosLoaDisponiveis,
+  filtrarParlamentaresPorEsfera, filtrarCaptacoesPorEsfera, anosLoaDisponiveis, normalizarBusca,
 } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
+import { useEstadoPersistente, useRolagemPersistente } from '../lib/persistencia.js';
 import ScrollReveal from '../components/ScrollReveal.jsx';
 import EmptyState from '../components/EmptyState.jsx';
-import { inputClass } from '../components/CaptacaoForm.jsx';
+import { inputClassAuto } from '../components/CaptacaoForm.jsx';
 import CaptacaoCard from '../components/CaptacaoCard.jsx';
 
 // Aba própria pra registrar o dia a dia de cada captação já cadastrada — reuniões, visitas,
@@ -29,26 +30,31 @@ export default function Andamentos() {
   const captacoes = useMemo(() => filtrarCaptacoesPorEsfera(todasCaptacoes, todosParlamentares, esfera), [todasCaptacoes, todosParlamentares, esfera]);
   const { stakeholders, addStakeholder } = useStakeholders();
 
-  const [filtroQuartel, setFiltroQuartel] = useState('');
-  const [anoFiltro, setAnoFiltro] = useState('todos');
-  const [busca, setBusca] = useState('');
+  // Filtros ficam na sessão (sobrevivem a abrir uma captação e voltar, ver item 24 do pedido).
+  const [filtros, setFiltros] = useEstadoPersistente(`filtros:andamentos:${esfera}`, { quartel: '', ano: 'todos', busca: '' });
+  const { quartel: filtroQuartel, ano: anoFiltro, busca } = filtros;
+  function setFiltroQuartel(v) { setFiltros((f) => ({ ...f, quartel: v })); }
+  function setAnoFiltro(v) { setFiltros((f) => ({ ...f, ano: v })); }
+  function setBusca(v) { setFiltros((f) => ({ ...f, busca: v })); }
+
+  useRolagemPersistente(`scroll:andamentos:${esfera}`, !loading && !loadingParlamentares);
 
   const anosDisponiveis = useMemo(() => anosLoaDisponiveis(captacoes), [captacoes]);
 
   const cadastrosFiltrados = useMemo(() => {
-    const term = busca.trim().toLowerCase();
+    const term = normalizarBusca(busca);
     return captacoes
       .filter((c) => !filtroQuartel || c.quartelId === filtroQuartel)
       .filter((c) => anoFiltro === 'todos' || String(c.anoLoa) === anoFiltro)
-      .filter((c) => !term || (c.parlamentarNome || '').toLowerCase().includes(term) || (c.orgao || '').toLowerCase().includes(term) || (c.municipio || '').toLowerCase().includes(term))
+      .filter((c) => !term || normalizarBusca([c.parlamentarNome, c.orgao, c.municipio, c.quartelNome, c.objeto, c.processoSei].filter(Boolean).join(' ')).includes(term))
       .slice()
       .sort((a, b) => (b.criadoEm || '').localeCompare(a.criadoEm || ''));
   }, [captacoes, filtroQuartel, anoFiltro, busca]);
 
-  if (loading || loadingParlamentares) return <div className="mx-auto max-w-4xl px-4 py-16 text-center text-sm text-slate-400">Carregando...</div>;
+  if (loading || loadingParlamentares) return <div className="mx-auto max-w-6xl px-4 py-16 text-center text-sm text-slate-400">Carregando...</div>;
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 pb-24 sm:px-6 lg:px-10 lg:pb-8">
+    <div className="mx-auto max-w-6xl px-4 py-8 pb-24 sm:px-6 lg:px-10 lg:pb-8">
       <ScrollReveal>
         <h1 className="text-2xl font-semibold text-slate-900 dark:text-white">Adicionar andamento</h1>
         <p className="mt-1 text-sm text-slate-400">
@@ -59,15 +65,15 @@ export default function Andamentos() {
       <ScrollReveal delay={0.06} className="mt-5">
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <p className="mr-auto text-sm font-semibold text-slate-900 dark:text-white">Captações cadastradas ({cadastrosFiltrados.length})</p>
-          <select className={`${inputClass} w-auto`} value={anoFiltro} onChange={(e) => setAnoFiltro(e.target.value)}>
+          <select className={inputClassAuto} value={anoFiltro} onChange={(e) => setAnoFiltro(e.target.value)}>
             <option value="todos">Todos os anos</option>
             {anosDisponiveis.map((a) => <option key={a} value={a}>{a}</option>)}
           </select>
-          <select className={`${inputClass} w-auto`} value={filtroQuartel} onChange={(e) => setFiltroQuartel(e.target.value)}>
+          <select className={inputClassAuto} value={filtroQuartel} onChange={(e) => setFiltroQuartel(e.target.value)}>
             <option value="">Todos os quartéis</option>
             {quarteis.map((q) => <option key={q.id} value={q.id}>{q.nome}</option>)}
           </select>
-          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar parlamentar ou município..." className={`${inputClass} max-w-xs`} />
+          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar parlamentar, município, quartel, objeto ou SEI..." className={`${inputClassAuto} max-w-xs flex-1`} />
         </div>
         {cadastrosFiltrados.length ? (
           <div className="flex flex-col gap-2">

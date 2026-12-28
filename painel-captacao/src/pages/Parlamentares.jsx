@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useParams } from 'react-router-dom';
-import { useParlamentaresGO, useCaptacoes, useQuarteis, useResultadosEleitorais, useArticulacoesAtivas, filtrarParlamentaresPorEsfera, ETAPA_ARQUIVADO } from '../lib/data.js';
+import { useParlamentaresGO, useCaptacoes, useQuarteis, useResultadosEleitorais, useArticulacoesAtivas, filtrarParlamentaresPorEsfera, ETAPA_ARQUIVADO, normalizarBusca } from '../lib/data.js';
+import { useEstadoPersistente, useRolagemPersistente } from '../lib/persistencia.js';
 import ParlamentarCard from '../components/ParlamentarCard.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import ScrollReveal from '../components/ScrollReveal.jsx';
@@ -20,11 +21,16 @@ export default function Parlamentares() {
   const { quarteis } = useQuarteis();
   const { resultados: resultadosEleitorais } = useResultadosEleitorais();
   const articulacoesAtivas = useArticulacoesAtivas();
-  const [q, setQ] = useState('');
-  const [casa, setCasa] = useState('');
-  const [partido, setPartido] = useState('');
-  const [quartelId, setQuartelId] = useState('');
-  const [municipio, setMunicipio] = useState('');
+  // Filtros ficam na sessão (sobrevivem a abrir uma ficha e voltar, ver item 24 do pedido).
+  const [filtros, setFiltros] = useEstadoPersistente(`filtros:parlamentares:${esfera}`, { q: '', casa: '', partido: '', quartelId: '', municipio: '' });
+  const { q, casa, partido, quartelId, municipio } = filtros;
+  function setQ(v) { setFiltros((f) => ({ ...f, q: v })); }
+  function setCasa(v) { setFiltros((f) => ({ ...f, casa: v })); }
+  function setPartido(v) { setFiltros((f) => ({ ...f, partido: v })); }
+  function setQuartelId(v) { setFiltros((f) => ({ ...f, quartelId: v })); }
+  function setMunicipio(v) { setFiltros((f) => ({ ...f, municipio: v })); }
+
+  useRolagemPersistente(`scroll:parlamentares:${esfera}`, !loading);
 
   const parlamentares = useMemo(() => filtrarParlamentaresPorEsfera(todosParlamentares, esfera), [todosParlamentares, esfera]);
   const casasDisponiveis = CASAS_POR_ESFERA[esfera] || [];
@@ -61,9 +67,9 @@ export default function Parlamentares() {
   }, [captacoes]);
 
   const filtrados = useMemo(() => {
-    const term = q.trim().toLowerCase();
+    const term = normalizarBusca(q);
     return parlamentares
-      .filter((p) => !term || p.nome?.toLowerCase().includes(term))
+      .filter((p) => !term || normalizarBusca(p.nome).includes(term))
       .filter((p) => !casa || p.casa === casa)
       .filter((p) => !partido || p.partido === partido)
       .filter((p) => !quartelId || infoPorParlamentar.get(chaveParlamentar(p))?.quarteis.has(quartelId) || infoPorParlamentar.get(`nome:${p.nome}`)?.quarteis.has(quartelId))

@@ -1200,23 +1200,27 @@ export function initials(name) {
 // de andamento muda isso sozinho. "Entregue" não é etapa: a entrega do bem é um registro à
 // parte (aba Entregas), porque uma captação pode gerar mais de uma entrega (ou nenhuma, se o
 // bem já existia de antes).
+// Cor única por etapa em todo o site (badge, régua, cartão de valor do Dashboard) — nunca
+// vermelho (reservado pro botão principal e alerta, ver item 23 do pedido).
 export const ETAPAS_CAPTACAO = [
   { valor: 'Em articulação', cor: 'slate' },
-  { valor: 'Confirmado verbalmente', cor: 'amber' },
-  { valor: 'Indicado pelo parlamentar', cor: 'indigo' },
+  { valor: 'Confirmado verbalmente', cor: 'orange' },
+  { valor: 'Indicado pelo parlamentar', cor: 'purple' },
   { valor: 'Efetivamente captado', cor: 'emerald' },
 ];
 export const ETAPA_ARQUIVADO = 'Arquivado';
+
+// Nome da cor (pra usar em StatCard/badge/régua) de uma etapa — "slate" pro Arquivado também,
+// já que ele é neutro, fora do funil.
+export function corEtapaCaptacao(status) {
+  return ETAPAS_CAPTACAO.find((e) => e.valor === status)?.cor || 'slate';
+}
 
 export const STATUS_CAPTACAO = [...ETAPAS_CAPTACAO.map((e) => e.valor), ETAPA_ARQUIVADO];
 
 // As 4 etapas da régua são o funil "em andamento"; só "Arquivado" é desfecho (fora da régua).
 export const STATUS_EM_ANDAMENTO = ETAPAS_CAPTACAO.map((e) => e.valor);
 export const STATUS_TERMINAL = [ETAPA_ARQUIVADO];
-
-export function corEtapaCaptacao(status) {
-  return ETAPAS_CAPTACAO.find((e) => e.valor === status)?.cor || 'slate';
-}
 
 // Totais por etapa — direto das captações (única fonte, ver item 1 do pedido), reaproveitado
 // no Dashboard e na página de Destinações pra nunca ter uma conta diferente num lugar e no

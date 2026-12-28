@@ -5,6 +5,7 @@ import { nomesCompromisso, captacoesDoCompromisso, instanteFimDoCompromisso, TIP
 import { inputClass, labelClass, btnPrimary, btnGhost, btnDanger } from './CaptacaoForm.jsx';
 import { ModalCompromisso, formDeCompromisso, paraCampoData } from './AgendaForm.jsx';
 import { icsCompleto, baixarIcs } from '../lib/ics.js';
+import { mostrarToast } from './Toast.jsx';
 
 // Cor por tipo — usada tanto na etiqueta do cartão quanto na bolinha do calendário. Entrega
 // ganha cor própria (âmbar), pra se diferenciar visualmente dos compromissos da agenda (ver
@@ -77,8 +78,9 @@ export default function CompromissoCard({
     try {
       await removeCompromisso(c.id);
       setConfirmarExcluir(false);
+      mostrarToast('Excluído');
     } catch (err) {
-      alert(err.message || 'Falha ao excluir. Tente novamente.');
+      mostrarToast(err.message || 'Falha ao excluir. Tente novamente.', 'erro');
     }
   }
 

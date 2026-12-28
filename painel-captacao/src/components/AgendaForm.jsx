@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { LuTriangleAlert, LuX } from 'react-icons/lu';
 import { inputClass, labelClass, btnPrimary, btnGhost } from './CaptacaoForm.jsx';
 import Modal from './Modal.jsx';
+import { mostrarToast } from './Toast.jsx';
+import { confirmar } from './ConfirmDialog.jsx';
 import { TIPOS_AGENDA, TEMAS_SUGERIDOS_AGENDA, normalizarBusca } from '../lib/data.js';
 
 // Letra de 16px no celular (senão o iPhone dá zoom sozinho ao focar o campo — ver item 15),
@@ -369,27 +371,52 @@ export function FormularioAgenda({ inicial, parlamentares, captacoes, onSalvar, 
 
 // Janela central (computador) / tela cheia (celular) com o formulário de compromisso — a MESMA
 // pros dois fluxos, criar e editar (ver item 16). Fecha no X/Esc/clique fora, confirmando antes
-// se houver algo digitado diferente do valor inicial.
+// se houver algo digitado diferente do valor inicial. O botão de salvar fica no rodapé do
+// Modal (fora da área que rola) — ver item 4 do pedido.
 export function ModalCompromisso({ titulo, inicial, parlamentares, captacoes, onSalvar, onFechar, textoBotao = 'Cadastrar' }) {
-  const [sujo, setSujo] = useState(false);
+  const [f, setF] = useState(inicial);
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState(null);
+  const sujo = JSON.stringify(f) !== JSON.stringify(inicial);
 
-  function tentarFechar() {
-    if (sujo && !confirm('Fechar sem salvar? O que foi digitado será perdido.')) return;
+  async function tentarFechar() {
+    if (sujo && !(await confirmar({ titulo: 'Fechar sem salvar?', mensagem: 'O que foi digitado será perdido.', textoConfirmar: 'Fechar', perigo: true }))) return;
     onFechar();
   }
 
+  async function salvar() {
+    setErro(null);
+    const problema = validarAgenda(f);
+    if (problema) { setErro(problema); return; }
+    setSalvando(true);
+    try {
+      await onSalvar(paraPayloadAgenda(f));
+      mostrarToast('Salvo');
+    } catch (err) {
+      setErro(err.message || 'Falha ao salvar. Tente novamente.');
+    } finally {
+      setSalvando(false);
+    }
+  }
+
   return (
-    <Modal titulo={titulo} onFechar={tentarFechar} largura="max-w-2xl">
-      <FormularioAgenda
-        inicial={inicial}
-        parlamentares={parlamentares}
-        captacoes={captacoes}
-        textoBotao={textoBotao}
-        rodapeFixo
-        aoMudarEstaSujo={setSujo}
-        onCancelar={tentarFechar}
-        onSalvar={async (payload) => { await onSalvar(payload); }}
-      />
+    <Modal
+      titulo={titulo}
+      onFechar={tentarFechar}
+      largura="max-w-2xl"
+      rodape={
+        <div className="flex flex-col gap-2">
+          {erro && <p className="flex items-center gap-1.5 text-xs text-red-600"><LuTriangleAlert className="h-3.5 w-3.5 shrink-0" /> {erro}</p>}
+          <div className="flex gap-2">
+            <button type="button" className={`${btnPrimary} min-h-[44px]`} disabled={salvando} onClick={salvar}>{salvando ? 'Salvando...' : textoBotao}</button>
+            <button type="button" className={`${btnGhost} min-h-[44px]`} onClick={tentarFechar}>Cancelar</button>
+          </div>
+        </div>
+      }
+    >
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <CamposAgenda valores={f} onChange={(k, v) => setF((prev) => ({ ...prev, [k]: v }))} parlamentares={parlamentares} captacoes={captacoes} />
+      </div>
     </Modal>
   );
 }

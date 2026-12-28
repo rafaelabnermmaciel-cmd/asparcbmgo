@@ -2,18 +2,25 @@ import { Link } from 'react-router-dom';
 
 export default function StatCard({ label, value, sub, accent = 'indigo', icon, valueSize = 'text-3xl', dense = false, to, onClick, active = false }) {
   const accents = {
-    indigo: 'text-indigo-600 dark:text-indigo-400',
+    slate: 'text-slate-600 dark:text-slate-300',
+    purple: 'text-purple-600 dark:text-purple-400',
     emerald: 'text-emerald-600 dark:text-emerald-400',
+    orange: 'text-orange-600 dark:text-orange-400',
+    red: 'text-red-600 dark:text-red-400',
+    // Mantidos pra quem ainda usa (fora da régua de etapas) — ver item 23.
+    indigo: 'text-indigo-600 dark:text-indigo-400',
     amber: 'text-amber-600 dark:text-amber-400',
     rose: 'text-rose-600 dark:text-rose-400',
-    red: 'text-red-600 dark:text-red-400',
   };
   const badgeAccents = {
-    indigo: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400',
+    slate: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+    purple: 'bg-purple-50 text-purple-600 dark:bg-purple-500/10 dark:text-purple-400',
     emerald: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400',
+    orange: 'bg-orange-50 text-orange-600 dark:bg-orange-500/10 dark:text-orange-400',
+    red: 'bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-400',
+    indigo: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400',
     amber: 'bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400',
     rose: 'bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-400',
-    red: 'bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-400',
   };
   const Wrapper = to ? Link : onClick ? 'button' : 'div';
   const wrapperProps = to ? { to } : onClick ? { type: 'button', onClick } : {};
