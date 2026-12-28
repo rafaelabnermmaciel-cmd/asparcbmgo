@@ -236,6 +236,61 @@ export function useAssessores() {
   return { loading: state.loading, assessores: state.assessores, addAssessor, updateAssessor, removeAssessor };
 }
 
+// Situações possíveis de uma entrega (ver Entregas.jsx) — separado da etapa da captação de
+// propósito: cadastrar/mudar uma entrega nunca muda etapa nem soma nos totais do Dashboard.
+export const SITUACOES_ENTREGA = ['Pronta', 'No quartel de destino', 'Entregue em cerimônia'];
+
+// Entregas do bem na unidade — tabela própria, independente de captações/destinações (ver
+// comentário em supabase/schema.sql, seção 4.3).
+export function useEntregas() {
+  const [state, setState] = useState({ loading: true, entregas: [] });
+
+  const recarregar = useCallback(async () => {
+    if (!supabaseConfigurado) { setState({ loading: false, entregas: [] }); return; }
+    try {
+      setState({ loading: false, entregas: await fetchAllRows('entregas', 'id') });
+    } catch (err) {
+      console.warn('[data] falha ao carregar entregas:', err.message);
+      setState({ loading: false, entregas: [] });
+    }
+  }, []);
+
+  useEffect(() => { recarregar(); }, [recarregar]);
+
+  const addEntrega = useCallback(async (e) => {
+    const anexos = await uploadAnexos(e.anexos);
+    const { error } = await supabase.from('entregas').insert({ ...e, anexos });
+    if (error) throw new Error(error.message);
+    await recarregar();
+  }, [recarregar]);
+
+  const updateEntrega = useCallback(async (id, patch) => {
+    const linha = { ...patch };
+    if (linha.anexos) linha.anexos = await uploadAnexos(linha.anexos);
+    const { error } = await supabase.from('entregas').update(linha).eq('id', id);
+    if (error) throw new Error(error.message);
+    await recarregar();
+  }, [recarregar]);
+
+  // Muda a situação e guarda no histórico quando a data é informada (B3: "guardar a data de
+  // cada mudança").
+  const mudarSituacaoEntrega = useCallback(async (id, situacao, data) => {
+    const { error } = await supabase.from('entregas').update({ situacao }).eq('id', id);
+    if (error) throw new Error(error.message);
+    const { error: erroHist } = await supabase.from('entrega_situacao_historico').insert({ entrega_id: id, situacao, data: data || undefined });
+    if (erroHist) throw new Error(erroHist.message);
+    await recarregar();
+  }, [recarregar]);
+
+  const removeEntrega = useCallback(async (id) => {
+    const { error } = await supabase.from('entregas').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+    await recarregar();
+  }, [recarregar]);
+
+  return { loading: state.loading, entregas: state.entregas, addEntrega, updateEntrega, mudarSituacaoEntrega, removeEntrega };
+}
+
 // Destinações de emenda (LOA) por parlamentar — acompanhamento macro de UR/ABTF/ABTS/obras
 // pleiteadas ou já destinadas pra cada ano orçamentário (2026, 2027...), importado das planilhas
 // da assessoria. Só a assessoria parlamentar vê (RLS, ver supabase/schema.sql).

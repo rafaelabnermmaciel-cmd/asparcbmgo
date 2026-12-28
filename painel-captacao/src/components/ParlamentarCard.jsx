@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
-import { initials } from '../lib/data.js';
+import { initials, ETAPAS_CAPTACAO } from '../lib/data.js';
+import { statusBadgeClass } from './CaptacaoForm.jsx';
 
 const NOME_CASA = {
   senado: 'Senado Federal (DF)',
@@ -7,7 +8,17 @@ const NOME_CASA = {
   alego: 'Assembleia Legislativa (GO)',
 };
 
-export default function ParlamentarCard({ p, esfera, emAndamento = 0, temArticulacaoAtiva = false }) {
+// Sigla curta pra caber no selo (a etapa inteira escrita fica grande demais num cartão
+// pequeno) — mesma cor de ETAPAS_CAPTACAO/statusBadgeClass em todo o resto do site.
+const SIGLA_ETAPA = {
+  'Em articulação': 'articulação',
+  'Confirmado verbalmente': 'confirmado',
+  'Indicado pelo parlamentar': 'indicado',
+  'Efetivamente captado': 'captado',
+};
+
+export default function ParlamentarCard({ p, esfera, porEtapa = {}, temArticulacaoAtiva = false }) {
+  const etapasComCaptacao = ETAPAS_CAPTACAO.filter((e) => porEtapa[e.valor] > 0);
   return (
     <Link
       to={`/${esfera}/parlamentares/${p.casa}/${p.id}`}
@@ -31,15 +42,19 @@ export default function ParlamentarCard({ p, esfera, emAndamento = 0, temArticul
               className="h-2 w-2 shrink-0 rounded-full bg-sky-500"
             />
           )}
-          {emAndamento > 0 && (
-            <span className="shrink-0 rounded-full bg-red-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-red-600 dark:bg-red-500/10 dark:text-red-400">
-              em articulação · {emAndamento}
-            </span>
-          )}
         </div>
         <p className="truncate text-xs text-slate-400">
           {p.cargo} · {p.partido || '—'} · {NOME_CASA[p.casa] || p.casa}
         </p>
+        {etapasComCaptacao.length > 0 && (
+          <div className="mt-1 flex flex-wrap gap-1">
+            {etapasComCaptacao.map((e) => (
+              <span key={e.valor} className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${statusBadgeClass(e.valor)}`}>
+                {SIGLA_ETAPA[e.valor]} · {porEtapa[e.valor]}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
     </Link>
   );

@@ -585,15 +585,61 @@ update destinacoes_loa set estagio = 'Efetivamente captado'
 update destinacoes_loa set estagio = 'Indicado pelo parlamentar'
   where ano_loa = 2026 and (
     (parlamentar_key = 'camara:220570' and municipio = 'Alexânia') or
-    (parlamentar_key = 'camara:160598' and municipio = 'Caiapônia')
+    (parlamentar_key = 'camara:160598' and municipio = 'Caiapônia') or
+    (parlamentar_key = 'camara:204391' and municipio = 'Catalão') -- aguardando repasse, já indicado
   );
 update destinacoes_loa set estagio = 'Em articulação'
   where ano_loa = 2026 and (
     (parlamentar_key = 'camara:160598' and municipio = 'Inhumas') or
-    (parlamentar_key = 'camara:204391' and municipio = 'Catalão')
+    (parlamentar_key = 'camara:220572' and municipio = 'Pontalina') -- não deu certo o pleito original, mas segue em articulação, não arquivada
   );
-update destinacoes_loa set estagio = 'Arquivado'
-  where ano_loa = 2026 and parlamentar_key = 'camara:220572' and municipio = 'Pontalina';
+
+-- 4.3) ENTREGAS -------------------------------------------------------------------
+-- Registra quando o bem (viatura/equipamento/obra) chega de fato na unidade — bem
+-- separado da articulação/captação: cadastrar ou mudar uma entrega NUNCA muda a etapa
+-- de uma captação nem entra nos totais do Dashboard (ver Entregas.jsx). Pode nascer
+-- ligada a uma captação ou a uma destinação da LOA, mas não precisa — muita viatura
+-- vem de emenda de ano anterior, sem captação registrada aqui.
+create table if not exists entregas (
+  id bigint generated always as identity primary key,
+  prefixo text not null default '', -- identificação do bem (ex: "ASA-303") — chave de duplicidade
+  objeto text not null default '', -- UR, ABTS, ABTF, ASA etc.
+  parlamentar_key text not null default '', -- vazio quando for alguém fora da lista (nome digitado à mão)
+  parlamentar_nome text not null default '',
+  quartel_id text references quarteis(id) on delete set null, -- o município vem junto do quartel
+  situacao text not null default 'Pronta', -- 'Pronta' | 'No quartel de destino' | 'Entregue em cerimônia'
+  data_chegada date,
+  data_cerimonia date,
+  local_cerimonia text not null default '',
+  ano_loa integer,
+  valor numeric not null default 0,
+  observacoes text not null default '',
+  anexos jsonb not null default '[]'::jsonb,
+  representante_tipo text not null default '', -- 'parlamentar' | 'gabinete' | 'ninguem'
+  representante_ref text not null default '', -- 'assessor:<id>' ou 'stakeholder:<id>' — vazio se não vinculado
+  representante_nome text not null default '',
+  comandante_presente boolean not null default false,
+  comandante_nome text not null default '', -- nome de quem comandava NA DATA — não muda se o comando trocar depois
+  participantes text not null default '',
+  captacao_id bigint references captacoes(id) on delete set null,
+  destinacao_loa_id bigint references destinacoes_loa(id) on delete set null,
+  origem text not null default 'manual', -- 'manual' | 'notion' (importação por planilha, ver Entregas.jsx)
+  criado_em timestamptz not null default now()
+);
+alter table entregas drop constraint if exists entregas_prefixo_chave_unica;
+alter table entregas add constraint entregas_prefixo_chave_unica unique (prefixo);
+
+-- Histórico de mudança de situação — guarda a data de cada troca (ver Entregas.jsx).
+create table if not exists entrega_situacao_historico (
+  id bigint generated always as identity primary key,
+  entrega_id bigint not null references entregas(id) on delete cascade,
+  situacao text not null,
+  data date not null default current_date,
+  criado_em timestamptz not null default now()
+);
+
+-- As 3 entregas de teste da Parte B ficam fora daqui (nomes de representante/participantes
+-- são dado de andamento) — vão no arquivo separado, fora do GitHub.
 
 -- 5) REGRAS DE SEGURANÇA (RLS) -------------------------------------------------
 -- Com RLS ligado, ninguém consegue ler/escrever nada a menos que exista uma política
@@ -612,6 +658,8 @@ alter table captacao_eventos enable row level security;
 alter table usuarios_aprovados enable row level security;
 alter table solicitacoes_senha enable row level security;
 alter table assessores enable row level security;
+alter table entregas enable row level security;
+alter table entrega_situacao_historico enable row level security;
 
 -- Leitura de quarteis/militares continua pública (o Cadastro e o Dashboard precisam ler sem
 -- login) — só criar/editar/apagar passa a exigir login aprovado, pela aba Acesso restrito.
@@ -735,6 +783,32 @@ drop policy if exists "Assessoria edita assessores" on assessores;
 create policy "Assessoria edita assessores" on assessores for update using (public.e_assessoria()) with check (public.e_assessoria());
 drop policy if exists "Assessoria remove assessores" on assessores;
 create policy "Assessoria remove assessores" on assessores for delete using (public.e_assessoria());
+
+-- Entregas: mesmo escopo por quartel das captações (seção 4).
+drop policy if exists "Leitura por quartel" on entregas;
+create policy "Leitura por quartel" on entregas for select
+  using (public.e_assessoria() or quartel_id = public.meu_quartel_id());
+drop policy if exists "Cadastro por quartel" on entregas;
+create policy "Cadastro por quartel" on entregas for insert
+  with check (public.esta_aprovado() and (public.e_assessoria() or quartel_id = public.meu_quartel_id()));
+drop policy if exists "Edição por quartel" on entregas;
+create policy "Edição por quartel" on entregas for update
+  using (public.e_assessoria() or quartel_id = public.meu_quartel_id())
+  with check (public.e_assessoria() or quartel_id = public.meu_quartel_id());
+drop policy if exists "Remoção por quartel" on entregas;
+create policy "Remoção por quartel" on entregas for delete
+  using (public.e_assessoria() or quartel_id = public.meu_quartel_id());
+
+drop policy if exists "Leitura por quartel" on entrega_situacao_historico;
+create policy "Leitura por quartel" on entrega_situacao_historico for select
+  using (public.e_assessoria() or exists (
+    select 1 from entregas e where e.id = entrega_situacao_historico.entrega_id and e.quartel_id = public.meu_quartel_id()
+  ));
+drop policy if exists "Inserção por quartel" on entrega_situacao_historico;
+create policy "Inserção por quartel" on entrega_situacao_historico for insert
+  with check (public.esta_aprovado() and (public.e_assessoria() or exists (
+    select 1 from entregas e where e.id = entrega_situacao_historico.entrega_id and e.quartel_id = public.meu_quartel_id()
+  )));
 
 alter table destinacoes_loa enable row level security;
 drop policy if exists "Assessoria vê destinações LOA" on destinacoes_loa;

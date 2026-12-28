@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { useParlamentaresGO, useCaptacoes, useQuarteis, useResultadosEleitorais, useArticulacoesAtivas, filtrarParlamentaresPorEsfera, STATUS_EM_ANDAMENTO } from '../lib/data.js';
+import { useParlamentaresGO, useCaptacoes, useQuarteis, useResultadosEleitorais, useArticulacoesAtivas, filtrarParlamentaresPorEsfera, ETAPA_ARQUIVADO } from '../lib/data.js';
 import ParlamentarCard from '../components/ParlamentarCard.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import ScrollReveal from '../components/ScrollReveal.jsx';
@@ -42,16 +42,20 @@ export default function Parlamentares() {
     return [...set].sort();
   }, [resultadosEleitorais]);
 
-  // Por parlamentar: quantas captações em andamento (Primeiro contato/Em articulação) ele tem,
-  // e com quais quartéis — usado pro badge "em articulação" e pro filtro por quartel abaixo.
+  // Por parlamentar: quantas captações em cada etapa ele tem, e com quais quartéis — usado pro
+  // selo de etapas e pro filtro por quartel abaixo. Chave é "casa:id" (parlamentarKey) — nunca
+  // só o nome, porque duas fichas podem ter o mesmo nome (ex: Gustavo Gayer, deputado e
+  // senador) e não podem dividir a mesma contagem.
+  const chaveParlamentar = (p) => `${p.casa}:${p.id}`;
   const infoPorParlamentar = useMemo(() => {
     const mapa = new Map();
     for (const c of captacoes) {
-      const info = mapa.get(c.parlamentarNome) || { total: 0, emAndamento: 0, quarteis: new Set() };
+      const chave = c.parlamentarKey || `nome:${c.parlamentarNome}`;
+      const info = mapa.get(chave) || { total: 0, porEtapa: {}, quarteis: new Set() };
       info.total += 1;
-      if (STATUS_EM_ANDAMENTO.includes(c.status)) info.emAndamento += 1;
+      if (c.status !== ETAPA_ARQUIVADO) info.porEtapa[c.status] = (info.porEtapa[c.status] || 0) + 1;
       info.quarteis.add(c.quartelId);
-      mapa.set(c.parlamentarNome, info);
+      mapa.set(chave, info);
     }
     return mapa;
   }, [captacoes]);
@@ -62,7 +66,7 @@ export default function Parlamentares() {
       .filter((p) => !term || p.nome?.toLowerCase().includes(term))
       .filter((p) => !casa || p.casa === casa)
       .filter((p) => !partido || p.partido === partido)
-      .filter((p) => !quartelId || infoPorParlamentar.get(p.nome)?.quarteis.has(quartelId))
+      .filter((p) => !quartelId || infoPorParlamentar.get(chaveParlamentar(p))?.quarteis.has(quartelId) || infoPorParlamentar.get(`nome:${p.nome}`)?.quarteis.has(quartelId))
       .filter((p) => !municipio || resultadosEleitorais[`${p.casa}:${p.id}`]?.topMunicipios?.some((m) => m.municipio === municipio))
       .sort((a, b) => (a.nome || '').localeCompare(b.nome || ''));
   }, [parlamentares, q, casa, partido, quartelId, municipio, infoPorParlamentar, resultadosEleitorais]);
@@ -119,9 +123,18 @@ export default function Parlamentares() {
       </ScrollReveal>
 
       <ScrollReveal delay={0.08} className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {filtrados.map((p) => (
-          <ParlamentarCard key={`${p.casa}-${p.id}`} p={p} esfera={esfera} emAndamento={infoPorParlamentar.get(p.nome)?.emAndamento || 0} temArticulacaoAtiva={articulacoesAtivas.has(p.nome)} />
-        ))}
+        {filtrados.map((p) => {
+          // Junta a contagem "pela chave certa" (captações federais importadas) com a antiga
+          // "só pelo nome" (captação de quartel sem vínculo próprio) — nunca mistura duas
+          // fichas de nomes iguais (ex: Gustavo Gayer deputado x senador).
+          const porEtapaChave = infoPorParlamentar.get(chaveParlamentar(p))?.porEtapa || {};
+          const porEtapaNome = infoPorParlamentar.get(`nome:${p.nome}`)?.porEtapa || {};
+          const porEtapa = { ...porEtapaNome };
+          for (const [k, v] of Object.entries(porEtapaChave)) porEtapa[k] = (porEtapa[k] || 0) + v;
+          return (
+            <ParlamentarCard key={`${p.casa}-${p.id}`} p={p} esfera={esfera} porEtapa={porEtapa} temArticulacaoAtiva={articulacoesAtivas.has(p.nome)} />
+          );
+        })}
       </ScrollReveal>
 
       {!loading && !todosParlamentares.length && (
