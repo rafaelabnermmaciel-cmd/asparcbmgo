@@ -328,7 +328,11 @@ function paraLinhaAgenda(f) {
 export function nomesCompromisso(c, parlamentares) {
   if (c.origem === 'entrega') return c.parlamentaresNomesBrutos || [];
   const porChave = new Map((parlamentares || []).map((p) => [`${p.casa}:${p.id}`, p]));
-  return (c.parlamentaresKeys || []).map((k) => porChave.get(k)?.nome).filter(Boolean);
+  const resolvidos = (c.parlamentaresKeys || []).map((k) => porChave.get(k)?.nome).filter(Boolean);
+  // Andamento de ex-parlamentar sem ficha: a chave não resolve, usa o nome gravado na
+  // captação mesmo (ver item 2 do complemento da Agenda).
+  if (c.origem === 'andamento' && resolvidos.length === 0) return c.parlamentaresNomesBrutos || [];
+  return resolvidos;
 }
 
 // Resolve as captações (destinações) ligadas a um compromisso, pelos ids gravados em
@@ -414,7 +418,21 @@ export function useAgendaLink() {
 // num só formato pra exibir no calendário, sem duplicar nada: a entrega continua existindo só
 // na tabela "entregas", isso aqui é só leitura (ver item 4 do pedido). "linkId" é o alvo
 // estável pra identificar o item (prefixado por origem, já que os dois têm "id" numérico).
-export function compromissosUnificados(agenda, entregas) {
+// Monta o "título" e o "quem" de um andamento a partir da captação — objeto + cidade/quartel
+// no título; parlamentar (ou órgão, se ministerial) como "quem" (ver item 2 do complemento).
+function tituloEDonoDoAndamento(c) {
+  return {
+    titulo: juntarPartes([c.objeto, c.quartelNome || c.municipio]),
+    quemOuOrgao: c.origem === 'Ministerial' ? c.orgao : c.parlamentarNome,
+  };
+}
+
+// A Agenda só lê a linha do tempo das destinações (captacao_eventos) — nunca grava nada nela
+// nem copia pra tabela "agenda" (ver item inicial do complemento). `eventos` e `captacoes` só
+// vêm preenchidos quando quem chama quer essa 3ª origem (a própria Agenda.jsx); Dashboard e o
+// bloco "Agenda" da ficha continuam chamando sem esses dois argumentos, então nunca veem
+// andamento (ver itens 9/10).
+export function compromissosUnificados(agenda, entregas, eventos = [], captacoes = []) {
   const daAgenda = agenda.map((c) => ({
     origem: 'agenda',
     id: c.id,
@@ -459,8 +477,84 @@ export function compromissosUnificados(agenda, entregas) {
       parlamentaresKeys: e.parlamentar_key ? [e.parlamentar_key] : [],
       parlamentaresNomesBrutos: e.parlamentar_nome ? [e.parlamentar_nome] : [],
       captacoesIds: e.captacao_id ? [e.captacao_id] : [],
+      diaChave: chaveDiaSP(`${e.data_cerimonia}T12:00:00-03:00`),
     }));
-  return [...daAgenda, ...dasEntregas].sort((a, b) => new Date(a.inicio) - new Date(b.inicio));
+
+  let dosAndamentos = [];
+  if (eventos.length && captacoes.length) {
+    const captacoesPorId = new Map(captacoes.map((c) => [c.id, c]));
+    const diasComEntregaPorCaptacao = new Set(dasEntregas.filter((e) => e.captacoesIds[0]).map((e) => `${e.captacoesIds[0]}|${e.diaChave}`));
+    // "Registrar na linha do tempo" (CompromissoCard.jsx) grava um andamento com esse texto
+    // exato — se o compromisso que o gerou ainda existe no mesmo dia pra mesma destinação,
+    // mostra só o compromisso (ver item 3, regra c).
+    const assinaturasDeCompromisso = new Set();
+    for (const c of daAgenda) {
+      const dia = chaveDiaSP(c.inicio);
+      for (const capId of c.captacoesIds) {
+        assinaturasDeCompromisso.add(`${capId}|${dia}|${normalizarBusca(`${c.tipo || 'Compromisso'}: ${c.titulo}`)}`);
+      }
+    }
+
+    const brutos = eventos
+      .map((e) => {
+        const c = captacoesPorId.get(e.captacao_id);
+        if (!c) return null;
+        const dia = e.data;
+        // Regra b: entrega e andamento da mesma destinação no mesmo dia — só a entrega.
+        if (diasComEntregaPorCaptacao.has(`${c.id}|${dia}`)) return null;
+        // Regra c: andamento criado a partir de um compromisso — só o compromisso.
+        const assinatura = `${c.id}|${dia}|${normalizarBusca(e.descricao || '')}`;
+        if (assinaturasDeCompromisso.has(assinatura)) return null;
+        return { evento: e, captacao: c, dia };
+      })
+      .filter(Boolean);
+
+    // Regra a: mesmo parlamentar/órgão + mesmo texto + mesmo dia (uma visita que tratou de
+    // várias destinações) — um cartão só, com a lista de destinações.
+    const grupos = new Map();
+    for (const { evento, captacao: c, dia } of brutos) {
+      const { quemOuOrgao } = tituloEDonoDoAndamento(c);
+      const chaveQuem = c.parlamentarKey || (c.origem === 'Ministerial' ? `orgao:${c.orgao}` : `nome:${c.parlamentarNome}`);
+      const chave = `${chaveQuem}|${dia}|${normalizarBusca(evento.descricao || '')}`;
+      if (!grupos.has(chave)) grupos.set(chave, { dia, quemOuOrgao, descricao: evento.descricao, parlamentarKey: c.parlamentarKey, parlamentarNome: !c.parlamentarKey && c.origem !== 'Ministerial' ? c.parlamentarNome : null, orgao: c.origem === 'Ministerial' ? c.orgao : null, captacoesInfo: [], idEvento: evento.id });
+      grupos.get(chave).captacoesInfo.push(c);
+    }
+
+    dosAndamentos = [...grupos.values()].map((g) => {
+      const unica = g.captacoesInfo.length === 1 ? g.captacoesInfo[0] : null;
+      const titulo = unica
+        ? tituloEDonoDoAndamento(unica).titulo
+        : `${g.quemOuOrgao || 'Andamento'} — ${g.captacoesInfo.length} destinações`;
+      return {
+        origem: 'andamento',
+        id: g.idEvento,
+        linkId: `andamento-${g.idEvento}`,
+        titulo,
+        tipo: 'Andamento',
+        tema: '',
+        inicio: `${g.dia}T11:00:00-03:00`, // dia inteiro — antes das entregas (meio-dia) no mesmo dia
+        fim: null,
+        diaInteiro: true,
+        repeteTodoAno: false,
+        importante: false,
+        local: '',
+        convidados: '',
+        observacoes: g.descricao || '',
+        comissao: '',
+        proposicao: '',
+        esfera: '',
+        parlamentaresKeys: g.parlamentarKey ? [g.parlamentarKey] : [],
+        parlamentaresNomesBrutos: g.parlamentarNome ? [g.parlamentarNome] : [],
+        orgao: g.orgao,
+        captacoesIds: g.captacoesInfo.map((c) => c.id),
+        // A busca olha a destinação, o quartel e a cidade mesmo quando o título virou "N
+        // destinações" (ver item 6 do complemento da Agenda).
+        buscaExtra: g.captacoesInfo.map((c) => juntarPartes([c.objeto, c.quartelNome, c.municipio, c.processoSei])).join(' | '),
+      };
+    });
+  }
+
+  return [...daAgenda, ...dasEntregas, ...dosAndamentos].sort((a, b) => new Date(a.inicio) - new Date(b.inicio));
 }
 
 // Busca sem acento ("leda" acha "Lêda") — usada em todas as buscas da Agenda (ver item 22).

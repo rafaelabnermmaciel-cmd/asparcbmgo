@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import {
   LuLock, LuPlus, LuChevronLeft, LuChevronRight, LuRotateCw, LuX, LuSmartphone, LuCopy, LuTriangleAlert,
@@ -98,12 +98,22 @@ export default function Agenda() {
   const { loading: loadingCaptacoes, captacoes: todasCaptacoes } = useCaptacoes();
   const { loading: loadingEntregas, entregas } = useEntregas();
   const { loading: loadingParlamentares, parlamentares: todosParlamentares } = useParlamentaresGO();
-  const { addEvento } = useEventos();
+  const { eventos, addEvento } = useEventos();
 
   const parlamentares = useMemo(() => filtrarParlamentaresPorEsfera(todosParlamentares, esfera), [todosParlamentares, esfera]);
   const parlamentaresComRotulo = useParlamentaresComRotulo(parlamentares);
   const captacoes = useMemo(() => filtrarCaptacoesPorEsfera(todasCaptacoes, todosParlamentares, esfera), [todasCaptacoes, todosParlamentares, esfera]);
   const agendaDaEsfera = useMemo(() => agenda.filter((c) => c.esfera === esfera), [agenda, esfera]);
+
+  // Ex-parlamentares sem ficha que têm andamento/entrega registrado — entram no filtro de
+  // parlamentar mesmo sem "casa:id" (ver item 4 do complemento da Agenda).
+  const exParlamentaresComRegistro = useMemo(() => {
+    const nomes = new Set();
+    for (const c of captacoes) {
+      if (!c.parlamentarKey && c.parlamentarNome) nomes.add(c.parlamentarNome);
+    }
+    return [...nomes].sort().map((nome) => ({ chave: `nome:${nome}`, rotulo: `${nome} (sem ficha)` }));
+  }, [captacoes]);
 
   const [view, setView] = useState('mes');
   const [refMes, setRefMes] = useState(() => hojeMeiaNoite());
@@ -123,21 +133,62 @@ export default function Agenda() {
     setBusca(searchParams.get('busca') || '');
   }, [searchParams]);
 
-  const todos = useMemo(() => compromissosUnificados(agendaDaEsfera, entregas), [agendaDaEsfera, entregas]);
+  // A Agenda é a única que lê a linha do tempo das destinações como 3ª origem (eventos +
+  // captacoes) — Dashboard e o bloco "Agenda" da ficha continuam sem andamento (ver itens 9/10
+  // do complemento).
+  const todos = useMemo(() => compromissosUnificados(agendaDaEsfera, entregas, eventos, captacoes), [agendaDaEsfera, entregas, eventos, captacoes]);
 
   const filtroAtivo = filtroTipo !== 'todos' || !!filtroParlamentar;
+
+  function compromissoEhDoParlamentar(c, filtro) {
+    if (!filtro) return true;
+    if (filtro.startsWith('nome:')) return (c.parlamentaresNomesBrutos || []).includes(filtro.slice(5));
+    return c.parlamentaresKeys?.includes(filtro);
+  }
 
   const filtrados = useMemo(() => {
     const termo = normalizarBusca(busca);
     return todos
       .filter((c) => filtroTipo === 'todos' || c.tipo === filtroTipo)
-      .filter((c) => !filtroParlamentar || c.parlamentaresKeys?.includes(filtroParlamentar))
+      .filter((c) => compromissoEhDoParlamentar(c, filtroParlamentar))
       .filter((c) => {
         if (!termo) return true;
         const nomes = nomesCompromisso(c, parlamentares);
-        return normalizarBusca([c.titulo, c.tema, c.local, c.observacoes, ...nomes].filter(Boolean).join(' ')).includes(termo);
+        return normalizarBusca([c.titulo, c.tema, c.local, c.observacoes, c.buscaExtra, ...nomes].filter(Boolean).join(' ')).includes(termo);
       });
   }, [todos, filtroTipo, filtroParlamentar, busca, parlamentares]);
+
+  // Ao escolher um parlamentar ou buscar, muda pra Lista (histórico completo, ver item 5 do
+  // complemento); ao limpar os dois, volta pra visão de antes.
+  const filtroOuBuscaAtivo = !!filtroParlamentar || !!busca;
+  const viewAntesDoFiltroRef = useRef(null);
+  useEffect(() => {
+    if (filtroOuBuscaAtivo) {
+      if (viewAntesDoFiltroRef.current === null) viewAntesDoFiltroRef.current = view;
+      if (view !== 'lista') setView('lista');
+    } else if (viewAntesDoFiltroRef.current !== null) {
+      setView(viewAntesDoFiltroRef.current);
+      viewAntesDoFiltroRef.current = null;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filtroOuBuscaAtivo]);
+
+  // "Rubens Otoni: 3 andamentos, 1 entrega, 1 aniversário" — resumo no topo da Lista quando um
+  // parlamentar ou busca está ativo (ver item 5 do complemento da Agenda).
+  const resumoDoFiltro = useMemo(() => {
+    const contagem = {};
+    for (const c of filtrados) {
+      const chave = c.tipo === 'Entrega' ? 'entrega' : c.tipo === 'Andamento' ? 'andamento' : c.tipo === 'Aniversário' ? 'aniversário' : 'compromisso';
+      contagem[chave] = (contagem[chave] || 0) + 1;
+    }
+    const partes = Object.entries(contagem).map(([tipo, n]) => `${n} ${tipo}${n === 1 ? '' : 's'}`);
+    let nome = '';
+    if (filtroParlamentar) {
+      const opcoes = [...parlamentaresComRotulo.map((p) => ({ chave: `${p.casa}:${p.id}`, rotulo: p.rotulo })), ...exParlamentaresComRegistro];
+      nome = opcoes.find((o) => o.chave === filtroParlamentar)?.rotulo || '';
+    }
+    return nome ? `${nome}: ${partes.join(', ')}` : partes.join(', ');
+  }, [filtrados, filtroParlamentar, parlamentaresComRotulo, exParlamentaresComRegistro]);
 
   const loading = loadingAgenda || loadingCaptacoes || loadingEntregas || loadingParlamentares;
 
@@ -195,15 +246,15 @@ export default function Agenda() {
         <div className="flex items-center justify-between gap-2 sm:hidden">
           <h1 className="text-xl font-semibold text-slate-900 dark:text-white">Agenda</h1>
           <div className="flex items-center gap-1">
-            <button type="button" onClick={() => setBuscaMobileAberta((v) => !v)} className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
+            <button type="button" onClick={() => setBuscaMobileAberta((v) => !v)} className="flex h-11 w-11 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
               <LuSearch className="h-5 w-5" />
             </button>
-            <button type="button" onClick={() => setFiltroMobileAberto(true)} className="relative flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
+            <button type="button" onClick={() => setFiltroMobileAberto(true)} className="relative flex h-11 w-11 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
               <LuFilter className="h-5 w-5" />
               {filtroAtivo && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-600" />}
             </button>
-            <button type="button" onClick={() => abrirNovo()} className="flex h-11 w-11 items-center justify-center rounded-lg bg-red-600 text-white">
-              <LuPlus className="h-5 w-5" />
+            <button type="button" onClick={() => abrirNovo()} className="flex h-11 items-center justify-center gap-1 rounded-full bg-red-600 px-4 text-sm font-medium text-white">
+              <LuPlus className="h-4 w-4" /> Novo
             </button>
           </div>
         </div>
@@ -227,10 +278,12 @@ export default function Agenda() {
           <option value="todos">Todos os tipos</option>
           {TIPOS_AGENDA.map((t) => <option key={t} value={t}>{t}</option>)}
           <option value="Entrega">Entrega</option>
+          <option value="Andamento">Andamento</option>
         </select>
         <select className={inputClassAuto} value={filtroParlamentar} onChange={(e) => setFiltroParlamentar(e.target.value)}>
           <option value="">Todos os parlamentares</option>
           {parlamentaresComRotulo.map((p) => <option key={`${p.casa}:${p.id}`} value={`${p.casa}:${p.id}`}>{p.rotulo}</option>)}
+          {exParlamentaresComRegistro.map((p) => <option key={p.chave} value={p.chave}>{p.rotulo}</option>)}
         </select>
         <input className={`${inputClassAuto} min-w-[180px] flex-1`} placeholder="Buscar..." value={busca} onChange={(e) => setBusca(e.target.value)} />
       </ScrollReveal>
@@ -259,7 +312,17 @@ export default function Agenda() {
           <VisaoSemana refSemana={refSemana} setRefSemana={setRefSemana} compromissos={filtrados} parlamentares={parlamentares} onClicarDia={abrirDia} />
         )}
         {view === 'lista' && (
-          <VisaoLista compromissos={filtrados} parlamentares={parlamentares} captacoes={captacoes} esfera={esfera} updateCompromisso={updateCompromisso} removeCompromisso={removeCompromisso} addEvento={addEvento} />
+          <VisaoLista
+            compromissos={filtrados}
+            parlamentares={parlamentares}
+            captacoes={captacoes}
+            esfera={esfera}
+            updateCompromisso={updateCompromisso}
+            removeCompromisso={removeCompromisso}
+            addEvento={addEvento}
+            forcarAberto={filtroOuBuscaAtivo}
+            resumo={filtroOuBuscaAtivo ? resumoDoFiltro : null}
+          />
         )}
       </ScrollReveal>
 
@@ -319,10 +382,12 @@ export default function Agenda() {
                 <option value="todos">Todos os tipos</option>
                 {TIPOS_AGENDA.map((t) => <option key={t} value={t}>{t}</option>)}
                 <option value="Entrega">Entrega</option>
+                <option value="Andamento">Andamento</option>
               </select>
               <select className={inputClass} value={filtroParlamentar} onChange={(e) => setFiltroParlamentar(e.target.value)}>
                 <option value="">Todos os parlamentares</option>
                 {parlamentaresComRotulo.map((p) => <option key={`${p.casa}:${p.id}`} value={`${p.casa}:${p.id}`}>{p.rotulo}</option>)}
+                {exParlamentaresComRegistro.map((p) => <option key={p.chave} value={p.chave}>{p.rotulo}</option>)}
               </select>
               <button type="button" onClick={limparFiltros} className={`${btnGhost} min-h-[44px]`}>Limpar</button>
             </div>
@@ -338,13 +403,13 @@ export default function Agenda() {
 
 function SeletorVisao({ view, setView, largura = 'w-auto' }) {
   return (
-    <div className={`flex ${largura} rounded-lg border border-slate-200 p-0.5 dark:border-slate-800`}>
+    <div className={`flex ${largura} rounded-full border border-slate-200 p-0.5 dark:border-slate-800`}>
       {[['mes', 'Mês'], ['semana', 'Semana'], ['lista', 'Lista']].map(([v, label]) => (
         <button
           key={v}
           type="button"
           onClick={() => setView(v)}
-          className={`min-h-[40px] flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition ${view === v ? 'bg-red-600 text-white' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white'}`}
+          className={`min-h-[40px] flex-1 rounded-full px-3 py-1.5 text-xs font-medium transition ${view === v ? 'bg-red-600 text-white' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white'}`}
         >
           {label}
         </button>
@@ -353,11 +418,27 @@ function SeletorVisao({ view, setView, largura = 'w-auto' }) {
   );
 }
 
+// Ordem no dia do Mês: compromissos com hora, depois entregas, depois aniversários e por
+// último andamentos — muitos andamentos no mesmo dia não podem esconder reunião nem entrega
+// (ver item 7 do complemento da Agenda).
+function prioridadeNoDia(c) {
+  if (c.origem === 'andamento') return 3;
+  if (c.tipo === 'Aniversário') return 2;
+  if (c.origem === 'entrega') return 1;
+  return 0;
+}
+function ordenarParaODia(lista) {
+  return [...lista].sort((a, b) => {
+    const p = prioridadeNoDia(a) - prioridadeNoDia(b);
+    return p !== 0 ? p : new Date(a.inicio) - new Date(b.inicio);
+  });
+}
+
 function VisaoMes({ refMes, setRefMes, compromissos, parlamentares, onClicarDia, diaMobileSelecionado, onMudarMes }) {
   const grade = useMemo(() => gerarGradeMes(refMes), [refMes]);
   const porDia = useMemo(() => {
     const mapa = new Map();
-    for (const d of grade) mapa.set(chaveDiaLocal(d), ocorrenciasNoDia(compromissos, chaveDiaLocal(d)));
+    for (const d of grade) mapa.set(chaveDiaLocal(d), ordenarParaODia(ocorrenciasNoDia(compromissos, chaveDiaLocal(d))));
     return mapa;
   }, [grade, compromissos]);
   const hoje = chaveDiaLocal(hojeMeiaNoite());
@@ -374,19 +455,25 @@ function VisaoMes({ refMes, setRefMes, compromissos, parlamentares, onClicarDia,
     onMudarMes?.(h);
   }
 
+  // "Hoje" só aparece fora do mês atual (ver item 18 do complemento) — dentro dele é óbvio.
+  const estaNoMesAtual = refMes.getFullYear() === hojeMeiaNoite().getFullYear() && refMes.getMonth() === hojeMeiaNoite().getMonth();
+
   return (
     <div>
-      <div className="flex items-center gap-2">
-        <button type="button" onClick={irParaHoje} className={`${btnGhost} min-h-[40px]`}>Hoje</button>
-        <button type="button" onClick={() => mudarMes(-1)} className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-300"><LuChevronLeft className="h-4 w-4" /></button>
-        <button type="button" onClick={() => mudarMes(1)} className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-300"><LuChevronRight className="h-4 w-4" /></button>
-        <p className="text-base font-semibold text-slate-800 dark:text-slate-100 sm:text-lg">{MESES[refMes.getMonth()]} de {refMes.getFullYear()}</p>
+      <div className="flex items-center justify-center gap-2 sm:gap-3">
+        <button type="button" onClick={() => mudarMes(-1)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 text-slate-500 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-300"><LuChevronLeft className="h-4 w-4" /></button>
+        <p className="min-w-0 flex-1 text-center text-base font-semibold text-slate-800 dark:text-slate-100 sm:flex-none sm:text-lg">{MESES[refMes.getMonth()]} de {refMes.getFullYear()}</p>
+        <button type="button" onClick={() => mudarMes(1)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 text-slate-500 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-300"><LuChevronRight className="h-4 w-4" /></button>
+        {!estaNoMesAtual && (
+          <button type="button" onClick={irParaHoje} className={`${btnGhost} min-h-[40px] shrink-0 rounded-full`}>Hoje</button>
+        )}
       </div>
 
-      {/* Celular: calendário compacto, só número + pontinhos (ver item 12) */}
+      {/* Celular: cartão arredondado, sem linha de grade nem fundo cinza — só número + pontinhos
+          de 5px (ver item 16 do complemento). */}
       <div className="mt-3 sm:hidden">
-        <div className="grid grid-cols-7 gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200 dark:border-slate-800 dark:bg-slate-800">
-          {DIAS_SEMANA.map((d) => <div key={d} className="bg-slate-50 py-1.5 text-center text-[10px] font-medium text-slate-400 dark:bg-slate-900">{d}</div>)}
+        <div className="grid grid-cols-7 gap-1 overflow-hidden rounded-2xl border border-slate-200 p-1.5 dark:border-slate-800">
+          {DIAS_SEMANA.map((d) => <div key={d} className="py-1 text-center text-[10px] font-medium text-slate-400">{d}</div>)}
           {grade.map((d) => {
             const chave = chaveDiaLocal(d);
             const lista = porDia.get(chave) || [];
@@ -398,11 +485,13 @@ function VisaoMes({ refMes, setRefMes, compromissos, parlamentares, onClicarDia,
                 key={chave}
                 type="button"
                 onClick={() => onClicarDia(chave)}
-                className={`flex min-h-[44px] flex-col items-center justify-center gap-1 bg-white py-1.5 dark:bg-slate-950 ${foraDoMes ? 'opacity-30' : ''} ${ehSelecionado ? 'ring-2 ring-inset ring-red-500' : ''}`}
+                className="flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-xl py-1.5"
               >
-                <span className={`flex h-5 w-5 items-center justify-center rounded-full text-xs font-medium ${ehHoje ? 'bg-red-600 text-white' : 'text-slate-700 dark:text-slate-200'}`}>{d.getDate()}</span>
+                <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium ${
+                  ehHoje ? 'bg-red-600 text-white' : ehSelecionado ? 'border-2 border-red-500 text-red-600 dark:text-red-400' : foraDoMes ? 'text-slate-300 dark:text-slate-600' : 'text-slate-700 dark:text-slate-200'
+                }`}>{d.getDate()}</span>
                 <span className="flex h-1.5 items-center gap-0.5">
-                  {lista.slice(0, 3).map((c, i) => <span key={i} className={`h-1 w-1 rounded-full ${c.origem === 'entrega' ? 'bg-amber-500' : c.importante ? 'bg-red-500' : 'bg-indigo-500'}`} />)}
+                  {lista.slice(0, 3).map((c, i) => <span key={i} className={`h-[5px] w-[5px] rounded-full ${foraDoMes ? 'opacity-30' : ''} ${c.origem === 'entrega' ? 'bg-amber-500' : c.origem === 'andamento' ? 'bg-blue-500' : c.importante ? 'bg-red-500' : 'bg-indigo-500'}`} />)}
                 </span>
               </button>
             );
@@ -411,7 +500,7 @@ function VisaoMes({ refMes, setRefMes, compromissos, parlamentares, onClicarDia,
       </div>
 
       {/* Computador: grade contínua, linhas finas, células altas (ver item 7) */}
-      <div className="mt-3 hidden overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800 sm:block">
+      <div className="mt-3 hidden overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 sm:block">
         <div className="grid grid-cols-7 border-b border-slate-200 dark:border-slate-800">
           {DIAS_SEMANA.map((d) => <div key={d} className="py-2 text-center text-xs font-medium text-slate-400">{d}</div>)}
         </div>
@@ -431,7 +520,11 @@ function VisaoMes({ refMes, setRefMes, compromissos, parlamentares, onClicarDia,
                 <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium ${ehHoje ? 'bg-red-600 text-white' : foraDoMes ? 'text-slate-300 dark:text-slate-600' : 'text-slate-600 dark:text-slate-300'}`}>{d.getDate()}</span>
                 <div className="flex w-full flex-col gap-0.5 overflow-hidden">
                   {lista.slice(0, 3).map((c) => <ChipCompromisso key={c.linkId} compromisso={c} parlamentares={parlamentares} />)}
-                  {lista.length > 3 && <span className="text-[11px] font-medium text-slate-400">+{lista.length - 3}</span>}
+                  {lista.length > 3 && (() => {
+                    const resto = lista.slice(3);
+                    const soAndamento = resto.every((c) => c.origem === 'andamento');
+                    return <span className="text-[11px] font-medium text-slate-400">+{resto.length} {soAndamento ? `andamento${resto.length === 1 ? '' : 's'}` : ''}</span>;
+                  })()}
                 </div>
               </button>
             );
@@ -518,9 +611,15 @@ function CartaoCompactoSemana({ compromisso: c, parlamentares }) {
   );
 }
 
-function VisaoLista({ compromissos, parlamentares, captacoes, esfera, updateCompromisso, removeCompromisso, addEvento }) {
+function VisaoLista({ compromissos, parlamentares, captacoes, esfera, updateCompromisso, removeCompromisso, addEvento, forcarAberto = false, resumo = null }) {
   const { proximos, anteriores } = useMemo(() => separarProximosEAnteriores(compromissos), [compromissos]);
-  const [mostrarAnteriores, setMostrarAnteriores] = useState(false);
+  const [mostrarAnteriores, setMostrarAnteriores] = useState(forcarAberto);
+
+  // Com parlamentar/busca ativos, o histórico completo já abre direto — "Ver anteriores"
+  // escondendo tudo passava a impressão de que não havia nada (ver item 5 do complemento).
+  useEffect(() => {
+    if (forcarAberto) setMostrarAnteriores(true);
+  }, [forcarAberto]);
 
   function agruparPorDia(lista) {
     const grupos = [];
@@ -542,6 +641,9 @@ function VisaoLista({ compromissos, parlamentares, captacoes, esfera, updateComp
 
   return (
     <div className="flex flex-col gap-4">
+      {resumo && (
+        <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-200">{resumo}</p>
+      )}
       {gruposProximos.map((g) => (
         <div key={g.chave}>
           <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">{dataLongaCapitalizada(`${g.chave}T12:00:00-03:00`)}</p>
