@@ -1,5 +1,5 @@
 import { NavLink, Link } from 'react-router-dom';
-import { LuHouse, LuLandmark, LuUsers, LuClipboardPlus, LuClock, LuTruck, LuSettings, LuArrowLeftRight, LuLogOut, LuBanknote } from 'react-icons/lu';
+import { LuHouse, LuLandmark, LuUsers, LuClipboardPlus, LuClock, LuTruck, LuSettings, LuArrowLeftRight, LuLogOut, LuBanknote, LuCalendarDays } from 'react-icons/lu';
 import { useAuthContext } from '../lib/auth.js';
 import { useQuarteis } from '../lib/data.js';
 import ThemeToggle from './ThemeToggle.jsx';
@@ -13,19 +13,22 @@ const TITULO_ESFERA = {
 // "Acesso restrito" (quartéis/militares/aprovação de contas) é dado global, administrado só
 // pela assessoria parlamentar — um militar nem vê o link no menu (a página em si também se
 // protege, ver Gerenciamento.jsx, caso alguém digite a URL direto).
-// Ordem pedida: Dashboard, Parlamentares, Stakeholders, Destinações, Entregas, Cadastrar
-// primeiro contato, Adicionar andamento, Acesso restrito.
+// Ordem pedida: Dashboard, Agenda (só assessoria), Parlamentares, Stakeholders, Destinações,
+// Entregas, Cadastrar primeiro contato, Adicionar andamento, Acesso restrito.
 export function buildNav(esfera, tipo) {
   const base = `/${esfera}`;
   const itens = [
     { to: base, label: 'Dashboard', icon: LuHouse, end: true },
+  ];
+  if (tipo === 'assessoria') itens.push({ to: `${base}/agenda`, label: 'Agenda', icon: LuCalendarDays });
+  itens.push(
     { to: `${base}/parlamentares`, label: 'Parlamentares', mobileLabel: 'Parlamento', icon: LuLandmark },
     { to: `${base}/stakeholders`, label: 'Stakeholders', icon: LuUsers },
     { to: `${base}/destinacoes`, label: 'Destinações', icon: LuBanknote },
     { to: `${base}/entregas`, label: 'Entregas', icon: LuTruck },
     { to: `${base}/cadastro`, label: 'Cadastrar primeiro contato', mobileLabel: 'Cadastrar', icon: LuClipboardPlus },
     { to: `${base}/andamentos`, label: 'Adicionar andamento', mobileLabel: 'Andamento', icon: LuClock },
-  ];
+  );
   if (tipo === 'assessoria') itens.push({ to: `${base}/gerenciamento`, label: 'Acesso restrito', icon: LuSettings });
   return itens;
 }

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
-  useQuarteis, useMilitares, useCaptacoes, useEventos, useEntregas, useParlamentaresGO, useStakeholders,
+  useQuarteis, useMilitares, useCaptacoes, useEventos, useEntregas, useParlamentaresGO, useStakeholders, useAgenda,
   filtrarParlamentaresPorEsfera, filtrarCaptacoesPorEsfera, anosLoaDisponiveis,
 } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
@@ -22,6 +22,8 @@ export default function Andamentos() {
   const { loading, captacoes: todasCaptacoes, updateCaptacao, removeCaptacao } = useCaptacoes();
   const { eventos, addEvento, updateEvento, removeEvento } = useEventos();
   const { entregas } = useEntregas();
+  const { agenda } = useAgenda();
+  const agendaDaEsfera = useMemo(() => (tipo === 'assessoria' ? agenda.filter((a) => a.esfera === esfera) : []), [agenda, esfera, tipo]);
   const { loading: loadingParlamentares, parlamentares: todosParlamentares } = useParlamentaresGO();
   const parlamentares = useMemo(() => filtrarParlamentaresPorEsfera(todosParlamentares, esfera), [todosParlamentares, esfera]);
   const captacoes = useMemo(() => filtrarCaptacoesPorEsfera(todasCaptacoes, todosParlamentares, esfera), [todasCaptacoes, todosParlamentares, esfera]);
@@ -88,6 +90,7 @@ export default function Andamentos() {
                 quartelFixoId={tipo === 'militar' ? quartelId : null}
                 esfera={esfera}
                 entregas={entregas}
+                agenda={agendaDaEsfera}
               />
             ))}
           </div>

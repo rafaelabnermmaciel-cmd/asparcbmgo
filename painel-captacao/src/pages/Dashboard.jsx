@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, LabelList } from 'recharts';
-import { LuBanknote, LuHandshake, LuTrophy, LuTriangleAlert, LuUsers, LuCalendarCheck, LuFlag, LuSnowflake, LuLandmark, LuRotateCw } from 'react-icons/lu';
-import { useCaptacoes, useQuarteis, useEventos, useParlamentaresGO, filtrarCaptacoesPorEsfera, linkParlamentarDaCaptacao, juntarPartes, anosLoaDisponiveis, totaisPorEtapaCaptacoes, STATUS_TERMINAL } from '../lib/data.js';
+import { LuBanknote, LuHandshake, LuTrophy, LuTriangleAlert, LuUsers, LuCalendarCheck, LuFlag, LuSnowflake, LuLandmark, LuRotateCw, LuCalendarDays } from 'react-icons/lu';
+import { useCaptacoes, useQuarteis, useEventos, useParlamentaresGO, useEntregas, useAgenda, compromissosUnificados, filtrarCaptacoesPorEsfera, linkParlamentarDaCaptacao, juntarPartes, anosLoaDisponiveis, totaisPorEtapaCaptacoes, STATUS_TERMINAL } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
 import { computeQuartelRanking, rankPorCaptacao, rankPorArticulacao } from '../lib/ranking.js';
 import { useTheme } from '../lib/theme.jsx';
 import { CATEGORICO } from '../lib/palette.js';
-import { statusBadgeClass, fmtRCompact } from '../components/CaptacaoForm.jsx';
+import { statusBadgeClass, fmtRCompact, btnGhost } from '../components/CaptacaoForm.jsx';
 import { AlertaParado, diasSemAndamento } from '../components/CaptacaoTimeline.jsx';
 import ScrollReveal from '../components/ScrollReveal.jsx';
 import StatCard from '../components/StatCard.jsx';
@@ -71,6 +71,8 @@ export default function Dashboard() {
   const { loading: loadingQuarteis, erro: erroQuarteis, quarteis, tentarDeNovo: tentarQuarteisDeNovo } = useQuarteis();
   const { loading: loadingParlamentares, parlamentares } = useParlamentaresGO();
   const { eventos } = useEventos();
+  const { loading: loadingEntregas, entregas } = useEntregas();
+  const { loading: loadingAgenda, agenda } = useAgenda();
   const { theme } = useTheme();
   const quartelDoMilitar = quarteis.find((q) => q.id === quartelId);
 
@@ -127,6 +129,14 @@ export default function Dashboard() {
         .sort((a, b) => b.dias - a.dias),
     [captacoesDoAno, eventos]
   );
+
+  // "Próximos compromissos" — só a assessoria vê (ver item 5 do complemento da Agenda); não
+  // depende do ano da LOA selecionado, é sempre "os 5 próximos" a partir de agora.
+  const agendaDaEsfera = useMemo(() => (!ehMilitar ? agenda.filter((a) => a.esfera === esfera) : []), [agenda, esfera, ehMilitar]);
+  const proximosCompromissos = useMemo(() => {
+    const agora = Date.now();
+    return compromissosUnificados(agendaDaEsfera, entregas).filter((c) => new Date(c.inicio).getTime() >= agora).slice(0, 5);
+  }, [agendaDaEsfera, entregas]);
 
   const corAzul = CATEGORICO[0][theme];
   const corAqua = CATEGORICO[2][theme];
@@ -247,6 +257,32 @@ export default function Dashboard() {
       {!ehMilitar && (
         <ScrollReveal delay={0.07} className="mt-2 text-xs text-slate-400">
           "Em articulação" e "Confirmado verbalmente" ainda não são oficiais. "Indicado pelo parlamentar" é só o que ele já oficializou — já inclui o "Efetivamente captado" (a parte que virou compra/obra/contrato). "Total solicitado" é tudo que foi pleiteado (menos o arquivado). Articulações e andamentos são da captação feita pelos quartéis.
+        </ScrollReveal>
+      )}
+
+      {!ehMilitar && !loadingAgenda && !loadingEntregas && proximosCompromissos.length > 0 && (
+        <ScrollReveal delay={0.08} className="mt-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-center justify-between gap-3">
+            <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+              <LuCalendarDays className="h-4 w-4 text-red-500" /> Próximos compromissos
+            </p>
+            <Link to={`/${esfera}/agenda`} className={btnGhost}>Ver agenda</Link>
+          </div>
+          <div className="mt-3 flex flex-col gap-2">
+            {proximosCompromissos.map((c) => (
+              <Link
+                key={c.linkId}
+                to={`/${esfera}/agenda?busca=${encodeURIComponent(c.titulo)}`}
+                className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 px-3 py-2 text-sm transition hover:border-red-300 dark:border-slate-800"
+              >
+                <span className="min-w-0 truncate text-slate-700 dark:text-slate-200">{c.titulo}</span>
+                <span className="shrink-0 text-xs text-slate-400">
+                  {new Date(c.inicio).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' })}
+                  {!c.diaInteiro && ` · ${new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }).format(new Date(c.inicio))}`}
+                </span>
+              </Link>
+            ))}
+          </div>
         </ScrollReveal>
       )}
 

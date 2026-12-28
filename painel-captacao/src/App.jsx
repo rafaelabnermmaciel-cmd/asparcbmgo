@@ -15,6 +15,7 @@ const Andamentos = lazy(() => import('./pages/Andamentos.jsx'));
 const Gerenciamento = lazy(() => import('./pages/Gerenciamento.jsx'));
 const Destinacoes = lazy(() => import('./pages/Destinacoes.jsx'));
 const Entregas = lazy(() => import('./pages/Entregas.jsx'));
+const Agenda = lazy(() => import('./pages/Agenda.jsx'));
 
 function AvisoNaoConfigurado() {
   return (
@@ -52,6 +53,7 @@ export default function App() {
             <Route path="andamentos" element={<Andamentos />} />
             <Route path="destinacoes" element={<Destinacoes />} />
             <Route path="entregas" element={<Entregas />} />
+            <Route path="agenda" element={<Agenda />} />
             <Route path="gerenciamento" element={<Gerenciamento />} />
           </Route>
         </Routes>

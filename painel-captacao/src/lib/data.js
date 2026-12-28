@@ -265,6 +265,204 @@ export function cidadeEntrega(e, quartel) {
   return e.local_cerimonia || quartel?.municipio || '';
 }
 
+// AGENDA ------------------------------------------------------------------------------------
+// Compromissos (reuniões, cerimônias, audiências...) — só a assessoria parlamentar vê e edita
+// (RLS já criada direto no Supabase). As tabelas "agenda" e "agenda_link" já existem no banco
+// (criadas por SQL, por fora deste arquivo) — aqui só lê/grava pelas colunas que já existem.
+export const TIPOS_AGENDA = ['Cerimônia', 'Reunião', 'Visita', 'Audiência', 'Prazo', 'Aniversário', 'Outro'];
+export const TEMAS_SUGERIDOS_AGENDA = ['Emendas', 'Legislativo'];
+
+function rowParaAgenda(row) {
+  return {
+    id: row.id,
+    titulo: row.titulo || '',
+    tipo: row.tipo || '',
+    tema: row.tema || '',
+    inicio: row.inicio,
+    fim: row.fim || null,
+    diaInteiro: row.dia_inteiro || false,
+    repeteTodoAno: row.repete_todo_ano || false,
+    local: row.local || '',
+    convidados: row.convidados || '',
+    observacoes: row.observacoes || '',
+    comissao: row.comissao || '',
+    proposicao: row.proposicao || '',
+    importante: row.importante || false,
+    esfera: row.esfera || 'federal',
+    parlamentaresKeys: row.parlamentares_keys || [],
+    captacoesIds: row.captacoes_ids || [],
+    criadoEm: row.criado_em,
+    atualizadoEm: row.atualizado_em,
+  };
+}
+
+const CAMPOS_TEXTO_AGENDA = ['titulo', 'tipo', 'tema', 'local', 'convidados', 'observacoes', 'comissao', 'proposicao', 'esfera'];
+const CAMPOS_ARRAY_AGENDA = ['parlamentaresKeys', 'captacoesIds'];
+const MAPA_AGENDA = {
+  titulo: 'titulo', tipo: 'tipo', tema: 'tema', inicio: 'inicio', fim: 'fim', diaInteiro: 'dia_inteiro',
+  repeteTodoAno: 'repete_todo_ano', local: 'local', convidados: 'convidados', observacoes: 'observacoes',
+  comissao: 'comissao', proposicao: 'proposicao', importante: 'importante', esfera: 'esfera',
+  parlamentaresKeys: 'parlamentares_keys', captacoesIds: 'captacoes_ids',
+};
+
+// Converte o payload em camelCase pras colunas certas — serve tanto pra gravar um compromisso
+// novo (manda tudo) quanto pra editar só alguns campos (manda só as chaves que vieram). Campo
+// de texto nunca vai nulo pro banco (coluna não aceita); os dois campos de lista (parlamentares
+// e destinações ligadas, ver complemento do pedido) nunca vão nulo também, só lista vazia.
+// "chave_importacao" nunca é mexida aqui, fica como o banco já deixou.
+function paraLinhaAgenda(f) {
+  const linha = {};
+  for (const [chaveJs, coluna] of Object.entries(MAPA_AGENDA)) {
+    if (!(chaveJs in f)) continue;
+    let valor = f[chaveJs];
+    if (CAMPOS_TEXTO_AGENDA.includes(chaveJs) && valor == null) valor = '';
+    if (CAMPOS_ARRAY_AGENDA.includes(chaveJs) && !Array.isArray(valor)) valor = [];
+    linha[coluna] = valor;
+  }
+  return linha;
+}
+
+// Resolve os nomes dos parlamentares ligados a um compromisso (agenda: lista de chaves
+// "casa:id" contra a bancada atual; entrega: nome já gravado literal na própria entrega, só
+// um). Usado pra mostrar etiquetas no cartão e montar a descrição do .ics (ver item 8).
+export function nomesCompromisso(c, parlamentares) {
+  if (c.origem === 'entrega') return c.parlamentaresNomesBrutos || [];
+  const porChave = new Map((parlamentares || []).map((p) => [`${p.casa}:${p.id}`, p]));
+  return (c.parlamentaresKeys || []).map((k) => porChave.get(k)?.nome).filter(Boolean);
+}
+
+// Resolve as captações (destinações) ligadas a um compromisso, pelos ids gravados em
+// captacoes_ids — contra a lista completa de captações (sem filtro de esfera), já que um
+// compromisso pode referenciar qualquer uma que o parlamentar ligado tenha.
+export function captacoesDoCompromisso(c, captacoes) {
+  const porId = new Map((captacoes || []).map((cc) => [cc.id, cc]));
+  return (c.captacoesIds || []).map((id) => porId.get(id)).filter(Boolean);
+}
+
+export function useAgenda() {
+  const [state, setState] = useState({ loading: true, erro: null, agenda: [] });
+
+  const recarregar = useCallback(async () => {
+    if (!supabaseConfigurado) { setState({ loading: false, erro: null, agenda: [] }); return; }
+    try {
+      const linhas = await fetchAllRows('agenda', 'inicio');
+      setState({ loading: false, erro: null, agenda: linhas.map(rowParaAgenda) });
+    } catch (err) {
+      console.warn('[data] falha ao carregar agenda:', err.message);
+      setState({ loading: false, erro: err.message || 'Falha ao carregar a agenda.', agenda: [] });
+    }
+  }, []);
+
+  useEffect(() => { recarregar(); }, [recarregar]);
+
+  const addCompromisso = useCallback(async (c) => {
+    const { data: inserido, error } = await supabase.from('agenda').insert(paraLinhaAgenda(c)).select().single();
+    if (error) throw new Error(error.message);
+    await recarregar();
+    return rowParaAgenda(inserido);
+  }, [recarregar]);
+
+  const updateCompromisso = useCallback(async (id, patch) => {
+    const { error } = await supabase.from('agenda').update(paraLinhaAgenda(patch)).eq('id', id);
+    if (error) throw new Error(error.message);
+    await recarregar();
+  }, [recarregar]);
+
+  const removeCompromisso = useCallback(async (id) => {
+    const { error } = await supabase.from('agenda').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+    await recarregar();
+  }, [recarregar]);
+
+  return { loading: state.loading, erro: state.erro, agenda: state.agenda, addCompromisso, updateCompromisso, removeCompromisso, tentarDeNovo: recarregar };
+}
+
+// Link de assinatura da agenda pelo celular — UMA linha só (id = true), que a assessoria só
+// pode ler e atualizar (nunca criar outra nem apagar — ver RLS já criada no Supabase). "Trocar
+// link" é só um UPDATE nessa linha com um código novo; o antigo para de valer na hora, porque
+// foi substituído (não existe coluna "ativo").
+export function useAgendaLink() {
+  const [state, setState] = useState({ loading: true, erro: null, link: null });
+
+  const recarregar = useCallback(async () => {
+    if (!supabaseConfigurado) { setState({ loading: false, erro: null, link: null }); return; }
+    try {
+      const { data, error } = await supabase.from('agenda_link').select('*').eq('id', true).maybeSingle();
+      if (error) throw error;
+      setState({ loading: false, erro: null, link: data });
+    } catch (err) {
+      console.warn('[data] falha ao carregar agenda_link:', err.message);
+      setState({ loading: false, erro: err.message || 'Falha ao carregar o link da agenda.', link: null });
+    }
+  }, []);
+
+  useEffect(() => { recarregar(); }, [recarregar]);
+
+  // 64 caracteres hexadecimais — duas vezes crypto.randomUUID() sem os hífens.
+  const trocarLink = useCallback(async () => {
+    const codigo = (crypto.randomUUID() + crypto.randomUUID()).replace(/-/g, '');
+    const { error } = await supabase.from('agenda_link').update({ codigo, criado_em: new Date().toISOString() }).eq('id', true);
+    if (error) throw new Error(error.message);
+    await recarregar();
+    return codigo;
+  }, [recarregar]);
+
+  return { loading: state.loading, erro: state.erro, link: state.link, trocarLink, tentarDeNovo: recarregar };
+}
+
+// Junta compromissos da agenda com as entregas que já têm data de cerimônia marcada — tudo
+// num só formato pra exibir no calendário, sem duplicar nada: a entrega continua existindo só
+// na tabela "entregas", isso aqui é só leitura (ver item 4 do pedido). "linkId" é o alvo
+// estável pra identificar o item (prefixado por origem, já que os dois têm "id" numérico).
+export function compromissosUnificados(agenda, entregas) {
+  const daAgenda = agenda.map((c) => ({
+    origem: 'agenda',
+    id: c.id,
+    linkId: `agenda-${c.id}`,
+    titulo: c.titulo,
+    tipo: c.tipo,
+    tema: c.tema,
+    inicio: c.inicio,
+    fim: c.fim,
+    diaInteiro: c.diaInteiro,
+    repeteTodoAno: c.repeteTodoAno,
+    importante: c.importante,
+    local: c.local,
+    convidados: c.convidados,
+    observacoes: c.observacoes,
+    comissao: c.comissao,
+    proposicao: c.proposicao,
+    esfera: c.esfera,
+    parlamentaresKeys: c.parlamentaresKeys || [],
+    captacoesIds: c.captacoesIds || [],
+  }));
+  const dasEntregas = entregas
+    .filter((e) => e.data_cerimonia)
+    .map((e) => ({
+      origem: 'entrega',
+      id: e.id,
+      linkId: `entrega-${e.id}`,
+      titulo: tituloEntrega(e),
+      tipo: 'Entrega',
+      tema: '',
+      inicio: `${e.data_cerimonia}T12:00:00-03:00`, // sem hora marcada — meio-dia só pra ordenar certo no dia
+      fim: null,
+      diaInteiro: true,
+      repeteTodoAno: false,
+      importante: false,
+      local: e.local_cerimonia || '',
+      convidados: '',
+      observacoes: e.observacoes || '',
+      comissao: '',
+      proposicao: '',
+      esfera: '',
+      parlamentaresKeys: e.parlamentar_key ? [e.parlamentar_key] : [],
+      parlamentaresNomesBrutos: e.parlamentar_nome ? [e.parlamentar_nome] : [],
+      captacoesIds: e.captacao_id ? [e.captacao_id] : [],
+    }));
+  return [...daAgenda, ...dasEntregas].sort((a, b) => a.inicio.localeCompare(b.inicio));
+}
+
 // Junta num só jeito de mostrar (lista de {nome, funcao}) a lista estruturada nova — gravada
 // como JSON dentro da própria coluna "participantes" que já existia, sem precisar de nenhuma
 // coluna nova no banco — com os campos antigos representante/comandante/participantes em

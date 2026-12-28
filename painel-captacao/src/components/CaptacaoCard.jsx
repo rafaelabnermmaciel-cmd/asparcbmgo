@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { LuPencil, LuTrash2, LuChevronDown, LuChevronUp, LuTruck } from 'react-icons/lu';
+import { LuPencil, LuTrash2, LuChevronDown, LuChevronUp, LuTruck, LuCalendarDays } from 'react-icons/lu';
 import { fmtR, statusBadgeClass, btnDanger, SeiBadge, EdicaoCaptacao } from './CaptacaoForm.jsx';
 import { LinhaDoTempo, MudarEtapaBotao, AlertaParado } from './CaptacaoTimeline.jsx';
 import { juntarPartes, tituloEntrega } from '../lib/data.js';
@@ -39,8 +39,10 @@ export default function CaptacaoCard({
   abertaInicial = false,
   esfera,
   entregas,
+  agenda,
 }) {
   const entregasLigadas = entregas?.filter((e) => e.captacao_id === c.id) || [];
+  const compromissosLigados = agenda?.filter((a) => a.captacoesIds?.includes(c.id)) || [];
   const [aberta, setAberta] = useState(abertaInicial);
   const [editando, setEditando] = useState(false);
 
@@ -140,6 +142,23 @@ export default function CaptacaoCard({
                   </div>
                 );
               })}
+            </div>
+          )}
+          {compromissosLigados.length > 0 && (
+            <div className={`mt-2 flex flex-col gap-1.5 rounded-lg p-2 ${ministerial ? 'bg-blue-950/40' : 'bg-slate-50 dark:bg-slate-800/60'}`}>
+              <p className={`flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide ${ministerial ? 'text-blue-200' : 'text-slate-400'}`}>
+                <LuCalendarDays className="h-3 w-3" /> Compromissos ligados
+              </p>
+              {compromissosLigados.map((a) => (
+                <div key={a.id} className={`flex flex-wrap items-center gap-2 text-xs ${ministerial ? 'text-blue-100' : 'text-slate-600 dark:text-slate-300'}`}>
+                  {esfera ? (
+                    <Link to={`/${esfera}/agenda?busca=${encodeURIComponent(a.titulo)}`} className={`font-medium hover:underline ${ministerial ? 'text-cyan-300' : 'text-red-600'}`}>{a.titulo}</Link>
+                  ) : (
+                    <span className="font-medium">{a.titulo}</span>
+                  )}
+                  <span className={ministerial ? 'text-blue-300' : 'text-slate-400'}>{new Date(a.inicio).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}</span>
+                </div>
+              ))}
             </div>
           )}
           {editando ? (

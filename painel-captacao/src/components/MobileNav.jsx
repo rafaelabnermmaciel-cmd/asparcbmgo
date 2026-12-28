@@ -9,6 +9,7 @@ import { useAuthContext } from '../lib/auth.js';
 // versão curta só pra essa barra.
 const MOBILE_LABEL = {
   Dashboard: 'Início',
+  Agenda: 'Agenda',
   Parlamentares: 'Parlamento',
   Stakeholders: 'Stakeholder',
   Destinações: 'Destinações',
@@ -44,8 +45,12 @@ export default function MobileNav({ esfera }) {
   const { tipo } = useAuthContext();
   const [abertoMais, setAbertoMais] = useState(false);
   const itens = buildNav(esfera, tipo);
-  const principais = itens.slice(0, PRINCIPAIS_NA_BARRA);
-  const resto = itens.slice(PRINCIPAIS_NA_BARRA);
+  // Agenda sempre fica dentro de "Mais" no celular, mesmo ficando logo abaixo de Dashboard no
+  // menu do computador (ver item 1 do pedido da Agenda).
+  const agendaItem = itens.find((i) => i.label === 'Agenda');
+  const outros = itens.filter((i) => i.label !== 'Agenda');
+  const principais = outros.slice(0, PRINCIPAIS_NA_BARRA);
+  const resto = agendaItem ? [...outros.slice(PRINCIPAIS_NA_BARRA), agendaItem] : outros.slice(PRINCIPAIS_NA_BARRA);
 
   return (
     <>

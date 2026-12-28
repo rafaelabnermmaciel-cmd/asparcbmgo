@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
-import { LuBanknote, LuUserRound, LuPencil, LuTrash2, LuInstagram, LuTriangleAlert, LuArrowUpRight, LuLandmark } from 'react-icons/lu';
-import { useParlamentaresGO, useResultadosEleitorais, useComissoesGO, useStakeholders, useAssessores, useQuarteis, useMilitares, useCaptacoes, useEventos, useEntregas, tituloEntrega, initials, esferaDoCasa, STATUS_CAPTACAO } from '../lib/data.js';
+import { LuBanknote, LuUserRound, LuPencil, LuTrash2, LuInstagram, LuTriangleAlert, LuArrowUpRight, LuLandmark, LuCalendarDays, LuPlus } from 'react-icons/lu';
+import { useParlamentaresGO, useResultadosEleitorais, useComissoesGO, useStakeholders, useAssessores, useQuarteis, useMilitares, useCaptacoes, useEventos, useEntregas, useAgenda, compromissosUnificados, tituloEntrega, initials, esferaDoCasa, STATUS_CAPTACAO } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
 import ScrollReveal from '../components/ScrollReveal.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import { inputClass, labelClass, btnPrimary, btnGhost, btnDanger, CopyButton, SeiBadge } from '../components/CaptacaoForm.jsx';
 import { FormularioStakeholder } from '../components/StakeholderForm.jsx';
+import { FormularioAgenda, agendaVazia } from '../components/AgendaForm.jsx';
 import CaptacaoCard from '../components/CaptacaoCard.jsx';
+import CompromissoCard from '../components/CompromissoCard.jsx';
 
 function InfoRow({ label, value, copyable }) {
   return (
@@ -262,6 +264,20 @@ export default function ParlamentarPerfil() {
     () => entregas.filter((e) => e.parlamentar_key === parlamentarKey).sort((a, b) => (b.criado_em || '').localeCompare(a.criado_em || '')),
     [entregas, parlamentarKey]
   );
+  const { agenda, addCompromisso, updateCompromisso, removeCompromisso } = useAgenda();
+  const agendaDaEsfera = useMemo(() => (ehAssessoria ? agenda.filter((a) => a.esfera === esfera) : []), [agenda, esfera, ehAssessoria]);
+  const compromissosDoParlamentar = useMemo(
+    () => compromissosUnificados(agendaDaEsfera, entregasDoParlamentar).filter((c) => c.parlamentaresKeys?.includes(parlamentarKey)),
+    [agendaDaEsfera, entregasDoParlamentar, parlamentarKey]
+  );
+  const agora = Date.now();
+  const proximosCompromissos = useMemo(() => compromissosDoParlamentar.filter((c) => new Date(c.inicio).getTime() >= agora), [compromissosDoParlamentar, agora]);
+  const anterioresCompromissos = useMemo(
+    () => compromissosDoParlamentar.filter((c) => new Date(c.inicio).getTime() < agora).slice().reverse(),
+    [compromissosDoParlamentar, agora]
+  );
+  const [mostrarNovoCompromisso, setMostrarNovoCompromisso] = useState(false);
+  const [mostrarAnteriores, setMostrarAnteriores] = useState(false);
 
   // Veio de um link de destinação (Dashboard/Destinações) — rola até o cartão certo assim que
   // ele existir na página (dados e fotos carregados), com um destaque temporário, e só uma vez
@@ -502,6 +518,7 @@ export default function ParlamentarPerfil() {
                 abertaInicial={capIdNaUrl === c.id}
                 esfera={esfera}
                 entregas={entregas}
+                agenda={agendaDaEsfera}
               />
             ))}
           </div>
@@ -509,6 +526,55 @@ export default function ParlamentarPerfil() {
           <p className="mt-2 text-xs text-slate-400">Nenhuma captação cadastrada com este parlamentar ainda.</p>
         )}
       </ScrollReveal>
+
+      {ehAssessoria && (
+        <ScrollReveal delay={0.22} className="mt-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-center justify-between gap-3">
+            <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+              <LuCalendarDays className="h-4 w-4 text-red-500" /> Agenda
+            </p>
+            <button type="button" onClick={() => setMostrarNovoCompromisso((v) => !v)} className="flex items-center gap-1 text-xs font-medium text-red-600 hover:underline">
+              <LuPlus className="h-3.5 w-3.5" /> Novo compromisso
+            </button>
+          </div>
+
+          {mostrarNovoCompromisso && (
+            <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900/40">
+              <FormularioAgenda
+                inicial={agendaVazia(esfera, new Date().toISOString().slice(0, 10), parlamentarKey)}
+                parlamentares={parlamentares}
+                captacoes={captacoes}
+                textoBotao="Cadastrar"
+                onCancelar={() => setMostrarNovoCompromisso(false)}
+                onSalvar={async (payload) => { await addCompromisso(payload); setMostrarNovoCompromisso(false); }}
+              />
+            </div>
+          )}
+
+          {proximosCompromissos.length > 0 && (
+            <div className="mt-3 flex flex-col gap-2">
+              {proximosCompromissos.map((c) => (
+                <CompromissoCard key={c.linkId} compromisso={c} parlamentares={parlamentares} captacoes={captacoes} esfera={esfera} updateCompromisso={updateCompromisso} removeCompromisso={removeCompromisso} addEvento={addEvento} />
+              ))}
+            </div>
+          )}
+
+          {anterioresCompromissos.length > 0 && (
+            <div className="mt-3">
+              <button type="button" onClick={() => setMostrarAnteriores((v) => !v)} className="text-xs font-medium text-slate-400 hover:text-red-600">
+                {mostrarAnteriores ? '− Esconder' : `+ Ver ${anterioresCompromissos.length} anterior(es)`}
+              </button>
+              {mostrarAnteriores && (
+                <div className="mt-2 flex flex-col gap-2">
+                  {anterioresCompromissos.map((c) => (
+                    <CompromissoCard key={c.linkId} compromisso={c} parlamentares={parlamentares} captacoes={captacoes} esfera={esfera} updateCompromisso={updateCompromisso} removeCompromisso={removeCompromisso} addEvento={addEvento} />
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </ScrollReveal>
+      )}
 
       {entregasDoParlamentar.length > 0 && (
         <ScrollReveal delay={0.24} className="mt-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
