@@ -265,17 +265,34 @@ export default function Entregas() {
   const anosDisponiveis = useMemo(() => [...new Set(entregas.map((e) => e.ano_loa).filter(Boolean))].sort((a, b) => a - b), [entregas]);
 
   const ORDEM_SITUACAO = SITUACOES_ENTREGA; // Pendente, Planejada, Realizada
+  // Dentro de cada situação, a ordem certa não é "criado em" (isso jogava entrega de 11/2026
+  // depois da de 05/2025): realizada pela data da cerimônia, mais recente primeiro; planejada
+  // pela data prevista, mais próxima primeiro; pendente por ano da LOA e depois pelo nome do
+  // parlamentar. Sem data, vai pro fim do grupo.
+  function compararEntregas(a, b) {
+    const porSituacao = ORDEM_SITUACAO.indexOf(a.situacao) - ORDEM_SITUACAO.indexOf(b.situacao);
+    if (porSituacao !== 0) return porSituacao;
+    if (a.situacao === 'Realizada') {
+      if (!a.data_cerimonia || !b.data_cerimonia) return (!a.data_cerimonia ? 1 : 0) - (!b.data_cerimonia ? 1 : 0);
+      return b.data_cerimonia.localeCompare(a.data_cerimonia);
+    }
+    if (a.situacao === 'Planejada') {
+      if (!a.data_chegada || !b.data_chegada) return (!a.data_chegada ? 1 : 0) - (!b.data_chegada ? 1 : 0);
+      return a.data_chegada.localeCompare(b.data_chegada);
+    }
+    const porAno = (a.ano_loa || 0) - (b.ano_loa || 0);
+    if (porAno !== 0) return porAno;
+    return (a.parlamentar_nome || '').localeCompare(b.parlamentar_nome || '');
+  }
+
   const filtradas = useMemo(() => {
     const term = busca.trim().toLowerCase();
     return entregas
       .filter((e) => anoFiltro === 'todos' || String(e.ano_loa) === anoFiltro)
       .filter((e) => situacaoFiltro === 'todas' || e.situacao === situacaoFiltro)
       .filter((e) => !term || (e.parlamentar_nome || '').toLowerCase().includes(term) || (e.objeto || '').toLowerCase().includes(term) || (e.prefixo || '').toLowerCase().includes(term))
-      .sort((a, b) => {
-        const porSituacao = ORDEM_SITUACAO.indexOf(a.situacao) - ORDEM_SITUACAO.indexOf(b.situacao);
-        if (porSituacao !== 0) return porSituacao;
-        return (b.criado_em || '').localeCompare(a.criado_em || '');
-      });
+      .sort(compararEntregas);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entregas, anoFiltro, situacaoFiltro, busca]);
 
   const contadores = useMemo(() => {

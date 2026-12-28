@@ -2,6 +2,7 @@ import { Suspense, lazy } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import { LuTriangleAlert } from 'react-icons/lu';
 import EsferaLayout from './components/EsferaLayout.jsx';
+import ErrorBoundary from './components/ErrorBoundary.jsx';
 import { supabaseConfigurado } from './lib/supabase.js';
 
 const SeletorEsfera = lazy(() => import('./pages/SeletorEsfera.jsx'));
@@ -38,21 +39,23 @@ export default function App() {
   }
 
   return (
-    <Suspense fallback={null}>
-      <Routes>
-        <Route path="/" element={<SeletorEsfera />} />
-        <Route path="/:esfera" element={<EsferaLayout />}>
-          <Route index element={<Dashboard />} />
-          <Route path="parlamentares" element={<Parlamentares />} />
-          <Route path="parlamentares/:casa/:id" element={<ParlamentarPerfil />} />
-          <Route path="stakeholders" element={<Stakeholders />} />
-          <Route path="cadastro" element={<Cadastro />} />
-          <Route path="andamentos" element={<Andamentos />} />
-          <Route path="destinacoes" element={<Destinacoes />} />
-          <Route path="entregas" element={<Entregas />} />
-          <Route path="gerenciamento" element={<Gerenciamento />} />
-        </Route>
-      </Routes>
-    </Suspense>
+    <ErrorBoundary>
+      <Suspense fallback={null}>
+        <Routes>
+          <Route path="/" element={<SeletorEsfera />} />
+          <Route path="/:esfera" element={<EsferaLayout />}>
+            <Route index element={<Dashboard />} />
+            <Route path="parlamentares" element={<Parlamentares />} />
+            <Route path="parlamentares/:casa/:id" element={<ParlamentarPerfil />} />
+            <Route path="stakeholders" element={<Stakeholders />} />
+            <Route path="cadastro" element={<Cadastro />} />
+            <Route path="andamentos" element={<Andamentos />} />
+            <Route path="destinacoes" element={<Destinacoes />} />
+            <Route path="entregas" element={<Entregas />} />
+            <Route path="gerenciamento" element={<Gerenciamento />} />
+          </Route>
+        </Routes>
+      </Suspense>
+    </ErrorBoundary>
   );
 }

@@ -93,9 +93,9 @@ const COR_REGUA = {
 
 // Régua com as 4 etapas — a atual destacada, as outras apagadas. Arquivado fica fora da régua
 // (é um desfecho, não um degrau do funil).
-function ReguaEtapas({ status }) {
+function ReguaEtapas({ status, claro }) {
   if (status === ETAPA_ARQUIVADO) {
-    return <p className="text-xs font-medium text-slate-400">Arquivado — não vai destinar.</p>;
+    return <p className={`text-xs font-medium ${claro ? 'text-blue-200' : 'text-slate-400'}`}>Arquivado — não vai destinar.</p>;
   }
   const indiceAtual = ETAPAS_CAPTACAO.findIndex((e) => e.valor === status);
   return (
@@ -113,7 +113,7 @@ function ReguaEtapas({ status }) {
           </div>
         );
       })}
-      <span className="ml-2 shrink-0 text-[11px] font-medium text-slate-500 dark:text-slate-400">{status}</span>
+      <span className={`ml-2 shrink-0 text-[11px] font-medium ${claro ? 'text-blue-100' : 'text-slate-500 dark:text-slate-400'}`}>{status}</span>
     </div>
   );
 }
@@ -135,7 +135,7 @@ function AnexosEvento({ anexos }) {
 // destinações, ficha do parlamentar, Adicionar andamento) e dentro da própria linha do tempo —
 // sempre a mesma lógica: escolhe a etapa nova, confirma data/descrição, grava a etapa E um
 // andamento registrando a mudança (nunca uma sem a outra).
-export function MudarEtapaBotao({ captacao, onMudarStatus, addEvento, compact }) {
+export function MudarEtapaBotao({ captacao, onMudarStatus, addEvento, compact, claro }) {
   const [trocaEtapa, setTrocaEtapa] = useState(null);
   const [mudandoEtapa, setMudandoEtapa] = useState(false);
 
@@ -163,17 +163,18 @@ export function MudarEtapaBotao({ captacao, onMudarStatus, addEvento, compact })
     }
   }
 
+  const btnGhostClaro = 'rounded-lg border border-blue-300/60 px-3 py-1.5 text-xs font-medium text-blue-100 transition hover:border-cyan-300 hover:text-cyan-300';
   return (
-    <div className={compact ? '' : 'mt-3 rounded-xl border border-slate-100 p-3 dark:border-slate-800'}>
+    <div className={compact ? '' : `mt-3 rounded-xl border p-3 ${claro ? 'border-blue-800' : 'border-slate-100 dark:border-slate-800'}`}>
       {!compact && (
         <>
-          <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">Mudar etapa</p>
-          <p className="mt-0.5 text-[11px] text-slate-400">Só muda manualmente, aqui — nenhuma importação ou ofício muda sozinho. Dá pra voltar etapa também.</p>
+          <p className={`text-xs font-semibold ${claro ? 'text-blue-100' : 'text-slate-600 dark:text-slate-300'}`}>Mudar etapa</p>
+          <p className={`mt-0.5 text-[11px] ${claro ? 'text-blue-300' : 'text-slate-400'}`}>Só muda manualmente, aqui — nenhuma importação ou ofício muda sozinho. Dá pra voltar etapa também.</p>
         </>
       )}
       <div className={compact ? 'flex flex-wrap items-center gap-1.5' : 'mt-2 flex flex-wrap gap-1.5'}>
         {compact && (
-          <button type="button" onClick={() => setTrocaEtapa((t) => (t ? null : { etapa: '', data: hoje(), descricao: '' }))} className={`flex items-center gap-1 ${btnGhost}`}>
+          <button type="button" onClick={() => setTrocaEtapa((t) => (t ? null : { etapa: '', data: hoje(), descricao: '' }))} className={`flex items-center gap-1 ${claro ? btnGhostClaro : btnGhost}`}>
             <LuArrowRightLeft className="h-3 w-3" /> Mudar etapa
           </button>
         )}
@@ -184,23 +185,23 @@ export function MudarEtapaBotao({ captacao, onMudarStatus, addEvento, compact })
         ))}
       </div>
       {trocaEtapa?.etapa && (
-        <div className="mt-3 rounded-lg bg-slate-50 p-3 dark:bg-slate-800/60">
-          <p className="text-xs text-slate-600 dark:text-slate-300">Mudar para <span className="font-semibold">"{trocaEtapa.etapa}"</span>:</p>
+        <div className={`mt-3 rounded-lg p-3 ${claro ? 'bg-blue-950/40' : 'bg-slate-50 dark:bg-slate-800/60'}`}>
+          <p className={`text-xs ${claro ? 'text-blue-100' : 'text-slate-600 dark:text-slate-300'}`}>Mudar para <span className="font-semibold">"{trocaEtapa.etapa}"</span>:</p>
           <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div>
-              <p className={labelClass}>Data</p>
+              <p className={claro ? 'text-[11px] font-medium uppercase tracking-wide text-blue-200' : labelClass}>Data</p>
               <input type="date" className={inputClass} value={trocaEtapa.data} onChange={(e) => setTrocaEtapa((p) => ({ ...p, data: e.target.value }))} />
             </div>
             <div className="sm:col-span-2">
-              <p className={labelClass}>Descrição</p>
+              <p className={claro ? 'text-[11px] font-medium uppercase tracking-wide text-blue-200' : labelClass}>Descrição</p>
               <textarea rows={2} className={inputClass} value={trocaEtapa.descricao} onChange={(e) => setTrocaEtapa((p) => ({ ...p, descricao: e.target.value }))} />
             </div>
           </div>
           <div className="mt-2 flex gap-2">
-            <button type="button" disabled={mudandoEtapa} onClick={confirmarTrocaEtapa} className={`flex items-center gap-1 ${btnGhost}`}>
+            <button type="button" disabled={mudandoEtapa} onClick={confirmarTrocaEtapa} className={`flex items-center gap-1 ${claro ? btnGhostClaro : btnGhost}`}>
               <LuArrowRightLeft className="h-3.5 w-3.5" /> {mudandoEtapa ? 'Mudando...' : 'Confirmar mudança'}
             </button>
-            <button type="button" onClick={() => setTrocaEtapa(null)} className="text-xs font-medium text-slate-400 hover:text-slate-600">Cancelar</button>
+            <button type="button" onClick={() => setTrocaEtapa(null)} className={`text-xs font-medium ${claro ? 'text-blue-300 hover:text-blue-100' : 'text-slate-400 hover:text-slate-600'}`}>Cancelar</button>
           </div>
         </div>
       )}
@@ -213,7 +214,7 @@ export function MudarEtapaBotao({ captacao, onMudarStatus, addEvento, compact })
 // registrar um novo, e "Mudar etapa" pra avançar (ou voltar) na régua — as duas coisas são
 // independentes: lançar um andamento nunca muda a etapa sozinho, e mudar de etapa sempre
 // lança um andamento registrando isso. Toda captação nasce "Em articulação".
-export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, removeEvento, onMudarStatus, parlamentares, addStakeholder }) {
+export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, removeEvento, onMudarStatus, parlamentares, addStakeholder, claro }) {
   const doCaptacao = useMemo(
     () => eventos.filter((e) => e.captacao_id === captacao.id).slice().sort((a, b) => {
       const porData = a.data.localeCompare(b.data);
@@ -293,15 +294,15 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, remov
   }
 
   return (
-    <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
-      <ReguaEtapas status={captacao.status} />
+    <div className={`mt-3 border-t pt-3 ${claro ? 'border-blue-800' : 'border-slate-100 dark:border-slate-800'}`}>
+      <ReguaEtapas status={captacao.status} claro={claro} />
 
-      <p className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+      <p className={`mt-3 flex items-center gap-1.5 text-xs font-semibold ${claro ? 'text-blue-100' : 'text-slate-600 dark:text-slate-300'}`}>
         <LuClock className="h-3.5 w-3.5" /> Linha do tempo
       </p>
 
       {doCaptacao.length > 0 ? (
-        <ol className="mt-2 flex flex-col gap-2 border-l-2 border-slate-100 pl-3 dark:border-slate-800">
+        <ol className={`mt-2 flex flex-col gap-2 border-l-2 pl-3 ${claro ? 'border-blue-800' : 'border-slate-100 dark:border-slate-800'}`}>
           {doCaptacao.map((e) => {
             const cor = corEtapa(e.etapa);
             if (editandoId === e.id) {
@@ -345,18 +346,18 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, remov
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <p className="text-[11px] font-medium text-slate-400">{new Date(`${e.data}T00:00:00`).toLocaleDateString('pt-BR')}</p>
+                      <p className={`text-[11px] font-medium ${claro ? 'text-blue-200' : 'text-slate-400'}`}>{new Date(`${e.data}T00:00:00`).toLocaleDateString('pt-BR')}</p>
                       {e.etapa && <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${cor.fundo} ${cor.texto}`}>{e.etapa}</span>}
                     </div>
-                    <p className="text-sm text-slate-700 dark:text-slate-200">{e.descricao}</p>
-                    {e.presentes && <p className="mt-0.5 text-[11px] text-slate-400">Presentes: {e.presentes}</p>}
+                    <p className={`text-sm ${claro ? 'text-blue-50' : 'text-slate-700 dark:text-slate-200'}`}>{e.descricao}</p>
+                    {e.presentes && <p className={`mt-0.5 text-[11px] ${claro ? 'text-blue-200' : 'text-slate-400'}`}>Presentes: {e.presentes}</p>}
                     <AnexosEvento anexos={e.anexos} />
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    <button type="button" onClick={() => abrirEdicao(e)} className="text-slate-300 hover:text-red-600" aria-label="Editar andamento">
+                    <button type="button" onClick={() => abrirEdicao(e)} className={claro ? 'text-blue-300 hover:text-cyan-300' : 'text-slate-300 hover:text-red-600'} aria-label="Editar andamento">
                       <LuPencil className="h-3.5 w-3.5" />
                     </button>
-                    <button type="button" onClick={() => excluir(e.id)} className="text-slate-300 hover:text-red-600" aria-label="Remover andamento">
+                    <button type="button" onClick={() => excluir(e.id)} className={claro ? 'text-blue-300 hover:text-cyan-300' : 'text-slate-300 hover:text-red-600'} aria-label="Remover andamento">
                       <LuTrash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
@@ -366,20 +367,20 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, remov
           })}
         </ol>
       ) : (
-        <p className="mt-1 text-xs text-slate-400">Nenhum andamento registrado ainda.</p>
+        <p className={`mt-1 text-xs ${claro ? 'text-blue-200' : 'text-slate-400'}`}>Nenhum andamento registrado ainda.</p>
       )}
 
       {terminal && (
-        <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
+        <p className={`mt-3 rounded-lg px-3 py-2 text-xs ${claro ? 'bg-blue-950/40 text-blue-100' : 'bg-slate-50 text-slate-500 dark:bg-slate-800/60 dark:text-slate-400'}`}>
           Arquivada — não vai destinar. Pode mudar a etapa de novo a qualquer momento, logo abaixo.
         </p>
       )}
 
       {!terminal && (
         <>
-          <div className="mt-4 rounded-xl border border-slate-100 p-3 dark:border-slate-800">
-            <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">Adicionar andamento</p>
-            <p className="mt-0.5 text-[11px] text-slate-400">Um andamento é só um registro na linha do tempo (reunião, visita, ofício...) — não muda a etapa da captação sozinho. Pra mudar a etapa, use "Mudar etapa" logo abaixo.</p>
+          <div className={`mt-4 rounded-xl border p-3 ${claro ? 'border-blue-800' : 'border-slate-100 dark:border-slate-800'}`}>
+            <p className={`text-xs font-semibold ${claro ? 'text-blue-100' : 'text-slate-600 dark:text-slate-300'}`}>Adicionar andamento</p>
+            <p className={`mt-0.5 text-[11px] ${claro ? 'text-blue-300' : 'text-slate-400'}`}>Um andamento é só um registro na linha do tempo (reunião, visita, ofício...) — não muda a etapa da captação sozinho. Pra mudar a etapa, use "Mudar etapa" logo abaixo.</p>
             <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
               <div>
                 <p className={labelClass}>Data</p>
@@ -420,7 +421,7 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, remov
                 </div>
               )}
             </div>
-            <button type="button" disabled={salvando} onClick={registrar} className={`mt-3 flex items-center gap-1 ${btnGhost}`}>
+            <button type="button" disabled={salvando} onClick={registrar} className={`mt-3 flex items-center gap-1 ${claro ? 'rounded-lg border border-blue-300/60 px-3 py-1.5 text-xs font-medium text-blue-100 transition hover:border-cyan-300 hover:text-cyan-300' : btnGhost}`}>
               <LuPlus className="h-3.5 w-3.5" /> {salvando ? 'Registrando...' : 'Registrar andamento'}
             </button>
             {erro && <p className="mt-1 flex items-center gap-1 text-xs text-red-600"><LuTriangleAlert className="h-3 w-3" /> {erro}</p>}
@@ -428,7 +429,7 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, remov
         </>
       )}
 
-      <MudarEtapaBotao captacao={captacao} onMudarStatus={onMudarStatus} addEvento={addEvento} />
+      <MudarEtapaBotao captacao={captacao} onMudarStatus={onMudarStatus} addEvento={addEvento} claro={claro} />
     </div>
   );
 }

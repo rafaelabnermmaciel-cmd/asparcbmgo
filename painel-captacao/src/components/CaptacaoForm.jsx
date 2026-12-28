@@ -25,15 +25,16 @@ export function fmtRCompact(v) {
   return fmtR(v);
 }
 
-// Botão "copiar" reaproveitado em qualquer campo copiável (telefone, processo SEI...).
-export function CopyButton({ value }) {
+// Botão "copiar" reaproveitado em qualquer campo copiável (telefone, processo SEI...). `claro`
+// é pra quando o fundo em volta é escuro (ex: cartão de destinação ministerial).
+export function CopyButton({ value, claro }) {
   const [copiado, setCopiado] = useState(false);
   if (!value) return null;
   return (
     <button
       type="button"
       onClick={() => { navigator.clipboard?.writeText(value); setCopiado(true); setTimeout(() => setCopiado(false), 1500); }}
-      className="ml-1.5 rounded px-1 text-[10px] font-medium text-red-500 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-500/10"
+      className={`ml-1.5 rounded px-1 text-[10px] font-medium ${claro ? 'text-cyan-300 hover:bg-white/10' : 'text-red-500 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-500/10'}`}
     >
       {copiado ? '✓ copiado' : 'copiar'}
     </button>
@@ -42,11 +43,11 @@ export function CopyButton({ value }) {
 
 // "SEI nº ..." com botão de copiar — usado no cartão de captação e no de entrega. Não aparece
 // quando vazio.
-export function SeiBadge({ processoSei }) {
+export function SeiBadge({ processoSei, claro }) {
   if (!processoSei) return null;
   return (
-    <span className="inline-flex items-center rounded-full border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-500 dark:border-slate-700 dark:text-slate-400">
-      SEI nº {processoSei}<CopyButton value={processoSei} />
+    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${claro ? 'border-blue-300/60 text-blue-100' : 'border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400'}`}>
+      SEI nº {processoSei}<CopyButton value={processoSei} claro={claro} />
     </span>
   );
 }

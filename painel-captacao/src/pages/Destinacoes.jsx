@@ -66,8 +66,10 @@ export default function Destinacoes() {
   }, [itensDaEsfera, anoSelecionado, origemFiltro, busca]);
 
   // Soma tudo que está na lista (respeita o filtro de origem escolhido acima) — ministerial
-  // entra na soma quando ele aparece na lista (ver item 5 do pedido).
+  // entra na soma de "Total solicitado" e "Efetivamente captado" (ver item 5 do pedido), mas
+  // sai da soma de "Indicado pelo parlamentar" — esse cartão é só da captação parlamentar.
   const totais = useMemo(() => totaisPorEtapaCaptacoes(baseFiltradas), [baseFiltradas]);
+  const totaisParlamentar = useMemo(() => totaisPorEtapaCaptacoes(baseFiltradas.filter((c) => c.origem !== 'Ministerial')), [baseFiltradas]);
 
   const filtradas = useMemo(() => {
     if (etapaFiltro === 'todos') return baseFiltradas;
@@ -128,8 +130,8 @@ export default function Destinacoes() {
       <ScrollReveal delay={0.06} className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard onClick={() => setEtapaFiltro('Em articulação')} active={etapaFiltro === 'Em articulação'} dense valueSize="text-2xl" label="Em articulação" value={fmtRCompact(totais.emArticulacao)} icon={<LuHandshake />} accent="indigo" />
         <StatCard onClick={() => setEtapaFiltro('Confirmado verbalmente')} active={etapaFiltro === 'Confirmado verbalmente'} dense valueSize="text-2xl" label="Confirmado verbalmente" value={fmtRCompact(totais.confirmadoVerbal)} icon={<LuFlag />} accent="amber" />
-        <StatCard onClick={() => setEtapaFiltro('Indicado pelo parlamentar')} active={etapaFiltro === 'Indicado pelo parlamentar'} dense valueSize="text-2xl" label="Indicado pelo parlamentar" value={fmtRCompact(totais.indicado)} icon={<LuTrophy />} accent="emerald" />
-        <StatCard onClick={() => setEtapaFiltro('Efetivamente captado')} active={etapaFiltro === 'Efetivamente captado'} dense valueSize="text-2xl" label="Efetivamente captado" value={fmtRCompact(totais.captado)} sub="já incluído no indicado" icon={<LuTrophy />} accent="emerald" />
+        <StatCard onClick={() => setEtapaFiltro('Indicado pelo parlamentar')} active={etapaFiltro === 'Indicado pelo parlamentar'} dense valueSize="text-2xl" label="Indicado pelo parlamentar" value={fmtRCompact(totaisParlamentar.indicado)} sub={totaisParlamentar.contingenciado > 0 ? `${fmtRCompact(totaisParlamentar.contingenciado)} contingenciado` : undefined} icon={<LuTrophy />} accent="emerald" />
+        <StatCard onClick={() => setEtapaFiltro('Efetivamente captado')} active={etapaFiltro === 'Efetivamente captado'} dense valueSize="text-2xl" label="Efetivamente captado" value={fmtRCompact(totais.captado)} sub={origemFiltro === 'Parlamentar' ? 'já incluído no indicado' : 'parlamentar + ministério'} icon={<LuTrophy />} accent="emerald" />
       </ScrollReveal>
       {totais.arquivadoQtd > 0 && (
         <p className="mt-2 text-xs text-slate-400">Arquivado: {totais.arquivadoQtd} ({fmtRCompact(totais.arquivadoValor)}) — não vai destinar.</p>

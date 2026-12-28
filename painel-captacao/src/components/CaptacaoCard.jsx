@@ -44,7 +44,11 @@ export default function CaptacaoCard({
   const [aberta, setAberta] = useState(abertaInicial);
   const [editando, setEditando] = useState(false);
 
-  const quemOuOrgao = c.origem === 'Ministerial' ? c.orgao || 'Órgão não informado' : c.parlamentarNome;
+  // Destinação ministerial ganha uma caixa azul-escura pra se destacar na lista — ver item 1a
+  // do pedido. "claro" é repassado pros componentes reaproveitados (SEI, copiar, Mudar etapa,
+  // linha do tempo) pra manter o texto legível em cima do fundo escuro.
+  const ministerial = c.origem === 'Ministerial';
+  const quemOuOrgao = ministerial ? c.orgao || 'Órgão não informado' : c.parlamentarNome;
   const local = c.quartelNome || c.municipio;
 
   async function excluir() {
@@ -65,19 +69,26 @@ export default function CaptacaoCard({
   }
 
   return (
-    <div id={domId} className={`rounded-xl border border-slate-100 transition dark:border-slate-800 ${destaque ? 'ring-2 ring-red-400 ring-offset-2 dark:ring-offset-slate-950' : ''}`}>
+    <div
+      id={domId}
+      className={`rounded-xl border transition ${
+        ministerial
+          ? 'border-blue-900 bg-[#0f1f3d] dark:border-blue-500/60 dark:bg-[#15296b] dark:ring-1 dark:ring-blue-500/40'
+          : 'border-slate-100 dark:border-slate-800'
+      } ${destaque ? 'ring-2 ring-red-400 ring-offset-2 dark:ring-offset-slate-950' : ''}`}
+    >
       <div className="flex w-full flex-wrap items-start justify-between gap-2 p-3">
         <div className="min-w-0 flex-1 cursor-pointer" onClick={() => { setAberta((v) => !v); setEditando(false); }}>
-          <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
-            {juntarPartes([c.objeto, local])} {c.anoLoa && <span className="font-normal text-slate-400">· LOA {c.anoLoa}</span>}
+          <p className={`text-sm font-medium ${ministerial ? 'text-white' : 'text-slate-800 dark:text-slate-100'}`}>
+            {juntarPartes([c.objeto, local])} {c.anoLoa && <span className={`font-normal ${ministerial ? 'text-blue-200' : 'text-slate-400'}`}>· LOA {c.anoLoa}</span>}
           </p>
-          <p className="mt-0.5 text-xs text-slate-500">
+          <p className={`mt-0.5 text-xs ${ministerial ? 'text-blue-100' : 'text-slate-500'}`}>
             {juntarPartes([mostrarParlamentar ? quemOuOrgao : null, valorLabel(c)])}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          <MudarEtapaBotao compact captacao={c} onMudarStatus={(status) => updateCaptacao(c.id, { status })} addEvento={addEvento} />
-          <button type="button" onClick={() => setAberta((v) => !v)} className="text-slate-400">
+          <MudarEtapaBotao compact claro={ministerial} captacao={c} onMudarStatus={(status) => updateCaptacao(c.id, { status })} addEvento={addEvento} />
+          <button type="button" onClick={() => setAberta((v) => !v)} className={ministerial ? 'text-blue-200' : 'text-slate-400'}>
             {aberta ? <LuChevronUp className="h-4 w-4" /> : <LuChevronDown className="h-4 w-4" />}
           </button>
         </div>
@@ -85,41 +96,47 @@ export default function CaptacaoCard({
 
       <div className="flex flex-wrap items-center gap-1.5 px-3 pb-3">
         <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${statusBadgeClass(c.status)}`}>{c.status}</span>
-        {c.origem === 'Ministerial' && <span className="inline-block rounded-full border border-indigo-200 px-2 py-0.5 text-[11px] font-medium text-indigo-600 dark:border-indigo-800 dark:text-indigo-400">Ministerial</span>}
+        {ministerial && <span className="inline-block rounded-full border border-blue-300/60 bg-blue-950/40 px-2 py-0.5 text-[11px] font-medium text-blue-100">Ministerial</span>}
         <button
           type="button"
           onClick={alternarContingenciado}
-          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium transition ${c.contingenciado ? 'bg-amber-50 text-amber-700 hover:opacity-80 dark:bg-amber-500/10 dark:text-amber-400' : 'border border-slate-200 text-slate-400 hover:border-amber-300 hover:text-amber-600 dark:border-slate-700'}`}
+          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium transition ${
+            c.contingenciado
+              ? 'bg-amber-50 text-amber-700 hover:opacity-80 dark:bg-amber-500/10 dark:text-amber-400'
+              : ministerial
+                ? 'border border-blue-300/60 text-blue-100 hover:border-amber-300 hover:text-amber-200'
+                : 'border border-slate-200 text-slate-400 hover:border-amber-300 hover:text-amber-600 dark:border-slate-700'
+          }`}
         >
           {c.contingenciado ? 'Contingenciado' : 'Marcar contingenciado'}
         </button>
-        <SeiBadge processoSei={c.processoSei} />
+        <SeiBadge processoSei={c.processoSei} claro={ministerial} />
         <AlertaParado captacao={c} eventos={eventos} />
       </div>
 
       {aberta && (
-        <div className="border-t border-slate-100 p-3 dark:border-slate-800">
+        <div className={`border-t p-3 ${ministerial ? 'border-blue-800' : 'border-slate-100 dark:border-slate-800'}`}>
           <div className="flex flex-wrap items-center gap-3">
             {linkFichaTo && (
-              <Link to={linkFichaTo} className="text-xs font-medium text-red-600 hover:underline">Ver na ficha do parlamentar →</Link>
+              <Link to={linkFichaTo} className={`text-xs font-medium hover:underline ${ministerial ? 'text-cyan-300' : 'text-red-600'}`}>Ver na ficha do parlamentar →</Link>
             )}
           </div>
           {entregasLigadas.length > 0 && (
-            <div className="mt-2 flex flex-col gap-1.5 rounded-lg bg-slate-50 p-2 dark:bg-slate-800/60">
-              <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+            <div className={`mt-2 flex flex-col gap-1.5 rounded-lg p-2 ${ministerial ? 'bg-blue-950/40' : 'bg-slate-50 dark:bg-slate-800/60'}`}>
+              <p className={`flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide ${ministerial ? 'text-blue-200' : 'text-slate-400'}`}>
                 <LuTruck className="h-3 w-3" /> Entregas ligadas
               </p>
               {entregasLigadas.map((e) => {
                 const data = e.situacao === 'Realizada' ? e.data_cerimonia : e.data_chegada;
                 return (
-                  <div key={e.id} className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                  <div key={e.id} className={`flex flex-wrap items-center gap-2 text-xs ${ministerial ? 'text-blue-100' : 'text-slate-600 dark:text-slate-300'}`}>
                     {esfera ? (
-                      <Link to={`/${esfera}/entregas?busca=${encodeURIComponent(e.prefixo || e.objeto || '')}`} className="font-medium text-red-600 hover:underline">{tituloEntrega(e)}</Link>
+                      <Link to={`/${esfera}/entregas?busca=${encodeURIComponent(e.prefixo || e.objeto || '')}`} className={`font-medium hover:underline ${ministerial ? 'text-cyan-300' : 'text-red-600'}`}>{tituloEntrega(e)}</Link>
                     ) : (
                       <span className="font-medium">{tituloEntrega(e)}</span>
                     )}
                     <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${corSituacaoEntrega(e.situacao)}`}>{e.situacao}</span>
-                    {data && <span className="text-slate-400">{new Date(`${data}T00:00:00`).toLocaleDateString('pt-BR')}</span>}
+                    {data && <span className={ministerial ? 'text-blue-300' : 'text-slate-400'}>{new Date(`${data}T00:00:00`).toLocaleDateString('pt-BR')}</span>}
                   </div>
                 );
               })}
@@ -140,15 +157,19 @@ export default function CaptacaoCard({
           ) : (
             <>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {c.responsavel && <InfoMini label="Responsável" value={c.responsavel} />}
-                {c.stakeholder && <InfoMini label="Stakeholder / contato-chave" value={c.stakeholder} />}
-                {c.observacoes && <InfoMini label="Descrição" value={c.observacoes} />}
+                {c.responsavel && <InfoMini label="Responsável" value={c.responsavel} claro={ministerial} />}
+                {c.stakeholder && <InfoMini label="Stakeholder / contato-chave" value={c.stakeholder} claro={ministerial} />}
+                {c.observacoes && <InfoMini label="Descrição" value={c.observacoes} claro={ministerial} />}
               </div>
               <div className="mt-3 flex gap-2">
-                <button type="button" onClick={() => setEditando(true)} className="flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-500 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-400">
+                <button
+                  type="button"
+                  onClick={() => setEditando(true)}
+                  className={`flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium ${ministerial ? 'border-blue-700 text-blue-100 hover:border-cyan-300 hover:text-cyan-300' : 'border-slate-200 text-slate-500 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-400'}`}
+                >
                   <LuPencil className="h-3 w-3" /> Editar
                 </button>
-                <button type="button" onClick={excluir} className={`flex items-center gap-1 ${btnDanger}`}>
+                <button type="button" onClick={excluir} className={`flex items-center gap-1 ${ministerial ? 'rounded-lg border border-red-400/60 px-3 py-1.5 text-xs font-medium text-red-300 transition hover:bg-red-500/10' : btnDanger}`}>
                   <LuTrash2 className="h-3 w-3" /> Excluir
                 </button>
               </div>
@@ -161,6 +182,7 @@ export default function CaptacaoCard({
                 onMudarStatus={(status) => updateCaptacao(c.id, { status })}
                 parlamentares={parlamentares}
                 addStakeholder={addStakeholder}
+                claro={ministerial}
               />
             </>
           )}
@@ -170,11 +192,11 @@ export default function CaptacaoCard({
   );
 }
 
-function InfoMini({ label, value }) {
+function InfoMini({ label, value, claro }) {
   return (
     <div className="min-w-0">
-      <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">{label}</p>
-      <p className="mt-1 break-words text-sm font-medium text-slate-700 dark:text-slate-200">{value}</p>
+      <p className={`text-[11px] font-medium uppercase tracking-wide ${claro ? 'text-blue-200' : 'text-slate-400'}`}>{label}</p>
+      <p className={`mt-1 break-words text-sm font-medium ${claro ? 'text-white' : 'text-slate-700 dark:text-slate-200'}`}>{value}</p>
     </div>
   );
 }
