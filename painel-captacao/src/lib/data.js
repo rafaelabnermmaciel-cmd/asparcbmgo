@@ -239,6 +239,47 @@ export function useAssessores() {
 // Destinações de emenda (LOA) por parlamentar — acompanhamento macro de UR/ABTF/ABTS/obras
 // pleiteadas ou já destinadas pra cada ano orçamentário (2026, 2027...), importado das planilhas
 // da assessoria. Só a assessoria parlamentar vê (RLS, ver supabase/schema.sql).
+// Junta captações com ano da LOA (ex: C01..C31, com etapa em "status") e destinações LOA
+// "soltas" (sem captação própria, ex: a carga de 2026) num só formato — usado pelo Dashboard e
+// por DestinacoesLoa.jsx, pra nunca ter um recurso contado (ou faltando) em dois lugares.
+// "estagio" vazio quer dizer "a classificar" (ver A6/Dashboard.jsx). "linkId" é o alvo estável
+// pra rolar a tela até o cartão certo na ficha do parlamentar (ver ParlamentarPerfil.jsx).
+export function unificarDestinacoes(captacoes, destinacoesLoa) {
+  const deCaptacoes = captacoes
+    .filter((c) => c.anoLoa)
+    .map((c) => ({
+      tipo: 'captacao',
+      id: c.id,
+      linkId: `cap-${c.id}`,
+      parlamentarKey: c.parlamentarKey,
+      objeto: c.objeto,
+      municipio: c.municipio,
+      valor: c.valorPrevisto,
+      anoLoa: c.anoLoa,
+      estagio: c.status === ETAPA_ARQUIVADO ? '' : c.status,
+      arquivado: c.status === ETAPA_ARQUIVADO,
+      observacoes: c.situacao || '',
+      contingenciado: false,
+    }));
+  const deLoa = destinacoesLoa
+    .filter((d) => !d.captacao_id)
+    .map((d) => ({
+      tipo: 'loa',
+      id: d.id,
+      linkId: `loa-${d.id}`,
+      parlamentarKey: d.parlamentar_key,
+      objeto: d.objeto,
+      municipio: d.municipio,
+      valor: d.valor,
+      anoLoa: d.ano_loa,
+      estagio: d.estagio === ETAPA_ARQUIVADO ? '' : d.estagio,
+      arquivado: d.estagio === ETAPA_ARQUIVADO,
+      observacoes: d.observacoes || '',
+      contingenciado: d.contingenciado || false,
+    }));
+  return [...deCaptacoes, ...deLoa];
+}
+
 export function useDestinacoesLoa() {
   const [state, setState] = useState({ loading: true, destinacoes: [] });
 
@@ -296,14 +337,15 @@ export function useArticulacoesAtivas() {
   return ativos;
 }
 
-// Alguma captação antiga no banco pode ter ficado com um status que já não existe mais no
-// funil atual (ex: "Indicado" — nome antigo usado quando o parlamentar prometia/indicava que
-// ia destinar o recurso, de antes de existir o status "Destinado" de hoje; ver o histórico em
-// supabase/schema.sql) porque a migração dessa tabela nunca chegou a rodar nela. Normaliza
-// aqui, no único lugar por onde toda linha de captações passa (carga inicial, insert e update
-// via realtime), pra não sumir do dashboard nem ficar com um status "orfão".
+// Alguma captação antiga no banco pode ter ficado com uma etapa que já não existe mais (nomes
+// de antes da migração em supabase/schema.sql: "Indicado", "Primeiro contato", "Destinado", "Em
+// execução", "Entregue"). Normaliza aqui, no único lugar por onde toda linha de captações passa
+// (carga inicial, insert e update via realtime), pra não sumir do dashboard nem ficar com uma
+// etapa "órfã" caso a migração do banco ainda não tenha rodado nessa linha.
 function normalizarStatus(status) {
-  if (status === 'Indicado') return 'Destinado';
+  if (status === 'Indicado' || status === 'Primeiro contato') return 'Em articulação';
+  if (status === 'Destinado') return 'Indicado pelo parlamentar';
+  if (status === 'Em execução' || status === 'Entregue') return 'Efetivamente captado';
   if (STATUS_CAPTACAO.includes(status)) return status;
   return 'Em articulação';
 }
@@ -398,8 +440,8 @@ export function useCaptacoes() {
     // anexos deram certo (nada fica "meio cadastrado").
     const anexosGravados = await uploadAnexos(payload.anexos);
 
-    // 2) Grava a linha do cadastro — toda captação nasce "Primeiro contato" (sem estágio pra
-    // escolher no formulário; o status só muda depois, pela aba de andamentos).
+    // 2) Grava a linha do cadastro — toda captação nasce "Em articulação" (sem etapa pra
+    // escolher no formulário; a etapa só muda depois, em "Mudar etapa" na linha do tempo).
     const { data: inserido, error } = await supabase
       .from('captacoes')
       .insert({
@@ -411,7 +453,7 @@ export function useCaptacoes() {
         parlamentar_nome: payload.parlamentarNome,
         objeto: payload.objeto,
         valor_previsto: payload.valorPrevisto || 0,
-        status: 'Primeiro contato',
+        status: 'Em articulação',
         observacoes: payload.observacoes || '',
         anexos: anexosGravados,
       })
@@ -427,9 +469,9 @@ export function useCaptacoes() {
     return registro;
   }, []);
 
-  // Uma captação cadastrada não fica congelada — o estágio muda com o tempo (ex: "Primeiro
-  // contato" → "Em articulação" → "Entregue"), então precisa dar pra editar qualquer campo
-  // depois. `patch` usa as mesmas chaves em camelCase do resto do app.
+  // Uma captação cadastrada não fica congelada — a etapa muda com o tempo (ver
+  // ETAPAS_CAPTACAO), então precisa dar pra editar qualquer campo depois. `patch` usa as mesmas
+  // chaves em camelCase do resto do app.
   const updateCaptacao = useCallback(async (id, patch) => {
     const linha = {};
     if ('quartelId' in patch) linha.quartel_id = patch.quartelId;
@@ -625,16 +667,26 @@ export function initials(name) {
     .toUpperCase();
 }
 
-// Este painel acompanha só a articulação — do primeiro contato até um desfecho. Toda captação
-// nasce "Primeiro contato" (sem estágio pra escolher no cadastro); vira "Em articulação"
-// sozinha assim que o primeiro andamento é lançado na linha do tempo. "Destinado" é um marco
-// intermediário opcional (o parlamentar formalizou a destinação do recurso, mas ele ainda não
-// chegou ao quartel) — só sai do funil "em andamento" quando o militar responsável marca o
-// desfecho ("Entregue" ou "Arquivado") ali mesmo, na aba de andamentos — ver
-// CaptacaoTimeline.jsx.
-export const STATUS_CAPTACAO = ['Primeiro contato', 'Em articulação', 'Destinado', 'Entregue', 'Arquivado'];
+// Etapa da captação — fonte única, usada na linha do tempo, na ficha do parlamentar, nos
+// filtros, no dashboard e nos relatórios, sempre com o mesmo nome e a mesma cor. Só muda
+// manualmente (ver "Mudar etapa" em CaptacaoTimeline.jsx) — nenhuma importação, ofício ou texto
+// de andamento muda isso sozinho. "Entregue" não é etapa: a entrega do bem é um registro à
+// parte (aba Entregas), porque uma captação pode gerar mais de uma entrega (ou nenhuma, se o
+// bem já existia de antes).
+export const ETAPAS_CAPTACAO = [
+  { valor: 'Em articulação', cor: 'slate' },
+  { valor: 'Confirmado verbalmente', cor: 'amber' },
+  { valor: 'Indicado pelo parlamentar', cor: 'indigo' },
+  { valor: 'Efetivamente captado', cor: 'emerald' },
+];
+export const ETAPA_ARQUIVADO = 'Arquivado';
 
-// Os 3 primeiros são o funil "em andamento"; os 2 últimos são os desfechos ("Entregue" é o
-// desfecho de sucesso — a captação foi entregue àquele quartel).
-export const STATUS_EM_ANDAMENTO = ['Primeiro contato', 'Em articulação', 'Destinado'];
-export const STATUS_TERMINAL = ['Entregue', 'Arquivado'];
+export const STATUS_CAPTACAO = [...ETAPAS_CAPTACAO.map((e) => e.valor), ETAPA_ARQUIVADO];
+
+// As 4 etapas da régua são o funil "em andamento"; só "Arquivado" é desfecho (fora da régua).
+export const STATUS_EM_ANDAMENTO = ETAPAS_CAPTACAO.map((e) => e.valor);
+export const STATUS_TERMINAL = [ETAPA_ARQUIVADO];
+
+export function corEtapaCaptacao(status) {
+  return ETAPAS_CAPTACAO.find((e) => e.valor === status)?.cor || 'slate';
+}

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { LuBanknote, LuFlag, LuTrophy, LuHandshake } from 'react-icons/lu';
-import { useDestinacoesLoa, useParlamentaresGO, filtrarParlamentaresPorEsfera } from '../lib/data.js';
+import { LuBanknote, LuHandshake, LuFlag, LuTrophy, LuTriangleAlert } from 'react-icons/lu';
+import { useDestinacoesLoa, useCaptacoes, useParlamentaresGO, filtrarParlamentaresPorEsfera, unificarDestinacoes, ETAPAS_CAPTACAO } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
 import { fmtR } from '../components/CaptacaoForm.jsx';
 import ScrollReveal from '../components/ScrollReveal.jsx';
@@ -16,56 +16,60 @@ function fmtRCompact(v) {
   return fmtR(v);
 }
 
-// Mesmo funil de três estágios das captações (articulado → destinado → entregue), de forma
-// cumulativa — ver comentário equivalente em Dashboard.jsx.
-const ETAPAS_DESTINADO_OU_MAIS_LOA = ['Emenda confirmada', 'Publicado na LOA', 'Ofício de Confirmação Recebido', 'Confirmado, aguardando liberação', 'Em processo de compra/licitação', 'Objeto recebido'];
-const ETAPAS_EM_EXECUCAO_LOA = ['Em processo de compra/licitação', 'Objeto recebido'];
-
 export default function DestinacoesLoa() {
   const { esfera } = useParams();
   const { tipo } = useAuthContext();
   const { loading, destinacoes } = useDestinacoesLoa();
+  const { loading: loadingCaptacoes, captacoes } = useCaptacoes();
   const { parlamentares } = useParlamentaresGO();
   const [searchParams] = useSearchParams();
 
   const [anoSelecionado, setAnoSelecionado] = useState(searchParams.get('ano') || 'todos');
   const [busca, setBusca] = useState('');
-  const [estagio, setEstagio] = useState('todos'); // 'todos' | 'destinado' | 'execucao'
+  // 'todos' | '' (a classificar) | um dos valores de ETAPAS_CAPTACAO
+  const [etapaFiltro, setEtapaFiltro] = useState(searchParams.get('etapa') ?? 'todos');
 
   const parlamentaresDaEsfera = useMemo(() => filtrarParlamentaresPorEsfera(parlamentares, esfera), [parlamentares, esfera]);
   const chavesDaEsfera = useMemo(() => new Set(parlamentaresDaEsfera.map((p) => `${p.casa}:${p.id}`)), [parlamentaresDaEsfera]);
   const nomePorChave = useMemo(() => new Map(parlamentaresDaEsfera.map((p) => [`${p.casa}:${p.id}`, p])), [parlamentaresDaEsfera]);
 
-  const destinacoesDaEsfera = useMemo(() => destinacoes.filter((d) => chavesDaEsfera.has(d.parlamentar_key)), [destinacoes, chavesDaEsfera]);
+  const itens = useMemo(() => unificarDestinacoes(captacoes, destinacoes), [captacoes, destinacoes]);
+  const itensDaEsfera = useMemo(() => itens.filter((it) => chavesDaEsfera.has(it.parlamentarKey)), [itens, chavesDaEsfera]);
 
-  const anosDisponiveis = useMemo(() => [...new Set(destinacoesDaEsfera.map((d) => d.ano_loa))].sort((a, b) => b - a), [destinacoesDaEsfera]);
+  const anosDisponiveis = useMemo(() => [...new Set(itensDaEsfera.map((it) => it.anoLoa))].sort((a, b) => b - a), [itensDaEsfera]);
 
-  // Filtro de ano/busca — alimenta tanto os totais quanto a lista (antes do filtro de estágio,
-  // que só recorta a lista exibida sem mexer nos totais, pra dar pra comparar estágio com
-  // estágio).
+  // Filtro de ano/busca — alimenta tanto os totais quanto a lista (antes do filtro de etapa,
+  // que só recorta a lista exibida sem mexer nos totais, pra dar pra comparar etapa com etapa).
   const baseFiltradas = useMemo(() => {
     const term = busca.trim().toLowerCase();
-    return destinacoesDaEsfera
-      .filter((d) => anoSelecionado === 'todos' || String(d.ano_loa) === anoSelecionado)
-      .filter((d) => {
+    return itensDaEsfera
+      .filter((it) => anoSelecionado === 'todos' || String(it.anoLoa) === anoSelecionado)
+      .filter((it) => {
         if (!term) return true;
-        const p = nomePorChave.get(d.parlamentar_key);
-        return (p?.nome || '').toLowerCase().includes(term) || (d.objeto || '').toLowerCase().includes(term) || (d.municipio || '').toLowerCase().includes(term);
+        const p = nomePorChave.get(it.parlamentarKey);
+        return (p?.nome || '').toLowerCase().includes(term) || (it.objeto || '').toLowerCase().includes(term) || (it.municipio || '').toLowerCase().includes(term);
       })
       .sort((a, b) => (b.valor || 0) - (a.valor || 0));
-  }, [destinacoesDaEsfera, anoSelecionado, busca, nomePorChave]);
+  }, [itensDaEsfera, anoSelecionado, busca, nomePorChave]);
 
-  const totalArticulado = baseFiltradas.reduce((s, d) => s + (d.valor || 0), 0);
-  const totalDestinado = baseFiltradas.filter((d) => ETAPAS_DESTINADO_OU_MAIS_LOA.includes(d.etapa)).reduce((s, d) => s + (d.valor || 0), 0);
-  // Emenda contingenciada conta como "em execução" mesmo com etapa ainda não refletindo isso —
-  // ver comentário equivalente em Dashboard.jsx.
-  const totalEmExecucao = baseFiltradas.filter((d) => ETAPAS_EM_EXECUCAO_LOA.includes(d.etapa) || d.contingenciado).reduce((s, d) => s + (d.valor || 0), 0);
+  const semArquivadas = useMemo(() => baseFiltradas.filter((it) => !it.arquivado), [baseFiltradas]);
+  const totalSolicitado = semArquivadas.reduce((s, it) => s + (it.valor || 0), 0);
+  const totaisPorEstagio = useMemo(() => {
+    const m = Object.fromEntries(ETAPAS_CAPTACAO.map((e) => [e.valor, 0]));
+    let aClassificar = 0;
+    semArquivadas.forEach((it) => {
+      if (it.estagio && m[it.estagio] !== undefined) m[it.estagio] += it.valor || 0;
+      else aClassificar += it.valor || 0;
+    });
+    return { ...m, 'Indicado pelo parlamentar': m['Indicado pelo parlamentar'] + m['Efetivamente captado'], aClassificar };
+  }, [semArquivadas]);
 
   const filtradas = useMemo(() => {
-    if (estagio === 'destinado') return baseFiltradas.filter((d) => ETAPAS_DESTINADO_OU_MAIS_LOA.includes(d.etapa));
-    if (estagio === 'execucao') return baseFiltradas.filter((d) => ETAPAS_EM_EXECUCAO_LOA.includes(d.etapa) || d.contingenciado);
-    return baseFiltradas;
-  }, [baseFiltradas, estagio]);
+    if (etapaFiltro === 'todos') return baseFiltradas;
+    if (etapaFiltro === 'a-classificar') return baseFiltradas.filter((it) => !it.arquivado && !it.estagio);
+    if (etapaFiltro === 'Indicado pelo parlamentar') return baseFiltradas.filter((it) => it.estagio === 'Indicado pelo parlamentar' || it.estagio === 'Efetivamente captado');
+    return baseFiltradas.filter((it) => it.estagio === etapaFiltro);
+  }, [baseFiltradas, etapaFiltro]);
 
   if (tipo !== 'assessoria') {
     return (
@@ -76,14 +80,14 @@ export default function DestinacoesLoa() {
     );
   }
 
-  if (loading) return null;
+  if (loading || loadingCaptacoes) return null;
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 pb-24 sm:px-6 lg:px-10 lg:pb-8">
       <ScrollReveal>
         <h1 className="text-2xl font-semibold text-slate-900 dark:text-white">Destinações de emenda (LOA)</h1>
         <p className="mt-1 text-sm text-slate-400">
-          Panorama geral de UR/ABTF/ABTS/obras por parlamentar e ano orçamentário. "Solicitado" é tudo que foi pleiteado; "Indicado pelo parlamentar" é só o que ele já confirmou oficialmente; "Efetivamente captado" é a parte disso que já virou compra/obra/contrato em andamento.
+          Panorama geral de UR/ABTF/ABTS/obras por parlamentar e ano orçamentário. "Em articulação" e "Confirmado verbalmente" ainda não são oficiais; "Indicado pelo parlamentar" já foi oficializado (inclui o "Efetivamente captado", que já virou compra/obra/contrato).
         </p>
       </ScrollReveal>
 
@@ -105,22 +109,35 @@ export default function DestinacoesLoa() {
         />
       </ScrollReveal>
 
-      <ScrollReveal delay={0.06} className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatCard onClick={() => setEstagio('todos')} active={estagio === 'todos'} dense valueSize="text-2xl" label="Total solicitado" value={fmtRCompact(totalArticulado)} icon={<LuBanknote />} accent="red" />
-        <StatCard onClick={() => setEstagio('destinado')} active={estagio === 'destinado'} dense valueSize="text-2xl" label="Total indicado pelo parlamentar" value={fmtRCompact(totalDestinado)} icon={<LuFlag />} accent="amber" />
-        <StatCard onClick={() => setEstagio('execucao')} active={estagio === 'execucao'} dense valueSize="text-2xl" label="Total efetivamente captado" value={fmtRCompact(totalEmExecucao)} icon={<LuTrophy />} accent="emerald" />
-        <StatCard onClick={() => setEstagio('todos')} active={false} dense valueSize="text-2xl" label="Destinações" value={filtradas.length} icon={<LuHandshake />} accent="indigo" />
+      <ScrollReveal delay={0.05}>
+        <StatCard onClick={() => setEtapaFiltro('todos')} active={etapaFiltro === 'todos'} dense valueSize="text-3xl" label="Total solicitado" value={fmtRCompact(totalSolicitado)} icon={<LuBanknote />} accent="red" />
       </ScrollReveal>
-      {estagio !== 'todos' && (
+      <ScrollReveal delay={0.06} className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard onClick={() => setEtapaFiltro('Em articulação')} active={etapaFiltro === 'Em articulação'} dense valueSize="text-2xl" label="Em articulação" value={fmtRCompact(totaisPorEstagio['Em articulação'])} icon={<LuHandshake />} accent="indigo" />
+        <StatCard onClick={() => setEtapaFiltro('Confirmado verbalmente')} active={etapaFiltro === 'Confirmado verbalmente'} dense valueSize="text-2xl" label="Confirmado verbalmente" value={fmtRCompact(totaisPorEstagio['Confirmado verbalmente'])} icon={<LuFlag />} accent="amber" />
+        <StatCard onClick={() => setEtapaFiltro('Indicado pelo parlamentar')} active={etapaFiltro === 'Indicado pelo parlamentar'} dense valueSize="text-2xl" label="Indicado pelo parlamentar" value={fmtRCompact(totaisPorEstagio['Indicado pelo parlamentar'])} icon={<LuTrophy />} accent="emerald" />
+        <StatCard onClick={() => setEtapaFiltro('Efetivamente captado')} active={etapaFiltro === 'Efetivamente captado'} dense valueSize="text-2xl" label="Efetivamente captado" value={fmtRCompact(totaisPorEstagio['Efetivamente captado'])} sub="já incluído no indicado" icon={<LuTrophy />} accent="emerald" />
+        {totaisPorEstagio.aClassificar > 0 && (
+          <StatCard onClick={() => setEtapaFiltro('a-classificar')} active={etapaFiltro === 'a-classificar'} dense valueSize="text-2xl" label="A classificar" value={fmtRCompact(totaisPorEstagio.aClassificar)} icon={<LuTriangleAlert />} accent="rose" />
+        )}
+      </ScrollReveal>
+
+      {etapaFiltro !== 'todos' && (
         <p className="mt-2 text-xs text-slate-400">
-          Mostrando só {estagio === 'destinado' ? 'as indicadas pelo parlamentar (ou mais)' : 'as efetivamente captadas'}. <button type="button" onClick={() => setEstagio('todos')} className="font-medium text-red-600 hover:underline">Limpar filtro</button>
+          Mostrando só "{etapaFiltro === 'a-classificar' ? 'A classificar' : etapaFiltro}". <button type="button" onClick={() => setEtapaFiltro('todos')} className="font-medium text-red-600 hover:underline">Limpar filtro</button>
         </p>
       )}
 
       <ScrollReveal delay={0.1} className="mt-6 flex flex-col gap-2">
         {filtradas.length ? (
-          filtradas.map((d) => (
-            <DestinacaoLoaCard key={d.id} destinacao={d} esfera={esfera} parlamentar={nomePorChave.get(d.parlamentar_key)} />
+          filtradas.map((it) => (
+            <DestinacaoLoaCard
+              key={`${it.tipo}-${it.id}`}
+              destinacao={{ objeto: it.objeto, municipio: it.municipio, valor: it.valor, ano_loa: it.anoLoa, contingenciado: it.contingenciado, observacoes: it.observacoes }}
+              esfera={esfera}
+              parlamentar={nomePorChave.get(it.parlamentarKey)}
+              linkId={it.linkId}
+            />
           ))
         ) : (
           <EmptyState title="Nenhuma destinação encontrada" description="Ajuste o ano ou a busca pra ver os resultados." />

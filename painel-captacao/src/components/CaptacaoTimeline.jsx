@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import { LuClock, LuPlus, LuTrash2, LuTriangleAlert, LuFileText, LuImage, LuCheck, LuArchive, LuFlag } from 'react-icons/lu';
-import { STATUS_TERMINAL } from '../lib/data.js';
-import { inputClass, labelClass, btnGhost } from './CaptacaoForm.jsx';
+import { LuClock, LuPlus, LuTrash2, LuTriangleAlert, LuFileText, LuImage, LuArrowRightLeft } from 'react-icons/lu';
+import { STATUS_TERMINAL, ETAPAS_CAPTACAO, ETAPA_ARQUIVADO } from '../lib/data.js';
+import { inputClass, labelClass, btnGhost, statusBadgeClass } from './CaptacaoForm.jsx';
 import { CriarStakeholderInline } from './StakeholderForm.jsx';
 import FileField from './FileField.jsx';
 
@@ -59,6 +59,40 @@ function corEtapa(etapa) {
   return { ponto: 'bg-slate-400', texto: 'text-slate-500 dark:text-slate-400', fundo: 'bg-slate-50 dark:bg-slate-800/60' };
 }
 
+const COR_REGUA = {
+  slate: { ativo: 'bg-slate-500 text-white', trilho: 'bg-slate-300 dark:bg-slate-700' },
+  amber: { ativo: 'bg-amber-500 text-white', trilho: 'bg-amber-300 dark:bg-amber-800' },
+  indigo: { ativo: 'bg-indigo-500 text-white', trilho: 'bg-indigo-300 dark:bg-indigo-800' },
+  emerald: { ativo: 'bg-emerald-500 text-white', trilho: 'bg-emerald-300 dark:bg-emerald-800' },
+};
+
+// Régua com as 4 etapas — a atual destacada, as outras apagadas. Arquivado fica fora da régua
+// (é um desfecho, não um degrau do funil).
+function ReguaEtapas({ status }) {
+  if (status === ETAPA_ARQUIVADO) {
+    return <p className="text-xs font-medium text-slate-400">Arquivado — não vai destinar.</p>;
+  }
+  const indiceAtual = ETAPAS_CAPTACAO.findIndex((e) => e.valor === status);
+  return (
+    <div className="flex items-center gap-1">
+      {ETAPAS_CAPTACAO.map((e, i) => {
+        const ativo = i === indiceAtual;
+        const passado = i < indiceAtual;
+        const cor = COR_REGUA[e.cor];
+        return (
+          <div key={e.valor} className="flex min-w-0 flex-1 items-center gap-1">
+            <span
+              title={e.valor}
+              className={`h-2 flex-1 rounded-full ${ativo || passado ? cor.ativo : cor.trilho} ${ativo ? 'opacity-100' : passado ? 'opacity-60' : 'opacity-30'}`}
+            />
+          </div>
+        );
+      })}
+      <span className="ml-2 shrink-0 text-[11px] font-medium text-slate-500 dark:text-slate-400">{status}</span>
+    </div>
+  );
+}
+
 function AnexosEvento({ anexos }) {
   if (!anexos?.length) return null;
   return (
@@ -72,14 +106,22 @@ function AnexosEvento({ anexos }) {
   );
 }
 
-// Linha do tempo de uma captação: histórico de andamentos (data, descrição, quem esteve
-// presente, foto/documento) + formulário "Adicionar andamento" pra registrar um novo. Toda
-// captação nasce "Primeiro contato"; o primeiro andamento lançado aqui já deixa ela "Em
-// articulação" sozinha, e continua assim até o militar responsável marcar um desfecho
-// ("Entregue" ou "Arquivado") logo abaixo — não existe outro lugar pra mudar o status.
+// Linha do tempo de uma captação: a régua com a etapa atual, o histórico de andamentos (data,
+// descrição, quem esteve presente, foto/documento) + formulário "Adicionar andamento" pra
+// registrar um novo, e "Mudar etapa" pra avançar (ou voltar) na régua — as duas coisas são
+// independentes: lançar um andamento nunca muda a etapa sozinho, e mudar de etapa sempre
+// lança um andamento registrando isso. Toda captação nasce "Em articulação".
 export function LinhaDoTempo({ captacao, eventos, addEvento, removeEvento, onMudarStatus, parlamentares, addStakeholder }) {
   const doCaptacao = useMemo(
-    () => eventos.filter((e) => e.captacao_id === captacao.id).slice().sort((a, b) => a.data.localeCompare(b.data)),
+    () => eventos.filter((e) => e.captacao_id === captacao.id).slice().sort((a, b) => {
+      const porData = a.data.localeCompare(b.data);
+      if (porData !== 0) return porData;
+      // No mesmo dia, "1. Contato com a ASPAR" sempre vem primeiro — não depende da ordem
+      // em que foi inserido no banco.
+      const aPrimeiro = a.etapa?.startsWith('1.') ? 0 : 1;
+      const bPrimeiro = b.etapa?.startsWith('1.') ? 0 : 1;
+      return aPrimeiro - bPrimeiro;
+    }),
     [eventos, captacao.id]
   );
   const parlamentarKey = useMemo(() => {
@@ -89,8 +131,9 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, removeEvento, onMud
   const [novo, setNovo] = useState(ANDAMENTO_VAZIO);
   const [anexos, setAnexos] = useState([]);
   const [salvando, setSalvando] = useState(false);
-  const [mudandoStatus, setMudandoStatus] = useState(false);
+  const [mudandoEtapa, setMudandoEtapa] = useState(false);
   const [erro, setErro] = useState(null);
+  const [trocaEtapa, setTrocaEtapa] = useState(null); // { etapa, data, descricao } enquanto o formulário de troca está aberto
 
   const terminal = STATUS_TERMINAL.includes(captacao.status);
 
@@ -100,9 +143,6 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, removeEvento, onMud
     setSalvando(true);
     try {
       await addEvento({ captacao_id: captacao.id, data: novo.data, descricao: novo.descricao.trim(), presentes: novo.presentes.trim(), anexos });
-      if (captacao.status === 'Primeiro contato' && onMudarStatus) {
-        await onMudarStatus('Em articulação');
-      }
       setNovo({ ...ANDAMENTO_VAZIO, data: hoje() });
       setAnexos([]);
     } catch (err) {
@@ -121,25 +161,29 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, removeEvento, onMud
     }
   }
 
-  async function marcarDesfecho(status) {
-    const mensagem = status === 'Destinado'
-      ? 'Marcar esta captação como "Destinado"? Isso registra que o parlamentar formalizou a destinação do recurso — a articulação continua em andamento até a entrega efetiva.'
-      : `Marcar esta captação como "${status}"? Isso encerra a articulação — pra reabrir depois é só editar o status.`;
-    if (!confirm(mensagem)) return;
-    setMudandoStatus(true);
+  function abrirTrocaEtapa(etapa) {
+    setTrocaEtapa({ etapa, data: hoje(), descricao: `Mudou para "${etapa}".` });
+  }
+
+  async function confirmarTrocaEtapa() {
+    if (!trocaEtapa) return;
+    setMudandoEtapa(true);
     try {
-      await onMudarStatus(status);
-      await addEvento({ captacao_id: captacao.id, data: hoje(), descricao: `Marcado como "${status}".`, presentes: '', anexos: [] });
+      await onMudarStatus(trocaEtapa.etapa);
+      await addEvento({ captacao_id: captacao.id, data: trocaEtapa.data, descricao: trocaEtapa.descricao.trim() || `Mudou para "${trocaEtapa.etapa}".`, presentes: '', anexos: [] });
+      setTrocaEtapa(null);
     } catch (err) {
       alert(err.message || 'Falha ao atualizar. Tente novamente.');
     } finally {
-      setMudandoStatus(false);
+      setMudandoEtapa(false);
     }
   }
 
   return (
     <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
-      <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+      <ReguaEtapas status={captacao.status} />
+
+      <p className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
         <LuClock className="h-3.5 w-3.5" /> Linha do tempo
       </p>
 
@@ -172,15 +216,17 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, removeEvento, onMud
         <p className="mt-1 text-xs text-slate-400">Nenhum andamento registrado ainda.</p>
       )}
 
-      {terminal ? (
+      {terminal && (
         <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
-          Encerrada como <span className="font-medium">"{captacao.status}"</span>.
+          Arquivada — não vai destinar. Pode mudar a etapa de novo a qualquer momento, logo abaixo.
         </p>
-      ) : (
+      )}
+
+      {!terminal && (
         <>
           <div className="mt-4 rounded-xl border border-slate-100 p-3 dark:border-slate-800">
             <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">Adicionar andamento</p>
-            <p className="mt-0.5 text-[11px] text-slate-400">Toda captação fica "Em articulação" enquanto só houver andamentos — marque um desfecho abaixo quando souber o resultado.</p>
+            <p className="mt-0.5 text-[11px] text-slate-400">Um andamento é só um registro na linha do tempo (reunião, visita, ofício...) — não muda a etapa da captação sozinho. Pra mudar a etapa, use "Mudar etapa" logo abaixo.</p>
             <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
               <div>
                 <p className={labelClass}>Data</p>
@@ -212,22 +258,41 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, removeEvento, onMud
             </button>
             {erro && <p className="mt-1 flex items-center gap-1 text-xs text-red-600"><LuTriangleAlert className="h-3 w-3" /> {erro}</p>}
           </div>
-
-          <div className="mt-3 flex flex-wrap gap-2">
-            {['Primeiro contato', 'Em articulação'].includes(captacao.status) && (
-              <button type="button" disabled={mudandoStatus} onClick={() => marcarDesfecho('Destinado')} className="flex items-center gap-1 rounded-lg border border-indigo-200 px-3 py-1.5 text-xs font-medium text-indigo-700 transition hover:bg-indigo-50 disabled:opacity-50 dark:border-indigo-900 dark:text-indigo-300 dark:hover:bg-indigo-950/30">
-                <LuFlag className="h-3.5 w-3.5" /> Marcar como Destinado
-              </button>
-            )}
-            <button type="button" disabled={mudandoStatus} onClick={() => marcarDesfecho('Entregue')} className="flex items-center gap-1 rounded-lg border border-emerald-200 px-3 py-1.5 text-xs font-medium text-emerald-700 transition hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-900 dark:text-emerald-300 dark:hover:bg-emerald-950/30">
-              <LuCheck className="h-3.5 w-3.5" /> Marcar como Entregue
-            </button>
-            <button type="button" disabled={mudandoStatus} onClick={() => marcarDesfecho('Arquivado')} className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-500 transition hover:border-red-300 hover:text-red-600 disabled:opacity-50 dark:border-slate-700 dark:text-slate-400">
-              <LuArchive className="h-3.5 w-3.5" /> Marcar como Arquivado
-            </button>
-          </div>
         </>
       )}
+
+      <div className="mt-3 rounded-xl border border-slate-100 p-3 dark:border-slate-800">
+        <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">Mudar etapa</p>
+        <p className="mt-0.5 text-[11px] text-slate-400">Só muda manualmente, aqui — nenhuma importação ou ofício muda sozinho. Dá pra voltar etapa também.</p>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {[...ETAPAS_CAPTACAO.map((e) => e.valor), ETAPA_ARQUIVADO].filter((v) => v !== captacao.status).map((v) => (
+            <button key={v} type="button" onClick={() => abrirTrocaEtapa(v)} className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition hover:opacity-80 ${statusBadgeClass(v)} border-transparent`}>
+              {v}
+            </button>
+          ))}
+        </div>
+        {trocaEtapa && (
+          <div className="mt-3 rounded-lg bg-slate-50 p-3 dark:bg-slate-800/60">
+            <p className="text-xs text-slate-600 dark:text-slate-300">Mudar para <span className="font-semibold">"{trocaEtapa.etapa}"</span>:</p>
+            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div>
+                <p className={labelClass}>Data</p>
+                <input type="date" className={inputClass} value={trocaEtapa.data} onChange={(e) => setTrocaEtapa((p) => ({ ...p, data: e.target.value }))} />
+              </div>
+              <div className="sm:col-span-2">
+                <p className={labelClass}>Descrição</p>
+                <textarea rows={2} className={inputClass} value={trocaEtapa.descricao} onChange={(e) => setTrocaEtapa((p) => ({ ...p, descricao: e.target.value }))} />
+              </div>
+            </div>
+            <div className="mt-2 flex gap-2">
+              <button type="button" disabled={mudandoEtapa} onClick={confirmarTrocaEtapa} className={`flex items-center gap-1 ${btnGhost}`}>
+                <LuArrowRightLeft className="h-3.5 w-3.5" /> {mudandoEtapa ? 'Mudando...' : 'Confirmar mudança'}
+              </button>
+              <button type="button" onClick={() => setTrocaEtapa(null)} className="text-xs font-medium text-slate-400 hover:text-slate-600">Cancelar</button>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { LuBanknote, LuUserRound, LuPencil, LuTrash2, LuChevronDown, LuChevronUp, LuInstagram, LuTriangleAlert, LuArrowUpRight, LuLandmark } from 'react-icons/lu';
 import { useParlamentaresGO, useResultadosEleitorais, useComissoesGO, useStakeholders, useAssessores, useDestinacoesLoa, useQuarteis, useMilitares, useCaptacoes, useEventos, initials, esferaDoCasa, STATUS_CAPTACAO } from '../lib/data.js';
@@ -216,7 +216,7 @@ function Assessores({ lista, onAdicionar, onEditar, onExcluir }) {
 // Acompanhamento macro de emendas (UR/ABTF/ABTS/obras) por ano orçamentário — importado
 // periodicamente das planilhas da assessoria, não é cadastro do dia a dia do captador (por
 // isso é só leitura aqui, diferente de Assessores/Stakeholders/Captações).
-function DestinacoesLoa({ lista }) {
+function DestinacoesLoa({ lista, destaqueLinkId }) {
   const porAno = useMemo(() => {
     const mapa = new Map();
     for (const d of lista) {
@@ -240,7 +240,9 @@ function DestinacoesLoa({ lista }) {
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">LOA {ano}</p>
             <div className="mt-2 flex flex-col gap-2">
               {itens.map((d) => (
-                <DestinacaoLoaCard key={d.id} destinacao={d} />
+                <div key={d.id} id={`loa-${d.id}`} className={`rounded-xl transition ${destaqueLinkId === `loa-${d.id}` ? 'ring-2 ring-red-400 ring-offset-2 dark:ring-offset-slate-950' : ''}`}>
+                  <DestinacaoLoaCard destinacao={d} />
+                </div>
               ))}
             </div>
           </div>
@@ -269,7 +271,10 @@ function formatGabinete(g) {
 export default function ParlamentarPerfil() {
   const { esfera, casa, id } = useParams();
   const [searchParams] = useSearchParams();
-  const captacaoIdNaUrl = searchParams.get('destinacao');
+  // "cap-<id>" (captação, abre a linha do tempo dela) ou "loa-<id>" (destinação LOA solta, só
+  // rola até o cartão) — ver unificarDestinacoes/DestinacaoLoaCard.
+  const linkIdNaUrl = searchParams.get('destinacao');
+  const capIdNaUrl = linkIdNaUrl?.startsWith('cap-') ? Number(linkIdNaUrl.slice(4)) : null;
   const { tipo, quartelId } = useAuthContext();
   const ehAssessoria = tipo === 'assessoria';
   const { loading, parlamentares } = useParlamentaresGO();
@@ -285,8 +290,10 @@ export default function ParlamentarPerfil() {
   const { eventos, addEvento, removeEvento } = useEventos();
 
   const [editandoStakeholderId, setEditandoStakeholderId] = useState(null);
-  const [expandidaId, setExpandidaId] = useState(captacaoIdNaUrl ? Number(captacaoIdNaUrl) : null);
+  const [expandidaId, setExpandidaId] = useState(capIdNaUrl);
   const [editandoCaptacaoId, setEditandoCaptacaoId] = useState(null);
+  const [destaqueLinkId, setDestaqueLinkId] = useState(linkIdNaUrl);
+  const jaRolou = useRef(false);
 
   const encontrado = parlamentares.find((x) => x.casa === casa && String(x.id) === String(id));
   // Impede abrir, por exemplo, um deputado estadual pela URL de /federal/... — ele só existe
@@ -312,6 +319,27 @@ export default function ParlamentarPerfil() {
     () => destinacoes.filter((d) => d.parlamentar_key === parlamentarKey).sort((a, b) => b.ano_loa - a.ano_loa),
     [destinacoes, parlamentarKey]
   );
+
+  // Veio de um link de destinação (Dashboard/DestinacoesLoa) — rola até o cartão certo assim
+  // que ele existir na página (dados e fotos carregados), com um destaque temporário, e só uma
+  // vez por visita (nunca atrapalha quem já está navegando na página manualmente).
+  useEffect(() => {
+    if (!linkIdNaUrl || jaRolou.current) return;
+    const el = document.getElementById(linkIdNaUrl);
+    if (!el) return; // tenta de novo quando captacoesDoParlamentar/destinacoesDoParlamentar mudarem
+    jaRolou.current = true;
+    const rolar = () => el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    // Dupla espera (frame + um tiquinho a mais) pra fotos/imagens ainda carregando não empurrarem
+    // o layout e deixar o cartão escondido atrás do cabeçalho fixo.
+    requestAnimationFrame(() => requestAnimationFrame(rolar));
+    const retry = setTimeout(rolar, 400);
+    setTimeout(() => setDestaqueLinkId(null), 2500);
+    return () => clearTimeout(retry);
+  }, [linkIdNaUrl, captacoesDoParlamentar, destinacoesDoParlamentar]);
+
+  function classeDestaque(linkId) {
+    return destaqueLinkId === linkId ? 'ring-2 ring-red-400 ring-offset-2 dark:ring-offset-slate-950' : '';
+  }
 
   async function excluirStakeholder(s) {
     if (!confirm(`Excluir o stakeholder "${s.nome}"?`)) return;
@@ -525,7 +553,7 @@ export default function ParlamentarPerfil() {
             {captacoesDoParlamentar.map((c) => {
               const aberta = expandidaId === c.id;
               return (
-                <div key={c.id} className="rounded-xl border border-slate-100 dark:border-slate-800">
+                <div key={c.id} id={`cap-${c.id}`} className={`rounded-xl border border-slate-100 transition dark:border-slate-800 ${classeDestaque(`cap-${c.id}`)}`}>
                   <button
                     type="button"
                     onClick={() => { setExpandidaId(aberta ? null : c.id); setEditandoCaptacaoId(null); }}
@@ -586,7 +614,7 @@ export default function ParlamentarPerfil() {
         )}
       </ScrollReveal>
 
-      {ehAssessoria && <DestinacoesLoa lista={destinacoesDoParlamentar} />}
+      {ehAssessoria && <DestinacoesLoa lista={destinacoesDoParlamentar} destaqueLinkId={destaqueLinkId} />}
     </div>
   );
 }

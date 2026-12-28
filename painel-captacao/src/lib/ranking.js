@@ -30,7 +30,7 @@ export function computeQuartelRanking(captacoes, quarteis, eventos = []) {
     const q = garantir(key, c.quartelNome || 'Não identificado', c.municipio || '');
     q.qtdArticulacoes += 1;
     q.totalPrevisto += c.valorPrevisto || 0;
-    if (c.status === 'Entregue') {
+    if (c.status === 'Efetivamente captado') {
       q.totalEntregue += c.valorPrevisto || 0;
       q.qtdEntregues += 1;
     }

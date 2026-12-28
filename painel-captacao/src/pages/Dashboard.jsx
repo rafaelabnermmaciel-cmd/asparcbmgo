@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, Link } from 'react-router-dom';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, LabelList } from 'recharts';
 import { LuBanknote, LuHandshake, LuTrophy, LuTriangleAlert, LuUsers, LuCalendarCheck, LuFlag, LuSnowflake } from 'react-icons/lu';
-import { useCaptacoes, useQuarteis, useEventos, useParlamentaresGO, useDestinacoesLoa, filtrarCaptacoesPorEsfera, STATUS_TERMINAL } from '../lib/data.js';
+import { useCaptacoes, useQuarteis, useEventos, useParlamentaresGO, useDestinacoesLoa, filtrarCaptacoesPorEsfera, STATUS_TERMINAL, ETAPAS_CAPTACAO, unificarDestinacoes } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
 import { computeQuartelRanking, rankPorCaptacao, rankPorArticulacao } from '../lib/ranking.js';
 import { useTheme } from '../lib/theme.jsx';
@@ -27,17 +27,27 @@ function anoDe(dataIso) {
   return dataIso ? dataIso.slice(0, 4) : null;
 }
 
-// Mesmo funil de três estágios das captações (articulado → destinado → entregue), aplicado às
-// destinações LOA, de forma cumulativa (cada estágio inclui os de cima):
-//   - Articulado: toda destinação pleiteada, confirmada ou não (o total geral).
-//   - Destinado: o parlamentar já confirmou oficialmente (emenda confirmada, publicada na LOA,
-//     ofício de confirmação recebido...) — exclui o que ainda está só sendo negociado ("não
-//     consta no BI", "ofício entregue - aguardando", "via 8535", "não vai destinar").
-//   - Em execução: já virou compra/obra/contrato em andamento de verdade (subconjunto do
-//     destinado).
-// Ver supabase/schema.sql.
-const ETAPAS_DESTINADO_OU_MAIS_LOA = ['Emenda confirmada', 'Publicado na LOA', 'Ofício de Confirmação Recebido', 'Confirmado, aguardando liberação', 'Em processo de compra/licitação', 'Objeto recebido'];
-const ETAPAS_EM_EXECUCAO_LOA = ['Em processo de compra/licitação', 'Objeto recebido'];
+// Totais por etapa (Em articulação / Confirmado verbalmente / Indicado pelo parlamentar /
+// Efetivamente captado), juntando captações com ano da LOA e destinações LOA soltas — ver
+// unificarDestinacoes em lib/data.js. "Indicado pelo parlamentar" aqui já soma quem chegou a
+// "Efetivamente captado" também (quem captou efetivamente também já foi indicado antes).
+// "" (vazio) quer dizer "a classificar" — ainda sem etapa definida (ex: alguma carga antiga de
+// 2026). Itens arquivados não entram em nenhuma etapa, só no "Total solicitado".
+function totaisPorEtapa(itens) {
+  const porEtapa = Object.fromEntries(ETAPAS_CAPTACAO.map((e) => [e.valor, 0]));
+  let aClassificar = 0;
+  let solicitado = 0;
+  let arquivadoValor = 0;
+  let arquivadoQtd = 0;
+  itens.forEach((it) => {
+    if (it.arquivado) { arquivadoValor += it.valor || 0; arquivadoQtd += 1; return; }
+    solicitado += it.valor || 0;
+    if (it.estagio && porEtapa[it.estagio] !== undefined) porEtapa[it.estagio] += it.valor || 0;
+    else aClassificar += it.valor || 0;
+  });
+  const indicado = porEtapa['Indicado pelo parlamentar'] + porEtapa['Efetivamente captado'];
+  return { solicitado, emArticulacao: porEtapa['Em articulação'], confirmadoVerbal: porEtapa['Confirmado verbalmente'], indicado, captado: porEtapa['Efetivamente captado'], aClassificar, arquivadoValor, arquivadoQtd };
+}
 
 function ChartCard({ title, sub, icon: Icon, children }) {
   return (
@@ -106,18 +116,15 @@ export default function Dashboard() {
 
   const [anoSelecionado, setAnoSelecionado] = useState('todos');
 
-  // Mesmo seletor "Ano" do topo controla as destinações LOA — "Todos" soma todo mundo, um ano
-  // específico filtra só pra ele (sem opção própria, pra não ficar dois seletores de ano juntos).
-  const destinacoesDoAnoLoa = useMemo(
-    () => (anoSelecionado === 'todos' ? destinacoes : destinacoes.filter((d) => String(d.ano_loa) === anoSelecionado)),
-    [destinacoes, anoSelecionado]
+  // Mesmo seletor "Ano" do topo controla as destinações LOA (captações com ano da LOA +
+  // destinações soltas) — "Todos" soma todo mundo, um ano específico filtra só pra ele (sem
+  // opção própria, pra não ficar dois seletores de ano juntos).
+  const itensLoa = useMemo(() => unificarDestinacoes(captacoes, destinacoes), [captacoes, destinacoes]);
+  const itensLoaDoAno = useMemo(
+    () => (anoSelecionado === 'todos' ? itensLoa : itensLoa.filter((it) => String(it.anoLoa) === anoSelecionado)),
+    [itensLoa, anoSelecionado]
   );
-  const totalArticuladoLoa = destinacoesDoAnoLoa.reduce((s, d) => s + (d.valor || 0), 0);
-  const totalDestinadoLoa = destinacoesDoAnoLoa.filter((d) => ETAPAS_DESTINADO_OU_MAIS_LOA.includes(d.etapa)).reduce((s, d) => s + (d.valor || 0), 0);
-  // Emenda de bancada contingenciada conta como "em execução" mesmo que a etapa cadastrada
-  // ainda não reflita isso (ex: "Não consta no BI") — a bancada já tratou como em andamento,
-  // só com parte da verba represada/atrasada (selo à parte, ver DestinacaoLoaCard.jsx).
-  const totalEmExecucaoLoa = destinacoesDoAnoLoa.filter((d) => ETAPAS_EM_EXECUCAO_LOA.includes(d.etapa) || d.contingenciado).reduce((s, d) => s + (d.valor || 0), 0);
+  const totaisLoa = useMemo(() => totaisPorEtapa(itensLoaDoAno), [itensLoaDoAno]);
 
   // Anos pra filtrar sempre incluem o atual + os 2 seguintes (pra já dar pra escolher um ano
   // futuro mesmo sem nenhuma captação lançada nele ainda), mais qualquer ano que já tenha
@@ -141,12 +148,10 @@ export default function Dashboard() {
   const porCaptacao = useMemo(() => rankPorCaptacao(ranking).filter((q) => q.totalPrevisto > 0), [ranking]);
   const porArticulacao = useMemo(() => rankPorArticulacao(ranking).filter((q) => q.qtdArticulacoes > 0), [ranking]);
 
-  const totalArticulado = ranking.reduce((s, q) => s + q.totalPrevisto, 0);
-  const totalEntregue = ranking.reduce((s, q) => s + q.totalEntregue, 0);
-  // "Destinado" é o marco em que o parlamentar já formalizou a destinação do recurso — quem já
-  // chegou em "Entregue" passou por esse marco também, então soma os dois.
-  const totalDestinado = useMemo(
-    () => captacoesDoAno.filter((c) => c.status === 'Destinado' || c.status === 'Entregue').reduce((s, c) => s + (c.valorPrevisto || 0), 0),
+  // Mesma régua de etapas da seção LOA (ver totaisPorEtapa acima), aplicada direto nas
+  // captações do quartel — sem juntar com destinações LOA (RLS: militar não vê essa tabela).
+  const totaisMilitar = useMemo(
+    () => totaisPorEtapa(captacoesDoAno.map((c) => ({ valor: c.valorPrevisto, estagio: c.status, arquivado: c.status === 'Arquivado' }))),
     [captacoesDoAno]
   );
   const totalArticulacoes = captacoesDoAno.length;
@@ -208,27 +213,39 @@ export default function Dashboard() {
         </ScrollReveal>
       )}
 
-      <ScrollReveal delay={0.05} className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        {ehMilitar ? (
+      {(() => {
+        const t = ehMilitar ? totaisMilitar : totaisLoa;
+        const linkEtapa = (estagio) => ehMilitar ? undefined : `/${esfera}/destinacoes?ano=${anoSelecionado}${estagio ? `&etapa=${encodeURIComponent(estagio)}` : ''}`;
+        return (
           <>
-            <StatCard dense valueSize="text-2xl" label="Total articulado" value={fmtRCompact(totalArticulado)} icon={<LuBanknote />} accent="red" />
-            <StatCard dense valueSize="text-2xl" label="Total destinado" value={fmtRCompact(totalDestinado)} icon={<LuFlag />} accent="amber" />
-            <StatCard dense valueSize="text-2xl" label="Total entregue" value={fmtRCompact(totalEntregue)} icon={<LuTrophy />} accent="emerald" />
+            <ScrollReveal delay={0.04}>
+              <StatCard to={linkEtapa()} dense valueSize="text-3xl" label="Total solicitado" value={fmtRCompact(t.solicitado)} icon={<LuBanknote />} accent="red" />
+            </ScrollReveal>
+            <ScrollReveal delay={0.05} className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <StatCard to={linkEtapa('Em articulação')} dense valueSize="text-2xl" label="Em articulação" value={fmtRCompact(t.emArticulacao)} icon={<LuHandshake />} accent="indigo" />
+              <StatCard to={linkEtapa('Confirmado verbalmente')} dense valueSize="text-2xl" label="Confirmado verbalmente" value={fmtRCompact(t.confirmadoVerbal)} icon={<LuFlag />} accent="amber" />
+              <StatCard to={linkEtapa('Indicado pelo parlamentar')} dense valueSize="text-2xl" label="Indicado pelo parlamentar" value={fmtRCompact(t.indicado)} icon={<LuTrophy />} accent="emerald" />
+              <StatCard to={linkEtapa('Efetivamente captado')} dense valueSize="text-2xl" label="Efetivamente captado" value={fmtRCompact(t.captado)} sub="já incluído no indicado" icon={<LuTrophy />} accent="emerald" />
+              {t.aClassificar > 0 && (
+                <StatCard to={linkEtapa('a-classificar')} dense valueSize="text-2xl" label="A classificar" value={fmtRCompact(t.aClassificar)} icon={<LuTriangleAlert />} accent="rose" />
+              )}
+            </ScrollReveal>
+            {t.arquivadoQtd > 0 && (
+              <ScrollReveal delay={0.055} className="mt-2 text-xs text-slate-400">
+                Arquivado: {t.arquivadoQtd} ({fmtRCompact(t.arquivadoValor)}) — não vai destinar.
+              </ScrollReveal>
+            )}
+            <ScrollReveal delay={0.06} className="mt-3 grid grid-cols-2 gap-3">
+              <StatCard dense valueSize="text-2xl" label="Articulações cadastradas" value={totalArticulacoes} icon={<LuHandshake />} accent="indigo" />
+              <StatCard dense valueSize="text-2xl" label="Reuniões registradas" value={totalReunioes} icon={<LuCalendarCheck />} accent="rose" />
+            </ScrollReveal>
           </>
-        ) : (
-          <>
-            <StatCard to={`/${esfera}/destinacoes?ano=${anoSelecionado}`} dense valueSize="text-2xl" label="Total solicitado" value={fmtRCompact(totalArticuladoLoa)} icon={<LuBanknote />} accent="red" />
-            <StatCard to={`/${esfera}/destinacoes?ano=${anoSelecionado}`} dense valueSize="text-2xl" label="Total indicado pelo parlamentar" value={fmtRCompact(totalDestinadoLoa)} icon={<LuFlag />} accent="amber" />
-            <StatCard to={`/${esfera}/destinacoes?ano=${anoSelecionado}`} dense valueSize="text-2xl" label="Total efetivamente captado" value={fmtRCompact(totalEmExecucaoLoa)} icon={<LuTrophy />} accent="emerald" />
-          </>
-        )}
-        <StatCard dense valueSize="text-2xl" label="Articulações cadastradas" value={totalArticulacoes} icon={<LuHandshake />} accent="indigo" />
-        <StatCard dense valueSize="text-2xl" label="Reuniões registradas" value={totalReunioes} icon={<LuCalendarCheck />} accent="rose" />
-      </ScrollReveal>
+        );
+      })()}
 
       {!ehMilitar && (
-        <ScrollReveal delay={0.06} className="mt-2 text-xs text-slate-400">
-          Solicitado/indicado pelo parlamentar/efetivamente captado vêm das destinações de emenda (LOA) — "solicitado" é tudo que foi pleiteado, "indicado pelo parlamentar" é só o que ele já confirmou oficialmente, "efetivamente captado" é a parte disso que já virou compra/obra/contrato. Articulações cadastradas e reuniões registradas são da captação feita pelos quartéis.
+        <ScrollReveal delay={0.07} className="mt-2 text-xs text-slate-400">
+          "Solicitado" é tudo que foi pleiteado (menos o arquivado). "Em articulação" e "Confirmado verbalmente" ainda não são oficiais. "Indicado pelo parlamentar" é só o que ele já oficializou — já inclui o "Efetivamente captado" (a parte que virou compra/obra/contrato). "A classificar" é o que ainda não tem etapa definida. Articulações cadastradas e reuniões registradas são da captação feita pelos quartéis.
         </ScrollReveal>
       )}
 
@@ -273,17 +290,26 @@ export default function Dashboard() {
             <LuSnowflake className="h-4 w-4 text-sky-500" /> Contatos esfriando ({esfriando.length})
           </p>
           <div className="flex flex-col gap-2">
-            {esfriando.map(({ captacao: c }) => (
-              <div key={c.id} className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/40 p-3 dark:border-amber-900 dark:bg-amber-500/5">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">
-                    {c.quartelNome} <span className="font-normal text-slate-400">· {c.parlamentarNome}</span>
-                  </p>
-                  <p className="truncate text-xs text-slate-500">{c.objeto}</p>
-                </div>
-                <AlertaParado captacao={c} eventos={eventos} />
-              </div>
-            ))}
+            {esfriando.map(({ captacao: c }) => {
+              const [casaC, idC] = (c.parlamentarKey || '').split(':');
+              const linha = (
+                <>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">
+                      {c.quartelNome} <span className="font-normal text-slate-400">· {c.parlamentarNome}</span>
+                    </p>
+                    <p className="truncate text-xs text-slate-500">{c.objeto}</p>
+                  </div>
+                  <AlertaParado captacao={c} eventos={eventos} />
+                </>
+              );
+              const className = 'flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/40 p-3 transition dark:border-amber-900 dark:bg-amber-500/5';
+              return casaC && idC ? (
+                <Link key={c.id} to={`/${esfera}/parlamentares/${casaC}/${idC}?destinacao=cap-${c.id}`} className={`${className} hover:border-red-300 dark:hover:border-red-900`}>{linha}</Link>
+              ) : (
+                <div key={c.id} className={className}>{linha}</div>
+              );
+            })}
           </div>
         </ScrollReveal>
       )}
@@ -294,17 +320,26 @@ export default function Dashboard() {
         </p>
         {recentes.length ? (
           <div className="flex flex-col gap-2">
-            {recentes.map((c) => (
-              <div key={c.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">
-                    {c.quartelNome} <span className="font-normal text-slate-400">· {c.parlamentarNome}</span>
-                  </p>
-                  <p className="truncate text-xs text-slate-500">{c.objeto}{c.valorPrevisto ? ` · ${fmtRCompact(c.valorPrevisto)}` : ''}</p>
-                </div>
-                <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium ${statusBadgeClass(c.status)}`}>{c.status}</span>
-              </div>
-            ))}
+            {recentes.map((c) => {
+              const [casaC, idC] = (c.parlamentarKey || '').split(':');
+              const linha = (
+                <>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">
+                      {c.quartelNome} <span className="font-normal text-slate-400">· {c.parlamentarNome}</span>
+                    </p>
+                    <p className="truncate text-xs text-slate-500">{c.objeto}{c.valorPrevisto ? ` · ${fmtRCompact(c.valorPrevisto)}` : ''}</p>
+                  </div>
+                  <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium ${statusBadgeClass(c.status)}`}>{c.status}</span>
+                </>
+              );
+              const className = 'flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm transition dark:border-slate-800 dark:bg-slate-900';
+              return casaC && idC ? (
+                <Link key={c.id} to={`/${esfera}/parlamentares/${casaC}/${idC}?destinacao=cap-${c.id}`} className={`${className} hover:border-red-300 dark:hover:border-red-900`}>{linha}</Link>
+              ) : (
+                <div key={c.id} className={className}>{linha}</div>
+              );
+            })}
           </div>
         ) : (
           <EmptyState title="Nenhum cadastro ainda" description="As articulações e captações cadastradas por cada quartel vão aparecer aqui." />

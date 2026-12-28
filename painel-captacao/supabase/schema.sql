@@ -239,15 +239,17 @@ create table if not exists captacoes (
   anexos jsonb not null default '[]'::jsonb  -- [{ nome, tipo, tamanho, url }, ...]
 );
 
--- Toda captação nova é só "Primeiro contato" (sem estágio pra escolher no cadastro) — vira
--- "Em articulação" sozinha assim que o primeiro andamento é lançado, e só sai daí quando o
--- militar marca "Entregue" ou "Arquivado" pela aba de andamentos (ver 4.1). Os antigos estágios
--- intermediários (Agenda marcada/Adiado/Recusado/Destinado) somem — quem já estava
--- num deles vira "Em articulação" pra continuar em aberto, sem perder o histórico de eventos.
--- "Indicado" foi renomeado pra "Entregue" (linguagem mais direta pro desfecho de sucesso).
-update captacoes set status = 'Entregue' where status = 'Indicado';
+-- Etapa única da captação — ver ETAPAS_CAPTACAO em src/lib/data.js: "Em articulação" →
+-- "Confirmado verbalmente" → "Indicado pelo parlamentar" → "Efetivamente captado", fora da
+-- régua "Arquivado". Só muda manualmente (aba "Mudar etapa" da linha do tempo) — nenhuma
+-- importação muda sozinha. "Entregue" deixou de ser etapa (a entrega do bem agora é um
+-- registro à parte, na aba Entregas) — quem já estava em "Entregue" vira "Efetivamente
+-- captado" por enquanto, sem perder a informação.
+update captacoes set status = 'Em articulação' where status in ('Primeiro contato', 'Indicado');
+update captacoes set status = 'Indicado pelo parlamentar' where status = 'Destinado';
+update captacoes set status = 'Efetivamente captado' where status in ('Em execução', 'Entregue');
 update captacoes set status = 'Em articulação'
-  where status not in ('Primeiro contato', 'Em articulação', 'Entregue', 'Arquivado');
+  where status not in ('Em articulação', 'Confirmado verbalmente', 'Indicado pelo parlamentar', 'Efetivamente captado', 'Arquivado');
 alter table captacoes drop column if exists valor_confirmado;
 alter table captacoes drop column if exists num_reunioes;
 alter table captacoes drop column if exists data_agenda;
@@ -523,7 +525,8 @@ create table if not exists destinacoes_loa (
   municipio text not null default '',
   valor numeric not null default 0,
   acao text not null default '',  -- estratégia/responsável (ex: "21º BBM", "Transferência especial")
-  etapa text not null default '', -- etapa de execução (ex: "Ofício de Confirmação Recebido")
+  etapa text not null default '', -- etapa de execução (ex: "Ofício de Confirmação Recebido") — texto livre, só descritivo
+  estagio text not null default '', -- etapa única da régua (ver ETAPAS_CAPTACAO em src/lib/data.js) — vazio = "a classificar"
   observacoes text not null default '',
   processo_sei text not null default '',
   contingenciado boolean not null default false, -- verba aprovada mas travada/represada, sem previsão de liberação
@@ -535,6 +538,7 @@ alter table destinacoes_loa add column if not exists contingenciado boolean not 
 -- valor quando as duas telas mostrarem o mesmo dinheiro. Fica nula pra destinação sem
 -- captação correspondente (ex: carga antiga, antes de existir "captacoes.codigo").
 alter table destinacoes_loa add column if not exists captacao_id bigint references captacoes(id) on delete set null;
+alter table destinacoes_loa add column if not exists estagio text not null default '';
 alter table destinacoes_loa drop constraint if exists destinacoes_loa_chave_unica;
 alter table destinacoes_loa add constraint destinacoes_loa_chave_unica unique (parlamentar_key, ano_loa, objeto, municipio);
 
@@ -543,58 +547,29 @@ alter table destinacoes_loa add constraint destinacoes_loa_chave_unica unique (p
 -- não têm objeto/local/valor definido (ficaram só com a ação "21º BBM" e tudo em branco) —
 -- esses não entraram aqui, só os que já têm destinação concreta.
 --
--- Apaga e recria do zero as destinações de 2026 e 2027 toda vez que este arquivo roda — mais
--- seguro do que tentar casar/atualizar linha a linha, porque qualquer duplicata que tenha
--- sobrado de uma colagem com acento quebrado (antes do BOM) não ficaria presa pra sempre.
-delete from destinacoes_loa where ano_loa in (2026, 2027);
+-- As destinações de 2027 saíram daqui — viraram captações (tabela "captacoes", com
+-- codigo C01..C31, linha do tempo e stakeholders próprios), pra não duplicar a mesma
+-- informação em dois lugares da ficha do parlamentar. 2026 continua só aqui, como sempre.
+delete from destinacoes_loa where ano_loa = 2026;
+delete from destinacoes_loa where ano_loa = 2027;
 -- "observacoes" aqui é o único texto exibido no cartão (ver DestinacaoLoaCard.jsx) — por isso
 -- carrega junto, em linguagem natural, o que antes aparecia espalhado em selos separados
--- (etapa/ação/processo SEI). Esses três campos continuam preenchidos só pra alimentar os
--- totais articulado/destinado/em execução por trás (ver Dashboard.jsx/DestinacoesLoa.jsx).
+-- (etapa/ação/processo SEI). "etapa" continua só descritivo; "estagio" (preenchido logo
+-- abaixo) é que alimenta os totais do Dashboard/DestinacoesLoa.jsx agora.
 insert into destinacoes_loa (parlamentar_key, ano_loa, objeto, municipio, valor, acao, etapa, observacoes, processo_sei, contingenciado) values
   ('camara:220570', 2026, 'Construção do Posto Avançado', 'Alexânia', 1200000, 'Negociação com prefeito via saúde', 'Publicado na LOA', 'Publicado na LOA. Previsão de término da licitação em agosto, segundo o prefeito.', 'Não tem', false),
   ('camara:220566', 2026, 'Extensão do Quartel', 'Valparaíso', 1200000, 'Transferência especial', 'Em processo de compra/licitação', 'Em processo de compra/licitação — o dinheiro já está na conta da prefeitura.', 'Não tem específico da emenda', false),
   ('camara:220566', 2026, 'Construção do Posto Avançado', 'Campos Lindos', 2000000, 'Transferência especial', 'Em processo de compra/licitação', 'Em processo de compra/licitação — o dinheiro já está na conta da prefeitura.', 'Não tem específico da emenda', false),
-  ('camara:204391', 2026, '1 UR', 'Catalão', 600000, 'Negociação com prefeito via saúde', 'Não consta no BI', 'Aguardando repasse na 2ª parte do orçamento, segundo a assessoria.', 'Não tem', false),
+  ('camara:204391', 2026, '1 UR', 'Catalão', 600000, 'Negociação com prefeito via saúde', 'Não consta no BI', 'Acordo com a prefeitura, via saúde — aguardando repasse na 2ª parte do orçamento, segundo a assessoria.', 'Não tem', false),
   ('camara:220566', 2026, '1 ABTS', 'Formosa', 1800000, '21º BBM', 'Em processo de compra/licitação', 'Em processo de compra/licitação — recebimento e gestão do contrato (SEI 202500011015724).', '202500011015724', true),
   ('camara:220569', 2026, '1 ATP', 'Valparaíso', 600000, '21º BBM', 'Em processo de compra/licitação', 'Em processo de compra/licitação — o dinheiro já está na SSP.', 'Não tem específico da emenda', true),
-  ('camara:220572', 2026, 'Equipamentos', 'Pontalina', 250000, '21º BBM', 'Não consta no BI', 'Ainda a confirmar.', 'Não tem', false),
+  ('camara:220572', 2026, 'Equipamentos', 'Pontalina', 250000, '21º BBM', 'Não consta no BI', 'Não deu certo — arquivado.', 'Não tem', false),
   ('camara:204412', 2026, '1 UR', 'Santo Antônio do Descoberto', 500000, '21º BBM', 'Em processo de compra/licitação', 'Em processo de compra/licitação — contingenciado, ficou para a 2ª parte do orçamento, após as eleições.', 'Não tem', true),
   ('camara:121948', 2026, '1 ABTS', 'Cidade Ocidental', 1700000, '21º BBM', 'Em processo de compra/licitação', 'Em processo de compra/licitação — início da licitação previsto para agosto de 2026.', 'Não tem', true),
-  ('camara:160598', 2026, 'Complemento para UR', 'Inhumas', 190000, '21º BBM', '', 'É a mesma de 2023.', '202400011009281', false),
+  ('camara:160598', 2026, 'Complemento para UR', 'Inhumas', 190000, '21º BBM', '', 'É a mesma de 2023 — aguardando acordo governamental.', '202400011009281', false),
   ('camara:160598', 2026, '1 UR', 'Aragarças', 600000, '21º BBM', 'Em processo de compra/licitação', 'Em processo de compra/licitação — previsão de entrar na LOA 2025/26.', 'Não tem', true),
   ('camara:160598', 2026, '1 ABTF', 'Caiapônia', 1600000, '', 'Confirmado, aguardando liberação', 'Confirmado, mas ainda não foi pago — aguardando o governador liberar o dinheiro, que vai sair da economia do estado.', '', false),
-  ('camara:220571', 2026, 'ASV + KIT combate a incêndio', 'Bom Jesus de Goiás', 250000, '21º BBM', 'Em processo de compra/licitação', 'Em processo de compra/licitação — o dinheiro já está na SSP.', 'Não tem', true),
-  ('camara:220571', 2027, '1 UR', 'Itumbiara', 500000, '', 'Emenda confirmada', 'Emenda confirmada. Bela Vista: ofício de outra UR sendo feito pelo CGE.', '', false),
-  ('camara:220572', 2027, '1 UR', 'Goianésia', 500000, '', 'Emenda confirmada', 'Emenda confirmada. Possível 2ª destinação para Rio Verde.', '', false),
-  ('camara:204412', 2027, '1 UR', '2º BBM (Goiânia)', 500000, '', 'Emenda confirmada', 'Emenda confirmada — R$ 500 mil confirmados pela bancada.', '', false),
-  ('camara:220568', 2027, '1 UR', 'Valparaíso de Goiás', 500000, '', 'Emenda confirmada', 'Emenda confirmada.', '', false),
-  ('camara:220568', 2027, '1 UR', 'Formosa', 500000, '', 'Emenda confirmada', 'Emenda confirmada. Tentando ampliar de 2 para 4 viaturas: o deputado quer reforçar presença no Entorno.', '', false),
-  ('senado:5899', 2027, '1 ACF', 'Rio Verde', 1600000, '', 'Ofício entregue – aguardando', 'Ofício entregue, aguardando confirmação do senador.', '', false),
-  ('senado:5899', 2027, '1 ABTF', 'Inhumas', 1600000, '', 'Ofício entregue – aguardando', 'Ofício entregue, aguardando confirmação do senador.', '', false),
-  ('senado:5070', 2027, '1 UR', 'Rio Verde (Caçu)', 500000, '', 'Ofício entregue – aguardando', 'Ofício entregue, aguardando confirmação — Leandro está despachando com o senador.', '', false),
-  ('senado:5070', 2027, '1 UR', 'Goiânia', 500000, '', 'Ofício entregue – aguardando', 'Ofício entregue, aguardando confirmação — Leandro está despachando com o senador.', '', false),
-  ('camara:178876', 2027, '1 UR', 'Luziânia', 500000, '', 'Ofício entregue – aguardando', 'Ofício entregue, aguardando confirmação.', '', false),
-  ('camara:178876', 2027, '1 UR', 'Itaberaí', 500000, '', 'Ofício entregue – aguardando', 'Ofício entregue, aguardando confirmação — o ofício será enviado pelo CGE direto ao Maj. Eliezer.', '', false),
-  ('camara:220569', 2027, '1 UR (1ª)', 'Goiânia (BSE)', 500000, '', 'Ofício entregue – aguardando', 'Ofício entregue, aguardando confirmação.', '', false),
-  ('camara:220569', 2027, '1 UR (2ª)', 'Goiânia (BSE)', 500000, '', 'Ofício entregue – aguardando', 'Ofício entregue, aguardando confirmação.', '', false),
-  ('camara:166402', 2027, '1 UR', 'Posse', 500000, '', 'Ofício entregue – aguardando', 'Ofício entregue, aguardando confirmação. Ela fez emendas guarda-chuva — reforçar a destinação no ano que vem.', '', false),
-  ('camara:220568', 2027, '1 UR', 'Campos Lindos', 500000, '', 'Ofício entregue – aguardando', 'Ofício entregue, aguardando confirmação.', '', false),
-  ('camara:204419', 2027, '1 UR', 'Valparaíso de Goiás', 500000, '', 'Ofício entregue – aguardando', 'Ofício entregue, aguardando confirmação.', '', false),
-  ('camara:204419', 2027, '1 UR', 'Santo Antônio do Descoberto', 500000, '', 'Ofício entregue – aguardando', 'Ofício entregue, aguardando confirmação.', '', false),
-  ('camara:204419', 2027, '1 UR', 'Aparecida de Goiânia', 500000, '', 'Ofício entregue – aguardando', 'Ofício entregue, aguardando confirmação.', '', false),
-  ('camara:204419', 2027, '1 UR', 'Pires do Rio', 500000, '', 'Ofício entregue – aguardando', 'Ofício entregue, aguardando confirmação.', '', false),
-  ('camara:160598', 2027, '1 UR', 'Campos Lindos (Cristalina)', 500000, '', 'Ofício entregue – aguardando', 'Ofício entregue, aguardando confirmação.', '', false),
-  ('camara:220565', 2027, '1 UR', 'Bela Vista de Goiás', 500000, '', 'Ofício entregue – aguardando', 'Ofício entregue, aguardando confirmação.', '', false),
-  ('camara:220567', 2027, '1 UR', 'Aparecida de Goiânia', 500000, '', 'Ofício entregue – aguardando', 'Ofício entregue, aguardando confirmação.', '', false),
-  ('camara:74371', 2027, '1 UR', 'Anápolis', 500000, '', 'Ofício entregue – aguardando', 'Ofício entregue, aguardando confirmação. Pedido reforçado pessoalmente pelo Cel. Altieri na entrega da ASA em Anápolis.', '', false),
-  ('camara:204390', 2027, '1 UR', 'BSE (Goiânia)', 500000, '', 'Ofício entregue – aguardando', 'Ofício entregue, aguardando confirmação.', '', false),
-  ('camara:220570', 2027, '1 UR', '2º BBM (Goiânia)', 500000, '', 'Ofício entregue – aguardando', 'Ofício entregue, aguardando confirmação. Não prometeu: vai avaliar.', '', false),
-  ('camara:160598', 2027, '1 UR', 'Trindade', 500000, '', 'Ofício entregue – aguardando', 'Ofício entregue, aguardando confirmação. ABTF Caiapônia segue no orçamento de 2026.', '', false),
-  ('senado:5895', 2027, '1 UR', 'BSE (Goiânia)', 500000, '', 'Via 8535 – articular com o governador', 'Aguardando articulação via 8535 com o governador — indicações já fechadas.', '', false),
-  ('camara:204391', 2027, '1 UR', 'Catalão', 500000, '', 'Via 8535 – articular com o governador', 'Aguardando articulação via 8535 — já destina R$ 10 mi na 8535 pra Goiânia (pedido do governador); vai tentar liberar R$ 500 mil disso pra essa UR.', '', false),
-  ('camara:121948', 2027, '1 UR', '1º BBM (BOPAR)', 500000, '', 'Via 8535 – articular com o governador', 'Aguardando articulação via 8535 — gabinete vai tentar viabilizar com o governador, que pediu R$ 5 mi ao deputado.', '', false),
-  ('camara:220566', 2027, '', '', 0, '', 'Não vai destinar', 'Não vai destinar para 2027.', '', false)
+  ('camara:220571', 2026, 'ASV + KIT combate a incêndio', 'Bom Jesus de Goiás', 250000, '21º BBM', 'Em processo de compra/licitação', 'Em processo de compra/licitação — o dinheiro já está na SSP.', 'Não tem', true)
 on conflict (parlamentar_key, ano_loa, objeto, municipio) do update set
   valor = excluded.valor,
   acao = excluded.acao,
@@ -602,6 +577,23 @@ on conflict (parlamentar_key, ano_loa, objeto, municipio) do update set
   observacoes = excluded.observacoes,
   processo_sei = excluded.processo_sei,
   contingenciado = excluded.contingenciado;
+
+-- Classificação das 13 destinações de 2026 na régua única (ver ETAPAS_CAPTACAO em
+-- src/lib/data.js) — só muda o estágio, valor/texto/etiqueta continuam como estavam.
+update destinacoes_loa set estagio = 'Efetivamente captado'
+  where ano_loa = 2026 and etapa = 'Em processo de compra/licitação';
+update destinacoes_loa set estagio = 'Indicado pelo parlamentar'
+  where ano_loa = 2026 and (
+    (parlamentar_key = 'camara:220570' and municipio = 'Alexânia') or
+    (parlamentar_key = 'camara:160598' and municipio = 'Caiapônia')
+  );
+update destinacoes_loa set estagio = 'Em articulação'
+  where ano_loa = 2026 and (
+    (parlamentar_key = 'camara:160598' and municipio = 'Inhumas') or
+    (parlamentar_key = 'camara:204391' and municipio = 'Catalão')
+  );
+update destinacoes_loa set estagio = 'Arquivado'
+  where ano_loa = 2026 and parlamentar_key = 'camara:220572' and municipio = 'Pontalina';
 
 -- 5) REGRAS DE SEGURANÇA (RLS) -------------------------------------------------
 -- Com RLS ligado, ninguém consegue ler/escrever nada a menos que exista uma política
