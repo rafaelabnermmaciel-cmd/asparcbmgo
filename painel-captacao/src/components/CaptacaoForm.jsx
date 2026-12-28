@@ -2,10 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { LuTriangleAlert } from 'react-icons/lu';
 import { CriarStakeholderInline } from './StakeholderForm.jsx';
 import FileField from './FileField.jsx';
-import { ETAPAS_CAPTACAO, ETAPA_ARQUIVADO, anosLoaDisponiveis, fichasComEsseNome, resolverFichaPorAno } from '../lib/data.js';
+import { ETAPAS_CAPTACAO, ETAPA_ARQUIVADO, corEtapaCaptacao, anosLoaDisponiveis, fichasComEsseNome, resolverFichaPorAno, normalizarBusca } from '../lib/data.js';
 
 export const inputClass =
   'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none transition focus:border-red-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200';
+// Mesma coisa, sem w-full — pra filtros que devem caber na largura do próprio conteúdo e ficar
+// lado a lado numa linha só (ver item 1 do pedido).
+export const inputClassAuto = inputClass.replace('w-full ', '');
 export const labelClass = 'text-[11px] font-medium uppercase tracking-wide text-slate-400';
 export const btnPrimary = 'rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 disabled:opacity-50';
 export const btnGhost =
@@ -52,15 +55,20 @@ export function SeiBadge({ processoSei, claro }) {
   );
 }
 
-// Cor do badge de etapa — mesma régua de ETAPAS_CAPTACAO em lib/data.js: cinza (Em
-// articulação), âmbar (Confirmado verbalmente), índigo (Indicado pelo parlamentar), verde
-// (Efetivamente captado); cinza apagado pro Arquivado, fora da régua.
+// Uma cor por etapa em todo o site — badge, régua (CaptacaoTimeline.jsx) e cartão de valor do
+// Dashboard usam esta MESMA tabela (puxada de ETAPAS_CAPTACAO/corEtapaCaptacao em lib/data.js),
+// pra "Em articulação" nunca aparecer vermelho numa aba e roxo em outra (ver item 23 do
+// pedido). Vermelho fica só pro botão principal e alerta.
+export const CORES_BADGE_ETAPA = {
+  slate: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+  orange: 'bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-300',
+  purple: 'bg-purple-50 text-purple-700 dark:bg-purple-500/10 dark:text-purple-300',
+  emerald: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300',
+};
+
 export function statusBadgeClass(status) {
-  if (status === 'Efetivamente captado') return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300';
-  if (status === 'Indicado pelo parlamentar') return 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300';
-  if (status === 'Confirmado verbalmente') return 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300';
   if (status === 'Arquivado') return 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400';
-  return 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'; // Em articulação
+  return CORES_BADGE_ETAPA[corEtapaCaptacao(status)];
 }
 
 function nomeMilitar(m) {
@@ -121,8 +129,8 @@ function ComboboxTexto({ valor, onChange, opcoes, placeholder }) {
   }, []);
 
   const filtradas = useMemo(() => {
-    const termo = valor.trim().toLowerCase();
-    return termo ? opcoes.filter((o) => o.toLowerCase().includes(termo)) : opcoes;
+    const termo = normalizarBusca(valor);
+    return termo ? opcoes.filter((o) => normalizarBusca(o).includes(termo)) : opcoes;
   }, [valor, opcoes]);
 
   return (

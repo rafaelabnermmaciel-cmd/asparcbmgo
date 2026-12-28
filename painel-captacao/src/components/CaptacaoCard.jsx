@@ -4,6 +4,8 @@ import { LuPencil, LuTrash2, LuChevronDown, LuChevronUp, LuTruck, LuCalendarDays
 import { fmtR, statusBadgeClass, btnDanger, SeiBadge, EdicaoCaptacao } from './CaptacaoForm.jsx';
 import { LinhaDoTempo, MudarEtapaBotao, AlertaParado } from './CaptacaoTimeline.jsx';
 import { juntarPartes, tituloEntrega } from '../lib/data.js';
+import { mostrarToast } from './Toast.jsx';
+import { confirmar } from './ConfirmDialog.jsx';
 
 function valorLabel(c) {
   if (c.origem === 'Ministerial') {
@@ -54,19 +56,21 @@ export default function CaptacaoCard({
   const local = c.quartelNome || c.municipio;
 
   async function excluir() {
-    if (!confirm(`Excluir a captação "${c.objeto}"? Essa ação não pode ser desfeita.`)) return;
+    if (!(await confirmar({ titulo: 'Excluir destinação', mensagem: `Excluir a captação "${c.objeto}"? Essa ação não pode ser desfeita.`, textoConfirmar: 'Excluir', perigo: true }))) return;
     try {
       await removeCaptacao(c.id);
+      mostrarToast('Excluído');
     } catch (err) {
-      alert(err.message || 'Falha ao excluir. Tente novamente.');
+      mostrarToast(err.message || 'Falha ao excluir. Tente novamente.', 'erro');
     }
   }
 
   async function alternarContingenciado() {
     try {
       await updateCaptacao(c.id, { contingenciado: !c.contingenciado });
+      mostrarToast('Salvo');
     } catch (err) {
-      alert(err.message || 'Falha ao atualizar. Tente novamente.');
+      mostrarToast(err.message || 'Falha ao atualizar. Tente novamente.', 'erro');
     }
   }
 
@@ -79,7 +83,7 @@ export default function CaptacaoCard({
           : 'border-slate-100 dark:border-slate-800'
       } ${destaque ? 'ring-2 ring-red-400 ring-offset-2 dark:ring-offset-slate-950' : ''}`}
     >
-      <div className="flex w-full flex-wrap items-start justify-between gap-2 p-3">
+      <div className="flex w-full flex-col gap-2 p-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
         <div className="min-w-0 flex-1 cursor-pointer" onClick={() => { setAberta((v) => !v); setEditando(false); }}>
           <p className={`text-sm font-medium ${ministerial ? 'text-white' : 'text-slate-800 dark:text-slate-100'}`}>
             {juntarPartes([c.objeto, local])} {c.anoLoa && <span className={`font-normal ${ministerial ? 'text-blue-200' : 'text-slate-400'}`}>· LOA {c.anoLoa}</span>}
@@ -89,8 +93,8 @@ export default function CaptacaoCard({
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          <MudarEtapaBotao compact claro={ministerial} captacao={c} onMudarStatus={(status) => updateCaptacao(c.id, { status })} addEvento={addEvento} />
-          <button type="button" onClick={() => setAberta((v) => !v)} className={ministerial ? 'text-blue-200' : 'text-slate-400'}>
+          <MudarEtapaBotao compact claro={ministerial} captacao={c} onMudarStatus={(status) => updateCaptacao(c.id, { status })} addEvento={addEvento} onAlternarContingenciado={alternarContingenciado} />
+          <button type="button" onClick={() => setAberta((v) => !v)} className={`flex h-11 w-11 items-center justify-center ${ministerial ? 'text-blue-200' : 'text-slate-400'}`}>
             {aberta ? <LuChevronUp className="h-4 w-4" /> : <LuChevronDown className="h-4 w-4" />}
           </button>
         </div>
@@ -99,19 +103,7 @@ export default function CaptacaoCard({
       <div className="flex flex-wrap items-center gap-1.5 px-3 pb-3">
         <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${statusBadgeClass(c.status)}`}>{c.status}</span>
         {ministerial && <span className="inline-block rounded-full border border-blue-300/60 bg-blue-950/40 px-2 py-0.5 text-[11px] font-medium text-blue-100">Ministerial</span>}
-        <button
-          type="button"
-          onClick={alternarContingenciado}
-          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium transition ${
-            c.contingenciado
-              ? 'bg-amber-50 text-amber-700 hover:opacity-80 dark:bg-amber-500/10 dark:text-amber-400'
-              : ministerial
-                ? 'border border-blue-300/60 text-blue-100 hover:border-amber-300 hover:text-amber-200'
-                : 'border border-slate-200 text-slate-400 hover:border-amber-300 hover:text-amber-600 dark:border-slate-700'
-          }`}
-        >
-          {c.contingenciado ? 'Contingenciado' : 'Marcar contingenciado'}
-        </button>
+        {c.contingenciado && <span className="inline-block rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">Contingenciado</span>}
         <SeiBadge processoSei={c.processoSei} claro={ministerial} />
         <AlertaParado captacao={c} eventos={eventos} />
       </div>

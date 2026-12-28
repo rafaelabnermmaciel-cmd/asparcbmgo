@@ -1,17 +1,18 @@
 import { useMemo, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, LabelList } from 'recharts';
-import { LuBanknote, LuHandshake, LuTrophy, LuTriangleAlert, LuUsers, LuCalendarCheck, LuFlag, LuSnowflake, LuLandmark, LuRotateCw, LuCalendarDays } from 'react-icons/lu';
-import { useCaptacoes, useQuarteis, useEventos, useParlamentaresGO, useEntregas, useAgenda, compromissosUnificados, separarProximosEAnteriores, filtrarCaptacoesPorEsfera, linkParlamentarDaCaptacao, juntarPartes, anosLoaDisponiveis, totaisPorEtapaCaptacoes, STATUS_TERMINAL } from '../lib/data.js';
+import { LuBanknote, LuHandshake, LuTrophy, LuTriangleAlert, LuCalendarCheck, LuFlag, LuLandmark, LuRotateCw, LuCalendarDays, LuPlus, LuClock } from 'react-icons/lu';
+import { useCaptacoes, useQuarteis, useEventos, useParlamentaresGO, useEntregas, useAgenda, compromissosUnificados, separarProximosEAnteriores, filtrarCaptacoesPorEsfera, linkParlamentarDaCaptacao, juntarPartes, anosLoaDisponiveis, totaisPorEtapaCaptacoes } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
 import { computeQuartelRanking, rankPorCaptacao, rankPorArticulacao } from '../lib/ranking.js';
 import { useTheme } from '../lib/theme.jsx';
 import { CATEGORICO } from '../lib/palette.js';
-import { statusBadgeClass, fmtRCompact, btnGhost } from '../components/CaptacaoForm.jsx';
-import { AlertaParado, diasSemAndamento } from '../components/CaptacaoTimeline.jsx';
+import { fmtRCompact, btnGhost, btnPrimary } from '../components/CaptacaoForm.jsx';
+import { AlertaParado, diasSemAndamento, elegivelParaEsfriar } from '../components/CaptacaoTimeline.jsx';
 import ScrollReveal from '../components/ScrollReveal.jsx';
 import StatCard from '../components/StatCard.jsx';
 import EmptyState from '../components/EmptyState.jsx';
+import InfoDica from '../components/InfoDica.jsx';
 function ChartCard({ title, sub, icon: Icon, children }) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -52,7 +53,7 @@ function BarCard({ data, valueFmt, color, trackColor, gradId, tooltipStyle, allo
           </defs>
           <CartesianGrid strokeDasharray="3 3" horizontal={false} className="stroke-slate-100 dark:stroke-slate-800" />
           <XAxis type="number" allowDecimals={allowDecimals} domain={[0, (max) => Math.ceil((max || 1) * 1.2)]} tick={{ fontSize: 11 }} stroke="currentColor" className="text-slate-400" tickFormatter={valueFmt} />
-          <YAxis type="category" dataKey="name" width={130} tick={{ fontSize: 12 }} stroke="currentColor" className="text-slate-500" />
+          <YAxis type="category" dataKey="name" width={190} tick={{ fontSize: 12 }} stroke="currentColor" className="text-slate-500" />
           <Tooltip cursor={{ fill: 'rgba(220,38,38,0.06)' }} formatter={(v) => valueFmt(v)} contentStyle={tooltipStyle} />
           <Bar dataKey="value" radius={[0, 8, 8, 0]} maxBarSize={20} fill={`url(#${gradId})`} background={{ fill: trackColor, radius: [0, 8, 8, 0] }}>
             <LabelList dataKey="value" content={EndLabel(valueFmt)} />
@@ -83,6 +84,7 @@ export default function Dashboard() {
   const captacoesMinisteriais = useMemo(() => captacoesDaEsfera.filter((c) => c.origem === 'Ministerial'), [captacoesDaEsfera]);
 
   const [anoSelecionado, setAnoSelecionado] = useState('todos');
+  const [mostrarTodosEsfriando, setMostrarTodosEsfriando] = useState(false);
 
   // Ano da LOA (não a data de cadastro) — "Todos" soma todo mundo, inclusive quem ainda não
   // tem ano_loa preenchido; um ano específico só mostra quem tem exatamente esse ano.
@@ -99,7 +101,13 @@ export default function Dashboard() {
 
   const ranking = useMemo(() => computeQuartelRanking(captacoesDoAno, quarteis, eventos), [captacoesDoAno, quarteis, eventos]);
   const porCaptacao = useMemo(() => rankPorCaptacao(ranking).filter((q) => q.totalPrevisto > 0), [ranking]);
-  const porArticulacao = useMemo(() => rankPorArticulacao(ranking).filter((q) => q.qtdArticulacoes > 0), [ranking]);
+  // O gráfico mostra qtdArticulacoes (não o score composto de rankPorArticulacao, que também
+  // pesa reuniões) — por isso ordena de novo aqui, pelo mesmo número que aparece na barra (ver
+  // item 9 do pedido).
+  const porArticulacao = useMemo(
+    () => rankPorArticulacao(ranking).filter((q) => q.qtdArticulacoes > 0).sort((a, b) => b.qtdArticulacoes - a.qtdArticulacoes),
+    [ranking]
+  );
 
   const totaisLoa = useMemo(() => totaisPorEtapaCaptacoes(captacoesDoAno), [captacoesDoAno]);
   const totaisMinisterial = useMemo(() => totaisPorEtapaCaptacoes(ministeriaisDoAno), [ministeriaisDoAno]);
@@ -112,18 +120,21 @@ export default function Dashboard() {
     return eventos.filter((e) => ids.has(e.captacao_id)).length;
   }, [captacoesDoAno, ministeriaisDoAno, eventos]);
 
-  const recentes = useMemo(
-    () => [...captacoesDoAno].sort((a, b) => (b.criadoEm || '').localeCompare(a.criadoEm || '')).slice(0, 8),
-    [captacoesDoAno]
+  // "Atividade recente" é a linha do tempo de verdade (o que foi registrado em cada captação),
+  // não a lista de cadastros — ver item 8 do pedido.
+  const captacoesPorId = useMemo(() => new Map([...captacoesDoAno, ...ministeriaisDoAno].map((c) => [c.id, c])), [captacoesDoAno, ministeriaisDoAno]);
+  const ultimosAndamentos = useMemo(
+    () => eventos.filter((e) => captacoesPorId.has(e.captacao_id)).sort((a, b) => (b.data || '').localeCompare(a.data || '')).slice(0, 8),
+    [eventos, captacoesPorId]
   );
 
-  // Contatos que estão há 15+ dias sem nenhum andamento novo na linha do tempo e ainda não
-  // chegaram num desfecho, nem já foram efetivamente captados (ver AlertaParado em
-  // CaptacaoTimeline.jsx) — precisam de atenção.
+  // Contatos que estão há 15+ dias sem nenhum andamento novo na linha do tempo, só pra quem
+  // ainda está em articulação ou confirmado verbalmente (ver elegivelParaEsfriar em
+  // CaptacaoTimeline.jsx e item 3 do pedido) — precisam de atenção.
   const esfriando = useMemo(
     () =>
       captacoesDoAno
-        .filter((c) => !STATUS_TERMINAL.includes(c.status) && c.status !== 'Efetivamente captado')
+        .filter(elegivelParaEsfriar)
         .map((c) => ({ captacao: c, dias: diasSemAndamento(c, eventos) }))
         .filter((x) => x.dias !== null && x.dias >= 15)
         .sort((a, b) => b.dias - a.dias),
@@ -135,7 +146,11 @@ export default function Dashboard() {
   const agendaDaEsfera = useMemo(() => (!ehMilitar ? agenda.filter((a) => a.esfera === esfera) : []), [agenda, esfera, ehMilitar]);
   const proximosCompromissos = useMemo(() => {
     const todos = compromissosUnificados(agendaDaEsfera, entregas);
-    return separarProximosEAnteriores(todos).proximos.slice(0, 5);
+    const { proximos } = separarProximosEAnteriores(todos);
+    const agora = Date.now();
+    // Aniversário só aparece aqui com até 30 dias de antecedência, senão ele sozinho esconderia
+    // reuniões e entregas de verdade (ver item 6 do pedido).
+    return proximos.filter((c) => c.tipo !== 'Aniversário' || (new Date(c.inicio).getTime() - agora) / 86400000 <= 30).slice(0, 5);
   }, [agendaDaEsfera, entregas]);
 
   const corAzul = CATEGORICO[0][theme];
@@ -202,12 +217,12 @@ export default function Dashboard() {
           return (
             <>
               <ScrollReveal delay={0.04} className="mt-6">
-                <StatCard to={linkEtapa()} dense valueSize="text-3xl" label="Total solicitado" value={fmtRCompact(t.solicitado)} icon={<LuBanknote />} accent="red" />
+                <StatCard to={linkEtapa()} dense valueSize="text-3xl" label="Total solicitado" value={fmtRCompact(t.solicitado)} icon={<LuBanknote />} accent="slate" />
               </ScrollReveal>
               <ScrollReveal delay={0.05} className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <StatCard to={linkEtapa('Em articulação')} dense valueSize="text-2xl" label="Em articulação" value={fmtRCompact(t.emArticulacao)} icon={<LuHandshake />} accent="indigo" />
-                <StatCard to={linkEtapa('Confirmado verbalmente')} dense valueSize="text-2xl" label="Confirmado verbalmente" value={fmtRCompact(t.confirmadoVerbal)} icon={<LuFlag />} accent="amber" />
-                <StatCard to={linkEtapa('Indicado pelo parlamentar')} dense valueSize="text-2xl" label="Indicado pelo parlamentar" value={fmtRCompact(t.indicado)} sub={t.contingenciado > 0 ? `${fmtRCompact(t.contingenciado)} contingenciado` : undefined} icon={<LuTrophy />} accent="emerald" />
+                <StatCard to={linkEtapa('Em articulação')} dense valueSize="text-2xl" label="Em articulação" value={fmtRCompact(t.emArticulacao)} icon={<LuHandshake />} accent="slate" />
+                <StatCard to={linkEtapa('Confirmado verbalmente')} dense valueSize="text-2xl" label="Confirmado verbalmente" value={fmtRCompact(t.confirmadoVerbal)} icon={<LuFlag />} accent="orange" />
+                <StatCard to={linkEtapa('Indicado pelo parlamentar')} dense valueSize="text-2xl" label="Indicado pelo parlamentar" value={fmtRCompact(t.indicado)} sub={t.contingenciado > 0 ? `${fmtRCompact(t.contingenciado)} contingenciado` : undefined} icon={<LuTrophy />} accent="purple" />
                 <StatCard to={linkEtapa('Efetivamente captado')} dense valueSize="text-2xl" label="Efetivamente captado" value={fmtRCompact(t.captado)} icon={<LuTrophy />} accent="emerald" />
               </ScrollReveal>
               {t.arquivadoQtd > 0 && (
@@ -233,9 +248,9 @@ export default function Dashboard() {
             </ScrollReveal>
             {/* c) Indicado (com contingenciado embaixo), Confirmado verbalmente, Em articulação. */}
             <ScrollReveal delay={0.05} className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <StatCard to={linkEtapa('Indicado pelo parlamentar')} dense valueSize="text-2xl" label="Indicado pelo parlamentar" value={fmtRCompact(t.indicado)} sub={t.contingenciado > 0 ? `${fmtRCompact(t.contingenciado)} contingenciado` : undefined} icon={<LuTrophy />} accent="indigo" />
-              <StatCard to={linkEtapa('Confirmado verbalmente')} dense valueSize="text-2xl" label="Confirmado verbalmente" value={fmtRCompact(t.confirmadoVerbal)} icon={<LuFlag />} accent="amber" />
-              <StatCard to={linkEtapa('Em articulação')} dense valueSize="text-2xl" label="Em articulação" value={fmtRCompact(t.emArticulacao)} icon={<LuHandshake />} accent="rose" />
+              <StatCard to={linkEtapa('Indicado pelo parlamentar')} dense valueSize="text-2xl" label="Indicado pelo parlamentar" value={fmtRCompact(t.indicado)} sub={t.contingenciado > 0 ? `${fmtRCompact(t.contingenciado)} contingenciado` : undefined} icon={<LuTrophy />} accent="purple" />
+              <StatCard to={linkEtapa('Confirmado verbalmente')} dense valueSize="text-2xl" label="Confirmado verbalmente" value={fmtRCompact(t.confirmadoVerbal)} icon={<LuFlag />} accent="orange" />
+              <StatCard to={linkEtapa('Em articulação')} dense valueSize="text-2xl" label="Em articulação" value={fmtRCompact(t.emArticulacao)} icon={<LuHandshake />} accent="slate" />
             </ScrollReveal>
             {t.arquivadoQtd > 0 && (
               <ScrollReveal delay={0.055} className="mt-2 text-xs text-slate-400">
@@ -244,45 +259,97 @@ export default function Dashboard() {
             )}
             {/* d) Total solicitado por último, menor. */}
             <ScrollReveal delay={0.058} className="mt-3">
-              <StatCard to={linkEtapa()} dense valueSize="text-lg" label="Total solicitado" value={fmtRCompact(t.solicitado + totaisMinisterial.solicitado)} icon={<LuBanknote />} accent="red" />
+              <StatCard to={linkEtapa()} dense valueSize="text-lg" label="Total solicitado" value={fmtRCompact(t.solicitado + totaisMinisterial.solicitado)} icon={<LuBanknote />} accent="slate" />
             </ScrollReveal>
             <ScrollReveal delay={0.06} className="mt-3 grid grid-cols-2 gap-3">
-              <StatCard dense valueSize="text-2xl" label="Articulações cadastradas" value={totalArticulacoes} icon={<LuHandshake />} accent="indigo" />
-              <StatCard dense valueSize="text-2xl" label="Andamentos registrados" value={totalAndamentos} icon={<LuCalendarCheck />} accent="rose" />
+              <StatCard dense valueSize="text-2xl" label="Articulações cadastradas" value={totalArticulacoes} icon={<LuHandshake />} accent="purple" />
+              <StatCard dense valueSize="text-2xl" label="Andamentos registrados" value={totalAndamentos} icon={<LuCalendarCheck />} accent="slate" />
             </ScrollReveal>
           </>
         );
       })()}
 
       {!ehMilitar && (
-        <ScrollReveal delay={0.07} className="mt-2 text-xs text-slate-400">
-          "Em articulação" e "Confirmado verbalmente" ainda não são oficiais. "Indicado pelo parlamentar" é só o que ele já oficializou — já inclui o "Efetivamente captado" (a parte que virou compra/obra/contrato). "Total solicitado" é tudo que foi pleiteado (menos o arquivado). Articulações e andamentos são da captação feita pelos quartéis.
+        <ScrollReveal delay={0.07} className="mt-2 flex items-center gap-1.5 text-xs text-slate-400">
+          O que significa cada etapa?
+          <InfoDica>
+            "Em articulação" e "Confirmado verbalmente" ainda não são oficiais. "Indicado pelo parlamentar" é só o que ele já oficializou — já inclui o "Efetivamente captado" (a parte que virou compra/obra/contrato). "Total solicitado" é tudo que foi pleiteado (menos o arquivado). Articulações e andamentos são da captação feita pelos quartéis.
+          </InfoDica>
         </ScrollReveal>
       )}
 
-      {!ehMilitar && !loadingAgenda && !loadingEntregas && proximosCompromissos.length > 0 && (
-        <ScrollReveal delay={0.08} className="mt-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between gap-3">
-            <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-              <LuCalendarDays className="h-4 w-4 text-red-500" /> Próximos compromissos
-            </p>
-            <Link to={`/${esfera}/agenda`} className={btnGhost}>Ver agenda</Link>
+      {!ehMilitar && !loadingAgenda && !loadingEntregas && (
+        <ScrollReveal delay={0.08} className="mt-4 grid gap-4 lg:grid-cols-2">
+          <div className={esfriando.length === 0 ? 'lg:col-span-2' : ''}>
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex items-center justify-between gap-3">
+                <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                  <LuCalendarDays className="h-4 w-4 text-red-500" /> Próximos compromissos
+                </p>
+                <Link to={`/${esfera}/agenda`} className={btnGhost}>Ver todos</Link>
+              </div>
+              {proximosCompromissos.length > 0 ? (
+                <div className="mt-3 flex flex-col gap-2">
+                  {proximosCompromissos.map((c) => (
+                    <Link
+                      key={c.linkId}
+                      to={`/${esfera}/agenda?busca=${encodeURIComponent(c.titulo)}`}
+                      className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 px-3 py-2 text-sm transition hover:border-red-300 dark:border-slate-800"
+                    >
+                      <span className="min-w-0 truncate text-slate-700 dark:text-slate-200">{c.titulo}</span>
+                      <span className="shrink-0 text-xs text-slate-400">
+                        {new Date(c.inicio).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' })}
+                        {!c.diaInteiro && ` · ${new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }).format(new Date(c.inicio))}`}
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              ) : (
+                <div className="mt-3 flex flex-col items-start gap-2">
+                  <p className="text-sm text-slate-400">Nenhum compromisso próximo.</p>
+                  <Link to={`/${esfera}/agenda`} className={`${btnPrimary} min-h-[44px]`}>
+                    <LuPlus className="mr-1 inline h-3.5 w-3.5" /> Novo
+                  </Link>
+                </div>
+              )}
+            </div>
           </div>
-          <div className="mt-3 flex flex-col gap-2">
-            {proximosCompromissos.map((c) => (
-              <Link
-                key={c.linkId}
-                to={`/${esfera}/agenda?busca=${encodeURIComponent(c.titulo)}`}
-                className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 px-3 py-2 text-sm transition hover:border-red-300 dark:border-slate-800"
-              >
-                <span className="min-w-0 truncate text-slate-700 dark:text-slate-200">{c.titulo}</span>
-                <span className="shrink-0 text-xs text-slate-400">
-                  {new Date(c.inicio).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' })}
-                  {!c.diaInteiro && ` · ${new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }).format(new Date(c.inicio))}`}
-                </span>
-              </Link>
-            ))}
-          </div>
+
+          {esfriando.length > 0 && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex items-center justify-between gap-3">
+                <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                  <LuTriangleAlert className="h-4 w-4 text-amber-500" /> Precisam de atenção ({esfriando.length})
+                </p>
+              </div>
+              <div className="mt-3 flex flex-col gap-2">
+                {(mostrarTodosEsfriando ? esfriando : esfriando.slice(0, 5)).map(({ captacao: c }) => {
+                  const linkTo = linkParlamentarDaCaptacao(esfera, parlamentares, c);
+                  const quemOuOrgao = c.origem === 'Ministerial' ? c.orgao : c.parlamentarNome;
+                  const linha = (
+                    <>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">{juntarPartes([c.quartelNome || c.municipio, quemOuOrgao])}</p>
+                        <p className="truncate text-xs text-slate-500">{c.objeto}</p>
+                      </div>
+                      <AlertaParado captacao={c} eventos={eventos} />
+                    </>
+                  );
+                  const className = 'flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/40 p-3 transition dark:border-amber-900 dark:bg-amber-500/5';
+                  return linkTo ? (
+                    <Link key={c.id} to={linkTo} className={`${className} hover:border-red-300 dark:hover:border-red-900`}>{linha}</Link>
+                  ) : (
+                    <div key={c.id} className={className}>{linha}</div>
+                  );
+                })}
+              </div>
+              {esfriando.length > 5 && (
+                <button type="button" onClick={() => setMostrarTodosEsfriando((v) => !v)} className="mt-3 text-xs font-medium text-red-600 hover:text-red-700 dark:text-red-400">
+                  {mostrarTodosEsfriando ? '− Mostrar menos' : `Ver todos (${esfriando.length})`}
+                </button>
+              )}
+            </div>
+          )}
         </ScrollReveal>
       )}
 
@@ -291,7 +358,7 @@ export default function Dashboard() {
         <ChartCard icon={LuBanknote} title="Relatório de captação" sub="Valor previsto por quartel">
           {porCaptacao.length ? (
             <BarCard
-              data={porCaptacao.slice(0, 10).map((q) => ({ name: q.nome.length > 18 ? `${q.nome.slice(0, 17)}…` : q.nome, value: q.totalPrevisto }))}
+              data={porCaptacao.slice(0, 10).map((q) => ({ name: q.nome, value: q.totalPrevisto }))}
               valueFmt={fmtRCompact}
               color={corAzul}
               trackColor={trackColor}
@@ -306,7 +373,7 @@ export default function Dashboard() {
         <ChartCard icon={LuHandshake} title="Relatório de articulação" sub="Cadastros + reuniões por quartel">
           {porArticulacao.length ? (
             <BarCard
-              data={porArticulacao.slice(0, 10).map((q) => ({ name: q.nome.length > 18 ? `${q.nome.slice(0, 17)}…` : q.nome, value: q.qtdArticulacoes }))}
+              data={porArticulacao.slice(0, 10).map((q) => ({ name: q.nome, value: q.qtdArticulacoes }))}
               valueFmt={(v) => `${v} cadastro${v === 1 ? '' : 's'}`}
               color={corAqua}
               trackColor={trackColor}
@@ -321,63 +388,36 @@ export default function Dashboard() {
       </ScrollReveal>
       )}
 
-      {esfriando.length > 0 && (
-        <ScrollReveal delay={0.16} className="mt-6">
-          <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-            <LuSnowflake className="h-4 w-4 text-sky-500" /> Contatos esfriando ({esfriando.length})
-          </p>
-          <div className="flex flex-col gap-2">
-            {esfriando.map(({ captacao: c }) => {
-              const linkTo = linkParlamentarDaCaptacao(esfera, parlamentares, c);
-              const quemOuOrgao = c.origem === 'Ministerial' ? c.orgao : c.parlamentarNome;
-              const linha = (
-                <>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">{juntarPartes([c.quartelNome || c.municipio, quemOuOrgao])}</p>
-                    <p className="truncate text-xs text-slate-500">{c.objeto}</p>
-                  </div>
-                  <AlertaParado captacao={c} eventos={eventos} />
-                </>
-              );
-              const className = 'flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/40 p-3 transition dark:border-amber-900 dark:bg-amber-500/5';
-              return linkTo ? (
-                <Link key={c.id} to={linkTo} className={`${className} hover:border-red-300 dark:hover:border-red-900`}>{linha}</Link>
-              ) : (
-                <div key={c.id} className={className}>{linha}</div>
-              );
-            })}
-          </div>
-        </ScrollReveal>
-      )}
-
       <ScrollReveal delay={0.18} className="mt-6">
         <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-          <LuUsers className="h-4 w-4 text-red-500" /> Atividade recente
+          <LuClock className="h-4 w-4 text-red-500" /> Atividade recente
         </p>
-        {recentes.length ? (
+        {ultimosAndamentos.length ? (
           <div className="flex flex-col gap-2">
-            {recentes.map((c) => {
+            {ultimosAndamentos.map((evento) => {
+              const c = captacoesPorId.get(evento.captacao_id);
+              if (!c) return null;
               const linkTo = linkParlamentarDaCaptacao(esfera, parlamentares, c);
               const quemOuOrgao = c.origem === 'Ministerial' ? c.orgao : c.parlamentarNome;
               const linha = (
                 <>
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">{juntarPartes([c.quartelNome || c.municipio, quemOuOrgao])}</p>
-                    <p className="truncate text-xs text-slate-500">{c.objeto}{c.valorPrevisto ? ` · ${fmtRCompact(c.valorPrevisto)}` : ''}</p>
+                    <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">{evento.descricao || evento.etapa}</p>
+                    <p className="truncate text-xs text-slate-500">{juntarPartes([c.quartelNome || c.municipio, c.objeto, quemOuOrgao])}</p>
                   </div>
-                  <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium ${statusBadgeClass(c.status)}`}>{c.status}</span>
+                  <span className="shrink-0 text-xs text-slate-400">{evento.data ? new Date(`${evento.data}T00:00:00`).toLocaleDateString('pt-BR') : ''}</span>
                 </>
               );
               const className = 'flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm transition dark:border-slate-800 dark:bg-slate-900';
               return linkTo ? (
-                <Link key={c.id} to={linkTo} className={`${className} hover:border-red-300 dark:hover:border-red-900`}>{linha}</Link>
+                <Link key={evento.id} to={linkTo} className={`${className} hover:border-red-300 dark:hover:border-red-900`}>{linha}</Link>
               ) : (
-                <div key={c.id} className={className}>{linha}</div>
+                <div key={evento.id} className={className}>{linha}</div>
               );
             })}
           </div>
         ) : (
-          <EmptyState title="Nenhum cadastro ainda" description="As articulações e captações cadastradas por cada quartel vão aparecer aqui." />
+          <EmptyState title="Nenhum andamento registrado ainda" description="O que for lançado na linha do tempo de cada captação vai aparecer aqui." />
         )}
       </ScrollReveal>
     </div>

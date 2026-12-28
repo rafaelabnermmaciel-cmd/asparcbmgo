@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { LuPaperclip, LuX, LuFileText, LuImage } from 'react-icons/lu';
+import { mostrarToast } from './Toast.jsx';
 
 const MAX_ARQUIVOS = 4;
 const MAX_BYTES_POR_ARQUIVO = 4 * 1024 * 1024; // 4MB — o envio passa por uma function serverless
@@ -32,7 +33,7 @@ export default function FileField({ anexos, onChange, error }) {
     const novos = [];
     for (const file of arquivos) {
       if (file.size > MAX_BYTES_POR_ARQUIVO) {
-        alert(`"${file.name}" tem ${fmtBytes(file.size)} — o limite por arquivo é ${fmtBytes(MAX_BYTES_POR_ARQUIVO)}.`);
+        mostrarToast(`"${file.name}" tem ${fmtBytes(file.size)} — o limite por arquivo é ${fmtBytes(MAX_BYTES_POR_ARQUIVO)}.`, 'erro');
         continue;
       }
       const dataUrl = await fileParaBase64(file);

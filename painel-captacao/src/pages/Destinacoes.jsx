@@ -3,14 +3,16 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import { LuBanknote, LuHandshake, LuFlag, LuTrophy, LuTriangleAlert, LuRotateCw } from 'react-icons/lu';
 import {
   useCaptacoes, useQuarteis, useMilitares, useStakeholders, useParlamentaresGO, useEventos, useEntregas, useAgenda,
-  filtrarCaptacoesPorEsfera, filtrarParlamentaresPorEsfera, anosLoaDisponiveis, totaisPorEtapaCaptacoes,
+  filtrarCaptacoesPorEsfera, filtrarParlamentaresPorEsfera, anosLoaDisponiveis, totaisPorEtapaCaptacoes, normalizarBusca,
 } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
-import { fmtRCompact } from '../components/CaptacaoForm.jsx';
+import { useEstadoPersistente, useRolagemPersistente } from '../lib/persistencia.js';
+import { fmtRCompact, inputClassAuto, btnGhost } from '../components/CaptacaoForm.jsx';
 import ScrollReveal from '../components/ScrollReveal.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import StatCard from '../components/StatCard.jsx';
 import CaptacaoCard from '../components/CaptacaoCard.jsx';
+import InfoDica from '../components/InfoDica.jsx';
 
 // Única tela de destinações/emendas — mostra direto as captações (nenhuma leitura de
 // destinacoes_loa, ver item 1 do pedido), de todos os anos, incluindo as ministeriais.
@@ -31,20 +33,35 @@ export default function Destinacoes() {
   const parlamentares = useMemo(() => filtrarParlamentaresPorEsfera(todosParlamentares, esfera), [todosParlamentares, esfera]);
   const nomePorKey = useMemo(() => new Map(parlamentares.map((p) => [`${p.casa}:${p.id}`, p])), [parlamentares]);
 
-  const [anoSelecionado, setAnoSelecionado] = useState(searchParams.get('ano') || 'todos');
-  const [busca, setBusca] = useState(searchParams.get('busca') || '');
-  const [origemFiltro, setOrigemFiltro] = useState(searchParams.get('origem') || 'todas');
-  const [etapaFiltro, setEtapaFiltro] = useState(searchParams.get('etapa') ?? 'todos');
+  // Filtros ficam na sessão (sobrevivem a ir numa ficha/destinação e voltar, ver item 24) —
+  // mas um link explícito (ex: "Ver destinação" vindo do Dashboard) ainda pode sobrescrever.
+  const [filtros, setFiltros] = useEstadoPersistente(`filtros:destinacoes:${esfera}`, {
+    ano: 'todos', busca: '', origem: 'todas', etapa: 'todos', ordenacao: 'valor',
+  });
+  const { ano: anoSelecionado, busca, origem: origemFiltro, etapa: etapaFiltro, ordenacao } = filtros;
+  function setAnoSelecionado(v) { setFiltros((f) => ({ ...f, ano: v })); }
+  function setBusca(v) { setFiltros((f) => ({ ...f, busca: v })); }
+  function setOrigemFiltro(v) { setFiltros((f) => ({ ...f, origem: v })); }
+  function setEtapaFiltro(v) { setFiltros((f) => ({ ...f, etapa: v })); }
+  function setOrdenacao(v) { setFiltros((f) => ({ ...f, ordenacao: v })); }
+  const [mostrarQtd, setMostrarQtd] = useState(20);
 
-  // Os filtros também respondem quando o LINK muda (ex: clicar em "Ver destinação" vindo de
-  // outra captação já aberta nesta mesma tela não remonta o componente) — ver item 11.
+  // Só aplica o que veio na URL quando ela realmente traz algum desses parâmetros — senão o
+  // filtro salvo da sessão seria sempre apagado ao simplesmente voltar pra esta aba.
   useEffect(() => {
-    setAnoSelecionado(searchParams.get('ano') || 'todos');
-    setBusca(searchParams.get('busca') || '');
-    setOrigemFiltro(searchParams.get('origem') || 'todas');
-    setEtapaFiltro(searchParams.get('etapa') ?? 'todos');
+    const temParam = ['ano', 'busca', 'origem', 'etapa'].some((k) => searchParams.has(k));
+    if (!temParam) return;
+    setFiltros((f) => ({
+      ano: searchParams.get('ano') || f.ano,
+      busca: searchParams.has('busca') ? searchParams.get('busca') : f.busca,
+      origem: searchParams.get('origem') || f.origem,
+      etapa: searchParams.has('etapa') ? searchParams.get('etapa') : f.etapa,
+      ordenacao: f.ordenacao,
+    }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
+
+  useRolagemPersistente(`scroll:destinacoes:${esfera}`, !loading && !loadingQuarteis && !loadingParlamentares);
 
   // Captações da esfera: todas as que vieram de filtrarCaptacoesPorEsfera (inclui ex-deputado/
   // ex-senador sem ficha e, pra federal, as ministeriais — ver item 4 e 7 do pedido).
@@ -56,16 +73,20 @@ export default function Destinacoes() {
   const anosDisponiveis = useMemo(() => anosLoaDisponiveis(itensDaEsfera), [itensDaEsfera]);
 
   const baseFiltradas = useMemo(() => {
-    const term = busca.trim().toLowerCase();
+    const term = normalizarBusca(busca);
     return itensDaEsfera
       .filter((c) => anoSelecionado === 'todos' || String(c.anoLoa) === anoSelecionado)
       .filter((c) => origemFiltro === 'todas' || c.origem === origemFiltro)
       .filter((c) => {
         if (!term) return true;
-        return (c.parlamentarNome || '').toLowerCase().includes(term) || (c.orgao || '').toLowerCase().includes(term) || (c.objeto || '').toLowerCase().includes(term) || (c.municipio || '').toLowerCase().includes(term);
+        return normalizarBusca([c.parlamentarNome, c.orgao, c.objeto, c.municipio, c.quartelNome, c.processoSei].filter(Boolean).join(' ')).includes(term);
       })
-      .sort((a, b) => (b.valorPrevisto || 0) - (a.valorPrevisto || 0));
-  }, [itensDaEsfera, anoSelecionado, origemFiltro, busca]);
+      .sort((a, b) => {
+        if (ordenacao === 'recente') return (b.criadoEm || '').localeCompare(a.criadoEm || '');
+        if (ordenacao === 'parlamentar') return (a.parlamentarNome || a.orgao || '').localeCompare(b.parlamentarNome || b.orgao || '');
+        return (b.valorPrevisto || 0) - (a.valorPrevisto || 0);
+      });
+  }, [itensDaEsfera, anoSelecionado, origemFiltro, busca, ordenacao]);
 
   // Soma tudo que está na lista (respeita o filtro de origem escolhido acima) — ministerial
   // entra na soma de "Total solicitado" e "Efetivamente captado" (ver item 5 do pedido), mas
@@ -79,7 +100,15 @@ export default function Destinacoes() {
     return baseFiltradas.filter((c) => c.status === etapaFiltro);
   }, [baseFiltradas, etapaFiltro]);
 
-  if (loading || loadingQuarteis || loadingParlamentares) return <div className="mx-auto max-w-5xl px-4 py-16 text-center text-sm text-slate-400">Carregando...</div>;
+  // Volta pra mostrar só as 20 primeiras sempre que o filtro/ordenação muda, senão "Mostrar
+  // mais" de uma busca anterior ficaria valendo pra lista nova (ver item 12 do pedido).
+  useEffect(() => {
+    setMostrarQtd(20);
+  }, [anoSelecionado, busca, origemFiltro, etapaFiltro, ordenacao]);
+
+  const visiveis = filtradas.slice(0, mostrarQtd);
+
+  if (loading || loadingQuarteis || loadingParlamentares) return <div className="mx-auto max-w-6xl px-4 py-16 text-center text-sm text-slate-400">Carregando...</div>;
   if (erro) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-16 text-center">
@@ -93,11 +122,14 @@ export default function Destinacoes() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 pb-24 sm:px-6 lg:px-10 lg:pb-8">
+    <div className="mx-auto max-w-6xl px-4 py-8 pb-24 sm:px-6 lg:px-10 lg:pb-8">
       <ScrollReveal>
         <h1 className="text-2xl font-semibold text-slate-900 dark:text-white">Destinações</h1>
-        <p className="mt-1 text-sm text-slate-400">
-          Todas as captações, de todos os anos, num só lugar. "Em articulação" e "Confirmado verbalmente" ainda não são oficiais; "Indicado pelo parlamentar" já foi oficializado (inclui o "Efetivamente captado", que já virou compra/obra/contrato).
+        <p className="mt-1 flex items-center gap-1 text-sm text-slate-400">
+          Todas as captações, de todos os anos, num só lugar.
+          <InfoDica>
+            "Em articulação" e "Confirmado verbalmente" ainda não são oficiais; "Indicado pelo parlamentar" já foi oficializado (inclui o "Efetivamente captado", que já virou compra/obra/contrato).
+          </InfoDica>
         </p>
       </ScrollReveal>
 
@@ -124,15 +156,20 @@ export default function Destinacoes() {
           placeholder="Buscar parlamentar, órgão, objeto ou município..."
           className="ml-auto min-w-[180px] flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 leading-5 text-sm text-slate-700 outline-none transition focus:border-red-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 sm:flex-none sm:max-w-xs"
         />
+        <select className={inputClassAuto} value={ordenacao} onChange={(e) => setOrdenacao(e.target.value)}>
+          <option value="valor">Ordenar: Maior valor</option>
+          <option value="recente">Ordenar: Mais recente</option>
+          <option value="parlamentar">Ordenar: Parlamentar</option>
+        </select>
       </ScrollReveal>
 
       <ScrollReveal delay={0.05} className="mt-6">
-        <StatCard onClick={() => setEtapaFiltro('todos')} active={etapaFiltro === 'todos'} dense valueSize="text-3xl" label="Total solicitado" value={fmtRCompact(totais.solicitado)} icon={<LuBanknote />} accent="red" />
+        <StatCard onClick={() => setEtapaFiltro('todos')} active={etapaFiltro === 'todos'} dense valueSize="text-3xl" label="Total solicitado" value={fmtRCompact(totais.solicitado)} icon={<LuBanknote />} accent="slate" />
       </ScrollReveal>
       <ScrollReveal delay={0.06} className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard onClick={() => setEtapaFiltro('Em articulação')} active={etapaFiltro === 'Em articulação'} dense valueSize="text-2xl" label="Em articulação" value={fmtRCompact(totais.emArticulacao)} icon={<LuHandshake />} accent="indigo" />
-        <StatCard onClick={() => setEtapaFiltro('Confirmado verbalmente')} active={etapaFiltro === 'Confirmado verbalmente'} dense valueSize="text-2xl" label="Confirmado verbalmente" value={fmtRCompact(totais.confirmadoVerbal)} icon={<LuFlag />} accent="amber" />
-        <StatCard onClick={() => setEtapaFiltro('Indicado pelo parlamentar')} active={etapaFiltro === 'Indicado pelo parlamentar'} dense valueSize="text-2xl" label="Indicado pelo parlamentar" value={fmtRCompact(totaisParlamentar.indicado)} sub={totaisParlamentar.contingenciado > 0 ? `${fmtRCompact(totaisParlamentar.contingenciado)} contingenciado` : undefined} icon={<LuTrophy />} accent="emerald" />
+        <StatCard onClick={() => setEtapaFiltro('Em articulação')} active={etapaFiltro === 'Em articulação'} dense valueSize="text-2xl" label="Em articulação" value={fmtRCompact(totais.emArticulacao)} icon={<LuHandshake />} accent="slate" />
+        <StatCard onClick={() => setEtapaFiltro('Confirmado verbalmente')} active={etapaFiltro === 'Confirmado verbalmente'} dense valueSize="text-2xl" label="Confirmado verbalmente" value={fmtRCompact(totais.confirmadoVerbal)} icon={<LuFlag />} accent="orange" />
+        <StatCard onClick={() => setEtapaFiltro('Indicado pelo parlamentar')} active={etapaFiltro === 'Indicado pelo parlamentar'} dense valueSize="text-2xl" label="Indicado pelo parlamentar" value={fmtRCompact(totaisParlamentar.indicado)} sub={totaisParlamentar.contingenciado > 0 ? `${fmtRCompact(totaisParlamentar.contingenciado)} contingenciado` : undefined} icon={<LuTrophy />} accent="purple" />
         <StatCard onClick={() => setEtapaFiltro('Efetivamente captado')} active={etapaFiltro === 'Efetivamente captado'} dense valueSize="text-2xl" label="Efetivamente captado" value={fmtRCompact(totais.captado)} sub={origemFiltro === 'Parlamentar' ? 'já incluído no indicado' : 'parlamentar + ministério'} icon={<LuTrophy />} accent="emerald" />
       </ScrollReveal>
       {totais.arquivadoQtd > 0 && (
@@ -147,33 +184,41 @@ export default function Destinacoes() {
 
       <ScrollReveal delay={0.1} className="mt-6 flex flex-col gap-2">
         {filtradas.length ? (
-          filtradas.map((c) => {
-            const p = c.origem === 'Ministerial' ? null : nomePorKey.get(c.parlamentarKey);
-            const linkFichaTo = p ? `/${esfera}/parlamentares/${p.casa}/${p.id}?destinacao=cap-${c.id}` : undefined;
-            return (
-              <CaptacaoCard
-                key={c.id}
-                captacao={c}
-                eventos={eventos}
-                addEvento={addEventoGlobal}
-                updateEvento={updateEvento}
-                removeEvento={removeEvento}
-                updateCaptacao={updateCaptacao}
-                removeCaptacao={removeCaptacao}
-                quarteis={quarteis}
-                militares={militares}
-                parlamentares={parlamentares}
-                stakeholders={stakeholders}
-                captacoes={todasCaptacoes}
-                addStakeholder={tipo === 'assessoria' ? addStakeholder : undefined}
-                quartelFixoId={tipo === 'militar' ? quartelId : null}
-                linkFichaTo={linkFichaTo}
-                esfera={esfera}
-                entregas={entregas}
-                agenda={agendaDaEsfera}
-              />
-            );
-          })
+          <>
+            <p className="text-xs text-slate-400">Mostrando {visiveis.length} de {filtradas.length}</p>
+            {visiveis.map((c) => {
+              const p = c.origem === 'Ministerial' ? null : nomePorKey.get(c.parlamentarKey);
+              const linkFichaTo = p ? `/${esfera}/parlamentares/${p.casa}/${p.id}?destinacao=cap-${c.id}` : undefined;
+              return (
+                <CaptacaoCard
+                  key={c.id}
+                  captacao={c}
+                  eventos={eventos}
+                  addEvento={addEventoGlobal}
+                  updateEvento={updateEvento}
+                  removeEvento={removeEvento}
+                  updateCaptacao={updateCaptacao}
+                  removeCaptacao={removeCaptacao}
+                  quarteis={quarteis}
+                  militares={militares}
+                  parlamentares={parlamentares}
+                  stakeholders={stakeholders}
+                  captacoes={todasCaptacoes}
+                  addStakeholder={tipo === 'assessoria' ? addStakeholder : undefined}
+                  quartelFixoId={tipo === 'militar' ? quartelId : null}
+                  linkFichaTo={linkFichaTo}
+                  esfera={esfera}
+                  entregas={entregas}
+                  agenda={agendaDaEsfera}
+                />
+              );
+            })}
+            {filtradas.length > visiveis.length && (
+              <button type="button" onClick={() => setMostrarQtd((n) => n + 20)} className={`${btnGhost} min-h-[44px] self-center`}>
+                Mostrar mais
+              </button>
+            )}
+          </>
         ) : (
           <EmptyState title="Nenhuma destinação encontrada" description="Ajuste o ano, a origem ou a busca pra ver os resultados." />
         )}

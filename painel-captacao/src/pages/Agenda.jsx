@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useParams, useSearchParams, Link } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import {
   LuLock, LuPlus, LuChevronLeft, LuChevronRight, LuRotateCw, LuX, LuSmartphone, LuCopy, LuTriangleAlert,
   LuSearch, LuFilter,
@@ -11,9 +11,10 @@ import {
   TIPOS_AGENDA,
 } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
-import { inputClass, btnPrimary, btnGhost } from '../components/CaptacaoForm.jsx';
+import { inputClass, inputClassAuto, btnPrimary, btnGhost } from '../components/CaptacaoForm.jsx';
 import { agendaVazia, ModalCompromisso } from '../components/AgendaForm.jsx';
 import Modal from '../components/Modal.jsx';
+import { mostrarToast } from '../components/Toast.jsx';
 import CompromissoCard, { ChipCompromisso, corTipoAgenda } from '../components/CompromissoCard.jsx';
 import ScrollReveal from '../components/ScrollReveal.jsx';
 import EmptyState from '../components/EmptyState.jsx';
@@ -222,16 +223,16 @@ export default function Agenda() {
       {/* Barra única: visão + filtros — só computador (no celular os filtros ficam no painel) */}
       <ScrollReveal className="mt-4 hidden flex-wrap items-center gap-2 sm:flex">
         <SeletorVisao view={view} setView={setView} />
-        <select className={`${inputClass} w-auto`} value={filtroTipo} onChange={(e) => setFiltroTipo(e.target.value)}>
+        <select className={inputClassAuto} value={filtroTipo} onChange={(e) => setFiltroTipo(e.target.value)}>
           <option value="todos">Todos os tipos</option>
           {TIPOS_AGENDA.map((t) => <option key={t} value={t}>{t}</option>)}
           <option value="Entrega">Entrega</option>
         </select>
-        <select className={`${inputClass} w-auto`} value={filtroParlamentar} onChange={(e) => setFiltroParlamentar(e.target.value)}>
+        <select className={inputClassAuto} value={filtroParlamentar} onChange={(e) => setFiltroParlamentar(e.target.value)}>
           <option value="">Todos os parlamentares</option>
           {parlamentaresComRotulo.map((p) => <option key={`${p.casa}:${p.id}`} value={`${p.casa}:${p.id}`}>{p.rotulo}</option>)}
         </select>
-        <input className={`${inputClass} flex-1`} placeholder="Buscar..." value={busca} onChange={(e) => setBusca(e.target.value)} />
+        <input className={`${inputClassAuto} min-w-[180px] flex-1`} placeholder="Buscar..." value={busca} onChange={(e) => setBusca(e.target.value)} />
       </ScrollReveal>
 
       <div className="mt-3 sm:hidden">
@@ -240,7 +241,19 @@ export default function Agenda() {
 
       <ScrollReveal className="mt-4">
         {view === 'mes' && (
-          <VisaoMes refMes={refMes} setRefMes={setRefMes} compromissos={filtrados} parlamentares={parlamentares} onClicarDia={abrirDia} diaMobileSelecionado={ehMobile ? diaMobileSelecionado : null} />
+          <VisaoMes
+            refMes={refMes}
+            setRefMes={setRefMes}
+            compromissos={filtrados}
+            parlamentares={parlamentares}
+            onClicarDia={abrirDia}
+            diaMobileSelecionado={ehMobile ? diaMobileSelecionado : null}
+            onMudarMes={ehMobile ? (novoRefMes) => {
+              const hoje = hojeMeiaNoite();
+              const mesmoMesAtual = novoRefMes.getFullYear() === hoje.getFullYear() && novoRefMes.getMonth() === hoje.getMonth();
+              setDiaMobileSelecionado(mesmoMesAtual ? chaveDiaLocal(hoje) : chaveDiaLocal(novoRefMes));
+            } : undefined}
+          />
         )}
         {view === 'semana' && (
           <VisaoSemana refSemana={refSemana} setRefSemana={setRefSemana} compromissos={filtrados} parlamentares={parlamentares} onClicarDia={abrirDia} />
@@ -340,7 +353,7 @@ function SeletorVisao({ view, setView, largura = 'w-auto' }) {
   );
 }
 
-function VisaoMes({ refMes, setRefMes, compromissos, parlamentares, onClicarDia, diaMobileSelecionado }) {
+function VisaoMes({ refMes, setRefMes, compromissos, parlamentares, onClicarDia, diaMobileSelecionado, onMudarMes }) {
   const grade = useMemo(() => gerarGradeMes(refMes), [refMes]);
   const porDia = useMemo(() => {
     const mapa = new Map();
@@ -348,12 +361,23 @@ function VisaoMes({ refMes, setRefMes, compromissos, parlamentares, onClicarDia,
     return mapa;
   }, [grade, compromissos]);
   const hoje = chaveDiaLocal(hojeMeiaNoite());
-  function mudarMes(delta) { setRefMes((d) => new Date(d.getFullYear(), d.getMonth() + delta, 1, 12)); }
+  function mudarMes(delta) {
+    setRefMes((d) => {
+      const n = new Date(d.getFullYear(), d.getMonth() + delta, 1, 12);
+      onMudarMes?.(n);
+      return n;
+    });
+  }
+  function irParaHoje() {
+    const h = hojeMeiaNoite();
+    setRefMes(h);
+    onMudarMes?.(h);
+  }
 
   return (
     <div>
       <div className="flex items-center gap-2">
-        <button type="button" onClick={() => setRefMes(hojeMeiaNoite())} className={`${btnGhost} min-h-[40px]`}>Hoje</button>
+        <button type="button" onClick={irParaHoje} className={`${btnGhost} min-h-[40px]`}>Hoje</button>
         <button type="button" onClick={() => mudarMes(-1)} className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-300"><LuChevronLeft className="h-4 w-4" /></button>
         <button type="button" onClick={() => mudarMes(1)} className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-300"><LuChevronRight className="h-4 w-4" /></button>
         <p className="text-base font-semibold text-slate-800 dark:text-slate-100 sm:text-lg">{MESES[refMes.getMonth()]} de {refMes.getFullYear()}</p>
@@ -444,7 +468,7 @@ function VisaoSemana({ refSemana, setRefSemana, compromissos, parlamentares, onC
           const ehHoje = chave === hoje;
           return (
             <button key={chave} type="button" onClick={() => onClicarDia(chave)} className={`w-full rounded-lg border p-2 text-left ${ehHoje ? 'border-red-500' : 'border-slate-100 dark:border-slate-800'}`}>
-              <p className={`text-xs font-semibold ${ehHoje ? 'text-red-600' : 'text-slate-600 dark:text-slate-300'}`}>{DIAS_SEMANA[d.getDay()]}, {d.getDate()} de {MESES[d.getMonth()]}</p>
+              <p className={`text-xs font-semibold ${ehHoje ? 'text-red-600' : 'text-slate-600 dark:text-slate-300'}`}>{DIAS_SEMANA[d.getDay()]}, {d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })}</p>
               <div className="mt-1 flex flex-col gap-1">
                 {lista.length === 0 && <p className="text-xs text-slate-400">Nenhum compromisso</p>}
                 {lista.map((c) => <CartaoCompactoSemana key={c.linkId} compromisso={c} parlamentares={parlamentares} />)}
@@ -609,8 +633,9 @@ function PainelCelular({ onFechar, semFechar = false }) {
     try {
       await trocarLink();
       setConfirmarTroca(false);
+      mostrarToast('Salvo');
     } catch (err) {
-      alert(err.message || 'Falha ao trocar o link. Tente novamente.');
+      mostrarToast(err.message || 'Falha ao trocar o link. Tente novamente.', 'erro');
     } finally {
       setTrocando(false);
     }

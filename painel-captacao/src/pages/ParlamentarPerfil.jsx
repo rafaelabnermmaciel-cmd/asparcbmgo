@@ -9,10 +9,13 @@ import { useAuthContext } from '../lib/auth.js';
 import ScrollReveal from '../components/ScrollReveal.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import { inputClass, labelClass, btnPrimary, btnGhost, btnDanger, CopyButton, SeiBadge } from '../components/CaptacaoForm.jsx';
+import { formatarTelefone, BotoesTelefone } from '../components/Telefone.jsx';
 import { FormularioStakeholder } from '../components/StakeholderForm.jsx';
 import { agendaVazia, ModalCompromisso } from '../components/AgendaForm.jsx';
 import CaptacaoCard from '../components/CaptacaoCard.jsx';
 import CompromissoCard from '../components/CompromissoCard.jsx';
+import { mostrarToast } from '../components/Toast.jsx';
+import { confirmar } from '../components/ConfirmDialog.jsx';
 
 function InfoRow({ label, value, copyable }) {
   return (
@@ -78,24 +81,53 @@ function badgeCargoComissao(cargo) {
   return 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300';
 }
 
+// "Coordenadora" + "Titular" na mesma comissão viram uma linha só, "Coordenadora e titular"
+// (ver item 17 do pedido) — nunca duas linhas repetindo nome/sigla.
+function juntarCargos(cargos) {
+  const unicos = [...new Set(cargos)];
+  if (unicos.length <= 1) return unicos[0] || '';
+  return `${unicos.slice(0, -1).join(', ')} e ${unicos[unicos.length - 1].toLowerCase()}`;
+}
+
 function Comissoes({ lista }) {
+  const [mostrarTodas, setMostrarTodas] = useState(false);
   if (!lista?.length) return null;
+
+  const agrupadas = [];
+  const porChave = new Map();
+  for (const c of lista) {
+    const chave = `${c.nome}|${c.sigla || ''}`;
+    const grupo = porChave.get(chave);
+    if (grupo) grupo.cargos.push(c.cargo);
+    else {
+      const novo = { nome: c.nome, sigla: c.sigla, cargos: [c.cargo] };
+      porChave.set(chave, novo);
+      agrupadas.push(novo);
+    }
+  }
+  const visiveis = mostrarTodas ? agrupadas : agrupadas.slice(0, 5);
+
   return (
     <ScrollReveal delay={0.07} className="mt-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
       <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
         <LuLandmark className="h-4 w-4 text-red-500" /> Comissões
       </p>
       <div className="mt-3 flex flex-col gap-2">
-        {lista.map((c, i) => (
-          <div key={`${c.sigla}-${i}`} className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 p-3 dark:border-slate-800">
+        {visiveis.map((c, i) => (
+          <div key={`${c.sigla}-${c.nome}-${i}`} className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 p-3 dark:border-slate-800">
             <div className="min-w-0">
               <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">{c.nome}</p>
               {c.sigla && <p className="text-xs text-slate-400">{c.sigla}</p>}
             </div>
-            <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium ${badgeCargoComissao(c.cargo)}`}>{c.cargo}</span>
+            <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium ${badgeCargoComissao(c.cargos[0])}`}>{juntarCargos(c.cargos)}</span>
           </div>
         ))}
       </div>
+      {agrupadas.length > 5 && (
+        <button type="button" onClick={() => setMostrarTodas((v) => !v)} className="mt-3 text-xs font-medium text-red-600 hover:underline">
+          {mostrarTodas ? '− Mostrar menos' : `Ver todas (${agrupadas.length})`}
+        </button>
+      )}
     </ScrollReveal>
   );
 }
@@ -158,12 +190,12 @@ function FormularioAssessor({ inicial, onSalvar, onCancelar, textoBotao = 'Salva
 // Nome/cargo/telefone de quem trabalha no gabinete do parlamentar — só assessoria parlamentar
 // vê (RLS bloqueia militar até de ler, ver supabase/schema.sql); não vem de nenhuma fonte
 // oficial, é digitado/importado manualmente aqui mesmo.
-function Assessores({ lista, onAdicionar, onEditar, onExcluir }) {
+function Assessores({ lista, onAdicionar, onEditar, onExcluir, id }) {
   const [criando, setCriando] = useState(false);
   const [editandoId, setEditandoId] = useState(null);
 
   return (
-    <ScrollReveal delay={0.06} className="mt-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+    <ScrollReveal id={id} delay={0.06} className="mt-4 scroll-mt-20 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
       <div className="flex items-center justify-between gap-3">
         <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
           <LuUserRound className="h-4 w-4 text-red-500" /> Assessores de gabinete
@@ -192,21 +224,28 @@ function Assessores({ lista, onAdicionar, onEditar, onExcluir }) {
           ) : (
             <div key={a.id} className="rounded-xl border border-slate-100 p-3 dark:border-slate-800">
               <div className="flex items-start justify-between gap-2">
-                <div className="grid min-w-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-3">
-                  <InfoRow label="Nome" value={a.nome} />
-                  <InfoRow label="Cargo" value={a.cargo} />
-                  <InfoRow label="Telefone" value={a.telefone} copyable />
-                  {a.observacoes && <InfoRow label="Observações" value={a.observacoes} />}
+                <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:gap-6">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">{a.nome}</p>
+                    {a.cargo && <p className="text-xs text-slate-400">{a.cargo}</p>}
+                  </div>
+                  {a.telefone && (
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm text-slate-600 dark:text-slate-300">{formatarTelefone(a.telefone)}</span>
+                      <BotoesTelefone telefone={a.telefone} />
+                    </div>
+                  )}
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <button type="button" onClick={() => setEditandoId(a.id)} className="flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-500 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-400">
-                    <LuPencil className="h-3 w-3" /> Editar
+                <div className="flex shrink-0 items-center gap-1">
+                  <button type="button" onClick={() => setEditandoId(a.id)} title="Editar" aria-label="Editar" className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-red-600 dark:hover:bg-slate-800">
+                    <LuPencil className="h-4 w-4" />
                   </button>
-                  <button type="button" onClick={() => onExcluir(a)} className={`flex items-center gap-1 ${btnDanger}`}>
-                    <LuTrash2 className="h-3 w-3" /> Excluir
+                  <button type="button" onClick={() => onExcluir(a)} title="Excluir" aria-label="Excluir" className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30">
+                    <LuTrash2 className="h-4 w-4" />
                   </button>
                 </div>
               </div>
+              {a.observacoes && <p className="mt-2 text-xs text-slate-400">{a.observacoes}</p>}
             </div>
           )
         )}
@@ -314,20 +353,22 @@ export default function ParlamentarPerfil() {
   }, [linkIdNaUrl, captacoesDoParlamentar]);
 
   async function excluirStakeholder(s) {
-    if (!confirm(`Excluir o stakeholder "${s.nome}"?`)) return;
+    if (!(await confirmar({ titulo: 'Excluir stakeholder', mensagem: `Excluir o stakeholder "${s.nome}"?`, textoConfirmar: 'Excluir', perigo: true }))) return;
     try {
       await removeStakeholder(s.id);
+      mostrarToast('Excluído');
     } catch (err) {
-      alert(err.message || 'Falha ao excluir. Tente novamente.');
+      mostrarToast(err.message || 'Falha ao excluir. Tente novamente.', 'erro');
     }
   }
 
   async function excluirAssessor(a) {
-    if (!confirm(`Excluir o assessor "${a.nome}"?`)) return;
+    if (!(await confirmar({ titulo: 'Excluir assessor', mensagem: `Excluir o assessor "${a.nome}"?`, textoConfirmar: 'Excluir', perigo: true }))) return;
     try {
       await removeAssessor(a.id);
+      mostrarToast('Excluído');
     } catch (err) {
-      alert(err.message || 'Falha ao excluir. Tente novamente.');
+      mostrarToast(err.message || 'Falha ao excluir. Tente novamente.', 'erro');
     }
   }
 
@@ -385,6 +426,19 @@ export default function ParlamentarPerfil() {
               )}
             </div>
           )}
+          {/* Atalhos que rolam até a seção, sem esconder nada (ver item 16 do pedido) */}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <a href="#destinacoes" className="min-h-[32px] rounded-full border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-300">Destinações</a>
+            {entregasDoParlamentar.length > 0 && (
+              <a href="#entregas" className="min-h-[32px] rounded-full border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-300">Entregas</a>
+            )}
+            {ehAssessoria && (
+              <a href="#agenda" className="min-h-[32px] rounded-full border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-300">Agenda</a>
+            )}
+            {ehAssessoria && (
+              <a href="#assessores" className="min-h-[32px] rounded-full border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-300">Assessores</a>
+            )}
+          </div>
         </div>
       </ScrollReveal>
 
@@ -412,48 +466,124 @@ export default function ParlamentarPerfil() {
         </ScrollReveal>
       )}
 
+      <ScrollReveal id="destinacoes" delay={0.08} className="mt-4 scroll-mt-20 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex items-center justify-between gap-3">
+          <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+            <LuBanknote className="h-4 w-4 text-red-500" /> Destinações
+          </p>
+          <Link to={`/${esfera}/cadastro`} className="text-xs font-medium text-red-600 hover:underline">+ Cadastrar</Link>
+        </div>
+        {captacoesDoParlamentar.length ? (
+          <div className="mt-3 flex flex-col gap-2">
+            {captacoesDoParlamentar.map((c) => (
+              <CaptacaoCard
+                key={c.id}
+                captacao={c}
+                eventos={eventos}
+                addEvento={addEvento}
+                updateEvento={updateEvento}
+                removeEvento={removeEvento}
+                updateCaptacao={updateCaptacao}
+                removeCaptacao={removeCaptacao}
+                quarteis={quarteis}
+                militares={militares}
+                parlamentares={parlamentares}
+                stakeholders={stakeholders}
+                captacoes={captacoes}
+                addStakeholder={ehAssessoria ? addStakeholder : undefined}
+                quartelFixoId={ehAssessoria ? null : quartelId}
+                mostrarParlamentar={false}
+                domId={`cap-${c.id}`}
+                destaque={destaqueLinkId === `cap-${c.id}`}
+                abertaInicial={capIdNaUrl === c.id}
+                esfera={esfera}
+                entregas={entregas}
+                agenda={agendaDaEsfera}
+              />
+            ))}
+          </div>
+        ) : (
+          <p className="mt-2 text-xs text-slate-400">Nenhuma captação cadastrada com este parlamentar ainda.</p>
+        )}
+      </ScrollReveal>
+
+      {entregasDoParlamentar.length > 0 && (
+        <ScrollReveal id="entregas" delay={0.1} className="mt-4 scroll-mt-20 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+            <LuLandmark className="h-4 w-4 text-red-500" /> Entregas
+          </p>
+          <div className="mt-3 flex flex-col gap-2">
+            {entregasDoParlamentar.map((e) => (
+              <div key={e.id} className="rounded-xl border border-slate-100 p-3 dark:border-slate-800">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{tituloEntrega(e)}</p>
+                  <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">{e.situacao}</span>
+                </div>
+                {e.data_cerimonia && <p className="mt-0.5 text-xs text-slate-500">Realizada em {new Date(`${e.data_cerimonia}T00:00:00`).toLocaleDateString('pt-BR')}</p>}
+                <SeiBadge processoSei={e.processo_sei} />
+                {e.captacao_id && <Link to={`/${esfera}/parlamentares/${casa}/${id}?destinacao=cap-${e.captacao_id}`} className="mt-1 block text-xs font-medium text-red-600 hover:underline">Ver destinação →</Link>}
+              </div>
+            ))}
+          </div>
+        </ScrollReveal>
+      )}
+
+      {ehAssessoria && (
+        <ScrollReveal id="agenda" delay={0.12} className="mt-4 scroll-mt-20 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-center justify-between gap-3">
+            <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+              <LuCalendarDays className="h-4 w-4 text-red-500" /> Agenda
+            </p>
+            <button type="button" onClick={() => setMostrarNovoCompromisso((v) => !v)} className="flex items-center gap-1 text-xs font-medium text-red-600 hover:underline">
+              <LuPlus className="h-3.5 w-3.5" /> Novo compromisso
+            </button>
+          </div>
+
+          {mostrarNovoCompromisso && (
+            <ModalCompromisso
+              titulo="Novo compromisso"
+              inicial={agendaVazia(esfera, chaveDiaSP(new Date().toISOString()), parlamentarKey)}
+              parlamentares={parlamentares}
+              captacoes={captacoes}
+              textoBotao="Cadastrar"
+              onFechar={() => setMostrarNovoCompromisso(false)}
+              onSalvar={async (payload) => { await addCompromisso(payload); setMostrarNovoCompromisso(false); }}
+            />
+          )}
+
+          {proximosCompromissos.length > 0 && (
+            <div className="mt-3 flex flex-col gap-2">
+              {proximosCompromissos.map((c) => (
+                <CompromissoCard key={c.linkId} compromisso={c} parlamentares={parlamentares} captacoes={captacoes} esfera={esfera} updateCompromisso={updateCompromisso} removeCompromisso={removeCompromisso} addEvento={addEvento} />
+              ))}
+            </div>
+          )}
+
+          {anterioresCompromissos.length > 0 && (
+            <div className="mt-3">
+              <button type="button" onClick={() => setMostrarAnteriores((v) => !v)} className="text-xs font-medium text-slate-400 hover:text-red-600">
+                {mostrarAnteriores ? '− Esconder' : `+ Ver ${anterioresCompromissos.length} anterior(es)`}
+              </button>
+              {mostrarAnteriores && (
+                <div className="mt-2 flex flex-col gap-2">
+                  {anterioresCompromissos.map((c) => (
+                    <CompromissoCard key={c.linkId} compromisso={c} parlamentares={parlamentares} captacoes={captacoes} esfera={esfera} updateCompromisso={updateCompromisso} removeCompromisso={removeCompromisso} addEvento={addEvento} />
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </ScrollReveal>
+      )}
+
       {ehAssessoria && (
         <Assessores
+          id="assessores"
           lista={assessoresDoParlamentar}
           onAdicionar={(payload) => addAssessor({ ...payload, parlamentar_key: parlamentarKey })}
           onEditar={updateAssessor}
           onExcluir={excluirAssessor}
         />
-      )}
-
-      {ehAssessoria && <Comissoes lista={comissoesDoParlamentar} />}
-
-      <ScrollReveal delay={0.1} className="mt-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <p className="text-sm font-semibold text-slate-900 dark:text-white">Votos recebidos na eleição de {eleicao?.ano || 2022}</p>
-        {eleicao ? (
-          <>
-            <div className="mt-3 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              <InfoRow label="Ano" value={eleicao.ano} />
-              <InfoRow label="Partido" value={eleicao.partido} />
-              <InfoRow label="Votos nominais" value={eleicao.votosNominais?.toLocaleString('pt-BR')} />
-              <InfoRow label="Cargo" value={eleicao.cargo} />
-            </div>
-            <TopMunicipios lista={eleicao.topMunicipios} />
-          </>
-        ) : (
-          <p className="mt-2 text-xs text-slate-400">Sem dado eleitoral carregado ainda.</p>
-        )}
-      </ScrollReveal>
-
-      {eleicao2026 && (
-        <ScrollReveal delay={0.13} className="mt-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <p className="text-sm font-semibold text-slate-900 dark:text-white">Votos recebidos na eleição de 2026</p>
-          <div className="mt-3 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            <InfoRow label="Ano" value={eleicao2026.ano} />
-            <InfoRow label="Partido" value={eleicao2026.partido} />
-            <InfoRow label="Votos nominais" value={eleicao2026.votosNominais?.toLocaleString('pt-BR')} />
-            <InfoRow label="Cargo" value={eleicao2026.cargo} />
-          </div>
-          <p className="mt-3 text-xs text-slate-400">
-            {eleicao2026.eleito ? 'Eleito(a) em 2026.' : 'Concorreu em 2026, mas não foi eleito(a).'}
-          </p>
-          <TopMunicipios lista={eleicao2026.topMunicipios} />
-        </ScrollReveal>
       )}
 
       <ScrollReveal delay={0.17} className="mt-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -504,113 +634,38 @@ export default function ParlamentarPerfil() {
         </div>
       </ScrollReveal>
 
+      {ehAssessoria && <Comissoes lista={comissoesDoParlamentar} />}
+
       <ScrollReveal delay={0.2} className="mt-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex items-center justify-between gap-3">
-          <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-            <LuBanknote className="h-4 w-4 text-red-500" /> Destinações
-          </p>
-          <Link to={`/${esfera}/cadastro`} className="text-xs font-medium text-red-600 hover:underline">+ Cadastrar</Link>
-        </div>
-        {captacoesDoParlamentar.length ? (
-          <div className="mt-3 flex flex-col gap-2">
-            {captacoesDoParlamentar.map((c) => (
-              <CaptacaoCard
-                key={c.id}
-                captacao={c}
-                eventos={eventos}
-                addEvento={addEvento}
-                updateEvento={updateEvento}
-                removeEvento={removeEvento}
-                updateCaptacao={updateCaptacao}
-                removeCaptacao={removeCaptacao}
-                quarteis={quarteis}
-                militares={militares}
-                parlamentares={parlamentares}
-                stakeholders={stakeholders}
-                captacoes={captacoes}
-                addStakeholder={ehAssessoria ? addStakeholder : undefined}
-                quartelFixoId={ehAssessoria ? null : quartelId}
-                mostrarParlamentar={false}
-                domId={`cap-${c.id}`}
-                destaque={destaqueLinkId === `cap-${c.id}`}
-                abertaInicial={capIdNaUrl === c.id}
-                esfera={esfera}
-                entregas={entregas}
-                agenda={agendaDaEsfera}
-              />
-            ))}
-          </div>
+        <p className="text-sm font-semibold text-slate-900 dark:text-white">Votos recebidos na eleição de {eleicao?.ano || 2022}</p>
+        {eleicao ? (
+          <>
+            <div className="mt-3 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              <InfoRow label="Ano" value={eleicao.ano} />
+              <InfoRow label="Partido" value={eleicao.partido} />
+              <InfoRow label="Votos nominais" value={eleicao.votosNominais?.toLocaleString('pt-BR')} />
+              <InfoRow label="Cargo" value={eleicao.cargo} />
+            </div>
+            <TopMunicipios lista={eleicao.topMunicipios} />
+          </>
         ) : (
-          <p className="mt-2 text-xs text-slate-400">Nenhuma captação cadastrada com este parlamentar ainda.</p>
+          <p className="mt-2 text-xs text-slate-400">Sem dado eleitoral carregado ainda.</p>
         )}
       </ScrollReveal>
 
-      {ehAssessoria && (
-        <ScrollReveal delay={0.22} className="mt-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between gap-3">
-            <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-              <LuCalendarDays className="h-4 w-4 text-red-500" /> Agenda
-            </p>
-            <button type="button" onClick={() => setMostrarNovoCompromisso((v) => !v)} className="flex items-center gap-1 text-xs font-medium text-red-600 hover:underline">
-              <LuPlus className="h-3.5 w-3.5" /> Novo compromisso
-            </button>
+      {eleicao2026 && (
+        <ScrollReveal delay={0.23} className="mt-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <p className="text-sm font-semibold text-slate-900 dark:text-white">Votos recebidos na eleição de 2026</p>
+          <div className="mt-3 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            <InfoRow label="Ano" value={eleicao2026.ano} />
+            <InfoRow label="Partido" value={eleicao2026.partido} />
+            <InfoRow label="Votos nominais" value={eleicao2026.votosNominais?.toLocaleString('pt-BR')} />
+            <InfoRow label="Cargo" value={eleicao2026.cargo} />
           </div>
-
-          {mostrarNovoCompromisso && (
-            <ModalCompromisso
-              titulo="Novo compromisso"
-              inicial={agendaVazia(esfera, chaveDiaSP(new Date().toISOString()), parlamentarKey)}
-              parlamentares={parlamentares}
-              captacoes={captacoes}
-              textoBotao="Cadastrar"
-              onFechar={() => setMostrarNovoCompromisso(false)}
-              onSalvar={async (payload) => { await addCompromisso(payload); setMostrarNovoCompromisso(false); }}
-            />
-          )}
-
-          {proximosCompromissos.length > 0 && (
-            <div className="mt-3 flex flex-col gap-2">
-              {proximosCompromissos.map((c) => (
-                <CompromissoCard key={c.linkId} compromisso={c} parlamentares={parlamentares} captacoes={captacoes} esfera={esfera} updateCompromisso={updateCompromisso} removeCompromisso={removeCompromisso} addEvento={addEvento} />
-              ))}
-            </div>
-          )}
-
-          {anterioresCompromissos.length > 0 && (
-            <div className="mt-3">
-              <button type="button" onClick={() => setMostrarAnteriores((v) => !v)} className="text-xs font-medium text-slate-400 hover:text-red-600">
-                {mostrarAnteriores ? '− Esconder' : `+ Ver ${anterioresCompromissos.length} anterior(es)`}
-              </button>
-              {mostrarAnteriores && (
-                <div className="mt-2 flex flex-col gap-2">
-                  {anterioresCompromissos.map((c) => (
-                    <CompromissoCard key={c.linkId} compromisso={c} parlamentares={parlamentares} captacoes={captacoes} esfera={esfera} updateCompromisso={updateCompromisso} removeCompromisso={removeCompromisso} addEvento={addEvento} />
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </ScrollReveal>
-      )}
-
-      {entregasDoParlamentar.length > 0 && (
-        <ScrollReveal delay={0.24} className="mt-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-            <LuLandmark className="h-4 w-4 text-red-500" /> Entregas
+          <p className="mt-3 text-xs text-slate-400">
+            {eleicao2026.eleito ? 'Eleito(a) em 2026.' : 'Concorreu em 2026, mas não foi eleito(a).'}
           </p>
-          <div className="mt-3 flex flex-col gap-2">
-            {entregasDoParlamentar.map((e) => (
-              <div key={e.id} className="rounded-xl border border-slate-100 p-3 dark:border-slate-800">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{tituloEntrega(e)}</p>
-                  <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">{e.situacao}</span>
-                </div>
-                {e.data_cerimonia && <p className="mt-0.5 text-xs text-slate-500">Realizada em {new Date(`${e.data_cerimonia}T00:00:00`).toLocaleDateString('pt-BR')}</p>}
-                <SeiBadge processoSei={e.processo_sei} />
-                {e.captacao_id && <Link to={`/${esfera}/parlamentares/${casa}/${id}?destinacao=cap-${e.captacao_id}`} className="mt-1 block text-xs font-medium text-red-600 hover:underline">Ver destinação →</Link>}
-              </div>
-            ))}
-          </div>
+          <TopMunicipios lista={eleicao2026.topMunicipios} />
         </ScrollReveal>
       )}
     </div>

@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import { LuTriangleAlert, LuLogOut, LuCheck, LuX, LuKeyRound, LuLock } from 'react-icons/lu';
-import { useQuarteis, useMilitares, useUsuariosAprovados, useSolicitacoesSenha, slugify } from '../lib/data.js';
+import { useQuarteis, useMilitares, useUsuariosAprovados, useSolicitacoesSenha, slugify, normalizarBusca } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
 import ScrollReveal from '../components/ScrollReveal.jsx';
+import { mostrarToast } from '../components/Toast.jsx';
+import { confirmar } from '../components/ConfirmDialog.jsx';
 
 const inputClass =
   'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none transition focus:border-red-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200';
@@ -109,14 +111,14 @@ export default function Gerenciamento() {
   const [editandoMilitar, setEditandoMilitar] = useState(undefined);
   const [erro, setErro] = useState(null);
 
-  const quarteisFiltrados = useMemo(
-    () => quarteis.filter((q) => !busca || q.nome.toLowerCase().includes(busca.toLowerCase()) || q.municipio.toLowerCase().includes(busca.toLowerCase())),
-    [quarteis, busca]
-  );
-  const militaresFiltrados = useMemo(
-    () => militares.filter((m) => !filtroQuartel || m.quartel_id === filtroQuartel).filter((m) => !busca || m.nome.toLowerCase().includes(busca.toLowerCase())),
-    [militares, filtroQuartel, busca]
-  );
+  const quarteisFiltrados = useMemo(() => {
+    const term = normalizarBusca(busca);
+    return quarteis.filter((q) => !term || normalizarBusca(`${q.nome} ${q.municipio}`).includes(term));
+  }, [quarteis, busca]);
+  const militaresFiltrados = useMemo(() => {
+    const term = normalizarBusca(busca);
+    return militares.filter((m) => !filtroQuartel || m.quartel_id === filtroQuartel).filter((m) => !term || normalizarBusca(m.nome).includes(term));
+  }, [militares, filtroQuartel, busca]);
   const nomeQuartel = (id) => (id ? quarteis.find((q) => q.id === id)?.nome || id : 'Sem quartel vinculado');
 
   async function salvarQuartel(f) {
@@ -135,11 +137,12 @@ export default function Gerenciamento() {
   }
 
   async function removerQuartel(id) {
-    if (!confirm(`Remover "${nomeQuartel(id)}"? Isso também remove os militares cadastrados nesse quartel. Captações já registradas com ele não são afetadas.`)) return;
+    if (!(await confirmar({ titulo: 'Remover quartel', mensagem: `Remover "${nomeQuartel(id)}"? Isso também remove os militares cadastrados nesse quartel. Captações já registradas com ele não são afetadas.`, textoConfirmar: 'Remover', perigo: true }))) return;
     try {
       await removeQuartel(id);
+      mostrarToast('Removido');
     } catch (err) {
-      alert(err.message);
+      mostrarToast(err.message, 'erro');
     }
   }
 
@@ -157,23 +160,25 @@ export default function Gerenciamento() {
   }
 
   async function removerMilitar(id, nome) {
-    if (!confirm(`Remover "${nome}"?`)) return;
+    if (!(await confirmar({ titulo: 'Remover militar', mensagem: `Remover "${nome}"?`, textoConfirmar: 'Remover', perigo: true }))) return;
     try {
       await removeMilitar(id);
+      mostrarToast('Removido');
     } catch (err) {
-      alert(err.message);
+      mostrarToast(err.message, 'erro');
     }
   }
 
   async function alternarAprovacao(usuario, aprovar) {
     if (aprovar === false && usuario.user_id === userId) {
-      alert('Você não pode revogar o próprio acesso por aqui — peça pra outra pessoa aprovada fazer isso.');
+      mostrarToast('Você não pode revogar o próprio acesso por aqui — peça pra outra pessoa aprovada fazer isso.', 'erro');
       return;
     }
     try {
       await definirAprovacao(usuario.user_id, aprovar);
+      mostrarToast('Salvo');
     } catch (err) {
-      alert(err.message);
+      mostrarToast(err.message, 'erro');
     }
   }
 
@@ -181,10 +186,12 @@ export default function Gerenciamento() {
     try {
       const jaTinhaConta = await atenderSolicitacao(s.id);
       if (!jaTinhaConta) {
-        alert(`"${s.email}" ainda não tem conta criada aqui — peça pra essa pessoa usar "Criar conta" em vez de "Esqueci minha senha".`);
+        mostrarToast(`"${s.email}" ainda não tem conta criada aqui — peça pra essa pessoa usar "Criar conta" em vez de "Esqueci minha senha".`, 'erro');
+      } else {
+        mostrarToast('Salvo');
       }
     } catch (err) {
-      alert(err.message);
+      mostrarToast(err.message, 'erro');
     }
   }
 
@@ -202,7 +209,7 @@ export default function Gerenciamento() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 pb-24 sm:px-6 lg:px-10 lg:pb-8">
+    <div className="mx-auto max-w-6xl px-4 py-8 pb-24 sm:px-6 lg:px-10 lg:pb-8">
       <ScrollReveal className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold text-slate-900 dark:text-white">Acesso restrito</h1>
