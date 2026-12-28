@@ -1,28 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
-import { LuBanknote, LuUserRound, LuPencil, LuTrash2, LuChevronDown, LuChevronUp, LuInstagram, LuTriangleAlert, LuArrowUpRight, LuLandmark } from 'react-icons/lu';
-import { useParlamentaresGO, useResultadosEleitorais, useComissoesGO, useStakeholders, useAssessores, useDestinacoesLoa, useQuarteis, useMilitares, useCaptacoes, useEventos, useEntregas, initials, esferaDoCasa, STATUS_CAPTACAO } from '../lib/data.js';
+import { LuBanknote, LuUserRound, LuPencil, LuTrash2, LuInstagram, LuTriangleAlert, LuArrowUpRight, LuLandmark } from 'react-icons/lu';
+import { useParlamentaresGO, useResultadosEleitorais, useComissoesGO, useStakeholders, useAssessores, useQuarteis, useMilitares, useCaptacoes, useEventos, useEntregas, initials, esferaDoCasa, STATUS_CAPTACAO } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
 import ScrollReveal from '../components/ScrollReveal.jsx';
 import EmptyState from '../components/EmptyState.jsx';
-import { inputClass, labelClass, btnPrimary, btnGhost, btnDanger, fmtR, statusBadgeClass, EdicaoCaptacao } from '../components/CaptacaoForm.jsx';
-import { AlertaParado, LinhaDoTempo } from '../components/CaptacaoTimeline.jsx';
+import { inputClass, labelClass, btnPrimary, btnGhost, btnDanger, CopyButton, SeiBadge } from '../components/CaptacaoForm.jsx';
 import { FormularioStakeholder } from '../components/StakeholderForm.jsx';
-import DestinacaoLoaCard from '../components/DestinacaoLoaCard.jsx';
-
-function CopyButton({ value }) {
-  const [copiado, setCopiado] = useState(false);
-  if (!value) return null;
-  return (
-    <button
-      type="button"
-      onClick={() => { navigator.clipboard?.writeText(value); setCopiado(true); setTimeout(() => setCopiado(false), 1500); }}
-      className="ml-1.5 rounded px-1 text-[10px] font-medium text-red-500 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-500/10"
-    >
-      {copiado ? '✓ copiado' : 'copiar'}
-    </button>
-  );
-}
+import CaptacaoCard from '../components/CaptacaoCard.jsx';
 
 function InfoRow({ label, value, copyable }) {
   return (
@@ -213,45 +198,6 @@ function Assessores({ lista, onAdicionar, onEditar, onExcluir }) {
   );
 }
 
-// Acompanhamento macro de emendas (UR/ABTF/ABTS/obras) por ano orçamentário — importado
-// periodicamente das planilhas da assessoria, não é cadastro do dia a dia do captador (por
-// isso é só leitura aqui, diferente de Assessores/Stakeholders/Captações).
-function DestinacoesLoa({ lista, destaqueLinkId, updateDestinacaoLoa }) {
-  const porAno = useMemo(() => {
-    const mapa = new Map();
-    for (const d of lista) {
-      const grupo = mapa.get(d.ano_loa) || [];
-      grupo.push(d);
-      mapa.set(d.ano_loa, grupo);
-    }
-    return [...mapa.entries()].sort((a, b) => b[0] - a[0]);
-  }, [lista]);
-
-  if (!lista?.length) return null;
-
-  return (
-    <ScrollReveal delay={0.23} className="mt-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-      <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-        <LuLandmark className="h-4 w-4 text-red-500" /> Destinações de emenda (LOA)
-      </p>
-      <div className="mt-4 flex flex-col gap-5">
-        {porAno.map(([ano, itens]) => (
-          <div key={ano}>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">LOA {ano}</p>
-            <div className="mt-2 flex flex-col gap-2">
-              {itens.map((d) => (
-                <div key={d.id} id={`loa-${d.id}`} className={`rounded-xl transition ${destaqueLinkId === `loa-${d.id}` ? 'ring-2 ring-red-400 ring-offset-2 dark:ring-offset-slate-950' : ''}`}>
-                  <DestinacaoLoaCard destinacao={d} onMudarEstagio={(estagio) => updateDestinacaoLoa(d.id, { estagio })} />
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-    </ScrollReveal>
-  );
-}
-
 const NOME_CASA = {
   senado: 'Senado Federal (Brasília/DF)',
   camara: 'Câmara dos Deputados (Brasília/DF)',
@@ -271,8 +217,7 @@ function formatGabinete(g) {
 export default function ParlamentarPerfil() {
   const { esfera, casa, id } = useParams();
   const [searchParams] = useSearchParams();
-  // "cap-<id>" (captação, abre a linha do tempo dela) ou "loa-<id>" (destinação LOA solta, só
-  // rola até o cartão) — ver unificarDestinacoes/DestinacaoLoaCard.
+  // "cap-<id>" — a captação a abrir e rolar até o cartão certo (ver CaptacaoCard.jsx).
   const linkIdNaUrl = searchParams.get('destinacao');
   const capIdNaUrl = linkIdNaUrl?.startsWith('cap-') ? Number(linkIdNaUrl.slice(4)) : null;
   const { tipo, quartelId } = useAuthContext();
@@ -281,18 +226,15 @@ export default function ParlamentarPerfil() {
   const { resultados } = useResultadosEleitorais(2022);
   const { resultados: resultados2026 } = useResultadosEleitorais(2026);
   const { comissoes } = useComissoesGO();
-  const { stakeholders, updateStakeholder, removeStakeholder } = useStakeholders();
+  const { stakeholders, addStakeholder, updateStakeholder, removeStakeholder } = useStakeholders();
   const { assessores, addAssessor, updateAssessor, removeAssessor } = useAssessores();
-  const { destinacoes, updateDestinacaoLoa } = useDestinacoesLoa();
   const { entregas } = useEntregas();
   const { quarteis } = useQuarteis();
   const { militares } = useMilitares();
   const { captacoes, updateCaptacao, removeCaptacao } = useCaptacoes();
-  const { eventos, addEvento, removeEvento } = useEventos();
+  const { eventos, addEvento, updateEvento, removeEvento } = useEventos();
 
   const [editandoStakeholderId, setEditandoStakeholderId] = useState(null);
-  const [expandidaId, setExpandidaId] = useState(capIdNaUrl);
-  const [editandoCaptacaoId, setEditandoCaptacaoId] = useState(null);
   const [destaqueLinkId, setDestaqueLinkId] = useState(linkIdNaUrl);
   const jaRolou = useRef(false);
 
@@ -316,22 +258,18 @@ export default function ParlamentarPerfil() {
     () => (p ? captacoes.filter((c) => (c.parlamentarKey ? c.parlamentarKey === parlamentarKey : c.parlamentarNome === p.nome)).sort((a, b) => STATUS_CAPTACAO.indexOf(b.status) - STATUS_CAPTACAO.indexOf(a.status)) : []),
     [captacoes, p, parlamentarKey]
   );
-  const destinacoesDoParlamentar = useMemo(
-    () => destinacoes.filter((d) => d.parlamentar_key === parlamentarKey).sort((a, b) => b.ano_loa - a.ano_loa),
-    [destinacoes, parlamentarKey]
-  );
   const entregasDoParlamentar = useMemo(
     () => entregas.filter((e) => e.parlamentar_key === parlamentarKey).sort((a, b) => (b.criado_em || '').localeCompare(a.criado_em || '')),
     [entregas, parlamentarKey]
   );
 
-  // Veio de um link de destinação (Dashboard/DestinacoesLoa) — rola até o cartão certo assim
-  // que ele existir na página (dados e fotos carregados), com um destaque temporário, e só uma
-  // vez por visita (nunca atrapalha quem já está navegando na página manualmente).
+  // Veio de um link de destinação (Dashboard/Destinações) — rola até o cartão certo assim que
+  // ele existir na página (dados e fotos carregados), com um destaque temporário, e só uma vez
+  // por visita (nunca atrapalha quem já está navegando na página manualmente).
   useEffect(() => {
     if (!linkIdNaUrl || jaRolou.current) return;
     const el = document.getElementById(linkIdNaUrl);
-    if (!el) return; // tenta de novo quando captacoesDoParlamentar/destinacoesDoParlamentar mudarem
+    if (!el) return; // tenta de novo quando captacoesDoParlamentar mudar
     jaRolou.current = true;
     const rolar = () => el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     // Dupla espera (frame + um tiquinho a mais) pra fotos/imagens ainda carregando não empurrarem
@@ -340,11 +278,7 @@ export default function ParlamentarPerfil() {
     const retry = setTimeout(rolar, 400);
     setTimeout(() => setDestaqueLinkId(null), 2500);
     return () => clearTimeout(retry);
-  }, [linkIdNaUrl, captacoesDoParlamentar, destinacoesDoParlamentar]);
-
-  function classeDestaque(linkId) {
-    return destaqueLinkId === linkId ? 'ring-2 ring-red-400 ring-offset-2 dark:ring-offset-slate-950' : '';
-  }
+  }, [linkIdNaUrl, captacoesDoParlamentar]);
 
   async function excluirStakeholder(s) {
     if (!confirm(`Excluir o stakeholder "${s.nome}"?`)) return;
@@ -359,16 +293,6 @@ export default function ParlamentarPerfil() {
     if (!confirm(`Excluir o assessor "${a.nome}"?`)) return;
     try {
       await removeAssessor(a.id);
-    } catch (err) {
-      alert(err.message || 'Falha ao excluir. Tente novamente.');
-    }
-  }
-
-  async function excluirCaptacao(c) {
-    if (!confirm(`Excluir a captação "${c.objeto}" (${c.quartelNome})? Essa ação não pode ser desfeita.`)) return;
-    try {
-      await removeCaptacao(c.id);
-      setExpandidaId(null);
     } catch (err) {
       alert(err.message || 'Falha ao excluir. Tente novamente.');
     }
@@ -549,77 +473,42 @@ export default function ParlamentarPerfil() {
       <ScrollReveal delay={0.2} className="mt-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <div className="flex items-center justify-between gap-3">
           <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-            <LuBanknote className="h-4 w-4 text-red-500" /> Destinações (captações)
+            <LuBanknote className="h-4 w-4 text-red-500" /> Destinações
           </p>
           <Link to={`/${esfera}/cadastro`} className="text-xs font-medium text-red-600 hover:underline">+ Cadastrar</Link>
         </div>
         {captacoesDoParlamentar.length ? (
           <div className="mt-3 flex flex-col gap-2">
-            {captacoesDoParlamentar.map((c) => {
-              const aberta = expandidaId === c.id;
-              return (
-                <div key={c.id} id={`cap-${c.id}`} className={`rounded-xl border border-slate-100 transition dark:border-slate-800 ${classeDestaque(`cap-${c.id}`)}`}>
-                  <button
-                    type="button"
-                    onClick={() => { setExpandidaId(aberta ? null : c.id); setEditandoCaptacaoId(null); }}
-                    className="flex w-full items-start justify-between gap-2 p-3 text-left"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{c.objeto} <span className="font-normal text-slate-400">· {c.municipio || c.quartelNome}</span></p>
-                      <p className="mt-0.5 text-xs text-slate-500">{c.quartelNome} — {c.valorPrevisto ? `${fmtR(c.valorPrevisto)} previsto` : 'sem valor definido ainda'}</p>
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                        <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${statusBadgeClass(c.status)}`}>{c.status}</span>
-                        {c.situacao && <span className="inline-block rounded-full border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-500 dark:border-slate-700 dark:text-slate-400">{c.situacao}</span>}
-                        <AlertaParado captacao={c} eventos={eventos} />
-                      </div>
-                    </div>
-                    {aberta ? <LuChevronUp className="mt-1 h-4 w-4 shrink-0 text-slate-400" /> : <LuChevronDown className="mt-1 h-4 w-4 shrink-0 text-slate-400" />}
-                  </button>
-
-                  {aberta && (
-                    <div className="border-t border-slate-100 p-3 dark:border-slate-800">
-                      {editandoCaptacaoId === c.id ? (
-                        <EdicaoCaptacao
-                          captacao={c}
-                          quarteis={quarteis}
-                          militares={militares}
-                          parlamentares={parlamentares}
-                          stakeholders={stakeholders}
-                          quartelFixoId={ehAssessoria ? null : quartelId}
-                          onCancelar={() => setEditandoCaptacaoId(null)}
-                          onSalvar={async (payload) => { await updateCaptacao(c.id, payload); setEditandoCaptacaoId(null); }}
-                        />
-                      ) : (
-                        <>
-                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                            <InfoRow label="Responsável" value={c.responsavel} />
-                            <InfoRow label="Stakeholder / contato-chave" value={c.stakeholder} />
-                            <InfoRow label="Valor previsto" value={c.valorPrevisto ? fmtR(c.valorPrevisto) : '—'} />
-                            {c.observacoes && <InfoRow label="Descrição" value={c.observacoes} />}
-                          </div>
-                          <div className="mt-3 flex gap-2">
-                            <button type="button" onClick={() => setEditandoCaptacaoId(c.id)} className="flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-500 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-400">
-                              <LuPencil className="h-3 w-3" /> Editar
-                            </button>
-                            <button type="button" onClick={() => excluirCaptacao(c)} className={`flex items-center gap-1 ${btnDanger}`}>
-                              <LuTrash2 className="h-3 w-3" /> Excluir
-                            </button>
-                          </div>
-                          <LinhaDoTempo captacao={c} eventos={eventos} addEvento={addEvento} removeEvento={removeEvento} onMudarStatus={(status) => updateCaptacao(c.id, { status })} />
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+            {captacoesDoParlamentar.map((c) => (
+              <CaptacaoCard
+                key={c.id}
+                captacao={c}
+                eventos={eventos}
+                addEvento={addEvento}
+                updateEvento={updateEvento}
+                removeEvento={removeEvento}
+                updateCaptacao={updateCaptacao}
+                removeCaptacao={removeCaptacao}
+                quarteis={quarteis}
+                militares={militares}
+                parlamentares={parlamentares}
+                stakeholders={stakeholders}
+                captacoes={captacoes}
+                addStakeholder={ehAssessoria ? addStakeholder : undefined}
+                quartelFixoId={ehAssessoria ? null : quartelId}
+                mostrarParlamentar={false}
+                domId={`cap-${c.id}`}
+                destaque={destaqueLinkId === `cap-${c.id}`}
+                abertaInicial={capIdNaUrl === c.id}
+                esfera={esfera}
+                entregas={entregas}
+              />
+            ))}
           </div>
         ) : (
           <p className="mt-2 text-xs text-slate-400">Nenhuma captação cadastrada com este parlamentar ainda.</p>
         )}
       </ScrollReveal>
-
-      {ehAssessoria && <DestinacoesLoa lista={destinacoesDoParlamentar} destaqueLinkId={destaqueLinkId} updateDestinacaoLoa={updateDestinacaoLoa} />}
 
       {entregasDoParlamentar.length > 0 && (
         <ScrollReveal delay={0.24} className="mt-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -630,10 +519,12 @@ export default function ParlamentarPerfil() {
             {entregasDoParlamentar.map((e) => (
               <div key={e.id} className="rounded-xl border border-slate-100 p-3 dark:border-slate-800">
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{e.objeto} <span className="font-normal text-slate-400">· {e.prefixo}</span></p>
+                  <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{e.objeto}{e.prefixo ? <span className="font-normal text-slate-400"> · {e.prefixo}</span> : null}</p>
                   <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">{e.situacao}</span>
                 </div>
-                {e.data_cerimonia && <p className="mt-0.5 text-xs text-slate-500">Cerimônia em {new Date(`${e.data_cerimonia}T00:00:00`).toLocaleDateString('pt-BR')}</p>}
+                {e.data_cerimonia && <p className="mt-0.5 text-xs text-slate-500">Realizada em {new Date(`${e.data_cerimonia}T00:00:00`).toLocaleDateString('pt-BR')}</p>}
+                <SeiBadge processoSei={e.processo_sei} />
+                {e.captacao_id && <Link to={`/${esfera}/parlamentares/${casa}/${id}?destinacao=cap-${e.captacao_id}`} className="mt-1 block text-xs font-medium text-red-600 hover:underline">Ver destinação →</Link>}
               </div>
             ))}
           </div>

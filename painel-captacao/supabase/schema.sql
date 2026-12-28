@@ -275,6 +275,19 @@ alter table captacoes alter column quartel_id drop not null;
 -- pelo quartel sem vínculo com um parlamentar específico.
 alter table captacoes add column if not exists parlamentar_key text not null default '';
 
+-- "origem": a maioria das captações vem de articulação com parlamentar ("Parlamentar"); uma
+-- captação "Ministerial" é um pedido direto a um órgão/ministério, sem parlamentar — nesse
+-- caso "orgao" (texto livre) ocupa o lugar de parlamentar_nome/parlamentar_key (que ficam
+-- vazios). Processo SEI e contingenciado (verba aprovada mas travada/represada) — mesmo
+-- campo que já existia em destinacoes_loa, agora direto na captação, já que ela virou a única
+-- fonte de verdade de destinação/emenda do site (ver seção 4.3 mais abaixo).
+alter table captacoes add column if not exists origem text not null default 'Parlamentar';
+alter table captacoes drop constraint if exists captacoes_origem_check;
+alter table captacoes add constraint captacoes_origem_check check (origem in ('Parlamentar', 'Ministerial'));
+alter table captacoes add column if not exists orgao text not null default '';
+alter table captacoes add column if not exists processo_sei text not null default '';
+alter table captacoes add column if not exists contingenciado boolean not null default false;
+
 -- 4.1) ANDAMENTOS (LINHA DO TEMPO) DA CAPTAÇÃO ------------------------------------
 -- Cada "andamento" (reunião, visita, atualização) registrado dentro de uma captação — com
 -- data, descrição, quem esteve presente e anexos (foto/documento). Lançar um andamento aqui é
@@ -560,7 +573,7 @@ create table if not exists entregas (
   parlamentar_key text not null default '', -- vazio quando for alguém fora da lista (nome digitado à mão)
   parlamentar_nome text not null default '',
   quartel_id text references quarteis(id) on delete set null, -- o município vem junto do quartel
-  situacao text not null default 'Pronta', -- 'Pronta' | 'No quartel de destino' | 'Entregue em cerimônia'
+  situacao text not null default 'Pendente', -- 'Pendente' | 'Planejada' | 'Realizada'
   data_chegada date,
   data_cerimonia date,
   local_cerimonia text not null default '',
@@ -579,8 +592,28 @@ create table if not exists entregas (
   origem text not null default 'manual', -- 'manual' | 'notion' (importação por planilha, ver Entregas.jsx)
   criado_em timestamptz not null default now()
 );
+-- Prefixo passou a ser opcional (nem toda entrega tem identificação própria ainda na hora do
+-- cadastro) — a trava de "não duplicar" só vale pra quem preencheu (mesmo padrão já usado em
+-- captacoes.codigo, acima).
 alter table entregas drop constraint if exists entregas_prefixo_chave_unica;
-alter table entregas add constraint entregas_prefixo_chave_unica unique (prefixo);
+create unique index if not exists entregas_prefixo_chave_unica on entregas (prefixo) where prefixo <> '';
+
+-- Processo SEI (mesmo campo que já existe em captações) e "presentes" — lista estruturada de
+-- quem esteve na entrega ([{ nome, funcao }, ...]), substituindo o antigo trio solto
+-- representante/comandante/participantes no cadastro novo (as colunas antigas continuam
+-- existindo, só pra não perder o que já estava gravado — ver Entregas.jsx, que junta as duas
+-- fontes na hora de mostrar).
+alter table entregas add column if not exists processo_sei text not null default '';
+alter table entregas add column if not exists presentes jsonb not null default '[]'::jsonb;
+
+-- Situação da entrega virou 3 passos simples (Pendente → Planejada → Realizada), no lugar dos
+-- nomes antigos ("Pronta", "No quartel de destino", "Entregue em cerimônia", "Cerimônia
+-- realizada") — migra quem já estiver num valor antigo pro novo; idempotente, não faz nada se
+-- já tiver migrado.
+update entregas set situacao = 'Pendente' where situacao in ('Pronta', '');
+update entregas set situacao = 'Planejada' where situacao = 'No quartel de destino';
+update entregas set situacao = 'Realizada' where situacao in ('Entregue em cerimônia', 'Cerimônia realizada');
+alter table entregas alter column situacao set default 'Pendente';
 
 -- Histórico de mudança de situação — guarda a data de cada troca (ver Entregas.jsx).
 create table if not exists entrega_situacao_historico (

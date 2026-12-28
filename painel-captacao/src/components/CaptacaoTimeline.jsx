@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { LuClock, LuPlus, LuTrash2, LuTriangleAlert, LuFileText, LuImage, LuArrowRightLeft } from 'react-icons/lu';
-import { STATUS_TERMINAL, ETAPAS_CAPTACAO, ETAPA_ARQUIVADO } from '../lib/data.js';
+import { LuClock, LuPlus, LuTrash2, LuTriangleAlert, LuFileText, LuImage, LuArrowRightLeft, LuPencil } from 'react-icons/lu';
+import { STATUS_TERMINAL, ETAPAS_CAPTACAO, ETAPA_ARQUIVADO, TIPOS_ANDAMENTO } from '../lib/data.js';
 import { inputClass, labelClass, btnGhost, statusBadgeClass } from './CaptacaoForm.jsx';
 import { CriarStakeholderInline } from './StakeholderForm.jsx';
 import FileField from './FileField.jsx';
@@ -30,9 +30,10 @@ export function diasSemAndamento(captacao, eventos) {
 
 // Badge de alerta quando uma captação em andamento fica muito tempo sem nenhum andamento novo
 // registrado na linha do tempo — só faz sentido pra quem ainda não chegou num desfecho
-// (Entregue/Arquivado não "esfriam").
+// (Arquivado não "esfria", e quem já foi "Efetivamente captado" também não precisa mais de
+// alerta — o que importava já foi resolvido).
 export function AlertaParado({ captacao, eventos }) {
-  if (STATUS_TERMINAL.includes(captacao.status)) return null;
+  if (STATUS_TERMINAL.includes(captacao.status) || captacao.status === 'Efetivamente captado') return null;
   const dias = diasSemAndamento(captacao, eventos);
   if (dias === null) return null;
   if (dias >= 30) {
@@ -44,7 +45,7 @@ export function AlertaParado({ captacao, eventos }) {
   return null;
 }
 
-const ANDAMENTO_VAZIO = { data: hoje(), descricao: '', presentes: '', anexos: [] };
+const ANDAMENTO_VAZIO = { data: hoje(), descricao: '', presentes: '', tipo: '', anexos: [] };
 
 // Cor/destaque da etapa do andamento (quando vem de importação de planilha) — etapas principais
 // (1. contato, 2. ofício, 3. resposta) têm uma cor cada, as intermediárias (Articulação
@@ -106,12 +107,89 @@ function AnexosEvento({ anexos }) {
   );
 }
 
+// Botão "Mudar etapa" compacto, reaproveitado no topo de todo cartão de captação (lista de
+// destinações, ficha do parlamentar, Adicionar andamento) e dentro da própria linha do tempo —
+// sempre a mesma lógica: escolhe a etapa nova, confirma data/descrição, grava a etapa E um
+// andamento registrando a mudança (nunca uma sem a outra).
+export function MudarEtapaBotao({ captacao, onMudarStatus, addEvento, compact }) {
+  const [trocaEtapa, setTrocaEtapa] = useState(null);
+  const [mudandoEtapa, setMudandoEtapa] = useState(false);
+
+  function abrirTrocaEtapa(etapa) {
+    setTrocaEtapa({ etapa, data: hoje(), descricao: `Mudou para "${etapa}".` });
+  }
+
+  async function confirmarTrocaEtapa() {
+    if (!trocaEtapa) return;
+    setMudandoEtapa(true);
+    try {
+      await onMudarStatus(trocaEtapa.etapa);
+    } catch (err) {
+      alert(err.message || 'Falha ao mudar a etapa. Tente novamente.');
+      setMudandoEtapa(false);
+      return;
+    }
+    try {
+      await addEvento({ captacao_id: captacao.id, data: trocaEtapa.data, descricao: trocaEtapa.descricao.trim() || `Mudou para "${trocaEtapa.etapa}".`, presentes: '', anexos: [] });
+    } catch (err) {
+      alert(`A etapa foi mudada, mas não deu pra registrar isso na linha do tempo: ${err.message || 'tente adicionar um andamento manualmente.'}`);
+    } finally {
+      setTrocaEtapa(null);
+      setMudandoEtapa(false);
+    }
+  }
+
+  return (
+    <div className={compact ? '' : 'mt-3 rounded-xl border border-slate-100 p-3 dark:border-slate-800'}>
+      {!compact && (
+        <>
+          <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">Mudar etapa</p>
+          <p className="mt-0.5 text-[11px] text-slate-400">Só muda manualmente, aqui — nenhuma importação ou ofício muda sozinho. Dá pra voltar etapa também.</p>
+        </>
+      )}
+      <div className={compact ? 'flex flex-wrap items-center gap-1.5' : 'mt-2 flex flex-wrap gap-1.5'}>
+        {compact && (
+          <button type="button" onClick={() => setTrocaEtapa((t) => (t ? null : { etapa: '', data: hoje(), descricao: '' }))} className={`flex items-center gap-1 ${btnGhost}`}>
+            <LuArrowRightLeft className="h-3 w-3" /> Mudar etapa
+          </button>
+        )}
+        {(!compact || (trocaEtapa && !trocaEtapa.etapa)) && [...ETAPAS_CAPTACAO.map((e) => e.valor), ETAPA_ARQUIVADO].filter((v) => v !== captacao.status).map((v) => (
+          <button key={v} type="button" onClick={() => abrirTrocaEtapa(v)} className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition hover:opacity-80 ${statusBadgeClass(v)} border-transparent`}>
+            {v}
+          </button>
+        ))}
+      </div>
+      {trocaEtapa?.etapa && (
+        <div className="mt-3 rounded-lg bg-slate-50 p-3 dark:bg-slate-800/60">
+          <p className="text-xs text-slate-600 dark:text-slate-300">Mudar para <span className="font-semibold">"{trocaEtapa.etapa}"</span>:</p>
+          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div>
+              <p className={labelClass}>Data</p>
+              <input type="date" className={inputClass} value={trocaEtapa.data} onChange={(e) => setTrocaEtapa((p) => ({ ...p, data: e.target.value }))} />
+            </div>
+            <div className="sm:col-span-2">
+              <p className={labelClass}>Descrição</p>
+              <textarea rows={2} className={inputClass} value={trocaEtapa.descricao} onChange={(e) => setTrocaEtapa((p) => ({ ...p, descricao: e.target.value }))} />
+            </div>
+          </div>
+          <div className="mt-2 flex gap-2">
+            <button type="button" disabled={mudandoEtapa} onClick={confirmarTrocaEtapa} className={`flex items-center gap-1 ${btnGhost}`}>
+              <LuArrowRightLeft className="h-3.5 w-3.5" /> {mudandoEtapa ? 'Mudando...' : 'Confirmar mudança'}
+            </button>
+            <button type="button" onClick={() => setTrocaEtapa(null)} className="text-xs font-medium text-slate-400 hover:text-slate-600">Cancelar</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Linha do tempo de uma captação: a régua com a etapa atual, o histórico de andamentos (data,
 // descrição, quem esteve presente, foto/documento) + formulário "Adicionar andamento" pra
 // registrar um novo, e "Mudar etapa" pra avançar (ou voltar) na régua — as duas coisas são
 // independentes: lançar um andamento nunca muda a etapa sozinho, e mudar de etapa sempre
 // lança um andamento registrando isso. Toda captação nasce "Em articulação".
-export function LinhaDoTempo({ captacao, eventos, addEvento, removeEvento, onMudarStatus, parlamentares, addStakeholder }) {
+export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, removeEvento, onMudarStatus, parlamentares, addStakeholder }) {
   const doCaptacao = useMemo(
     () => eventos.filter((e) => e.captacao_id === captacao.id).slice().sort((a, b) => {
       const porData = a.data.localeCompare(b.data);
@@ -130,10 +208,11 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, removeEvento, onMud
   }, [parlamentares, captacao.parlamentarNome]);
   const [novo, setNovo] = useState(ANDAMENTO_VAZIO);
   const [anexos, setAnexos] = useState([]);
+  const [etapaJunto, setEtapaJunto] = useState(''); // "Mudar etapa para..." opcional, junto com o andamento
   const [salvando, setSalvando] = useState(false);
-  const [mudandoEtapa, setMudandoEtapa] = useState(false);
   const [erro, setErro] = useState(null);
-  const [trocaEtapa, setTrocaEtapa] = useState(null); // { etapa, data, descricao } enquanto o formulário de troca está aberto
+  const [editandoId, setEditandoId] = useState(null);
+  const [edicao, setEdicao] = useState(null);
 
   const terminal = STATUS_TERMINAL.includes(captacao.status);
 
@@ -142,14 +221,28 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, removeEvento, onMud
     if (!novo.descricao.trim()) { setErro('Descreva o que aconteceu nesse andamento.'); return; }
     setSalvando(true);
     try {
-      await addEvento({ captacao_id: captacao.id, data: novo.data, descricao: novo.descricao.trim(), presentes: novo.presentes.trim(), anexos });
-      setNovo({ ...ANDAMENTO_VAZIO, data: hoje() });
-      setAnexos([]);
+      await addEvento({ captacao_id: captacao.id, data: novo.data, descricao: novo.descricao.trim(), presentes: novo.presentes.trim(), etapa: novo.tipo, anexos });
     } catch (err) {
-      setErro(err.message || 'Falha ao registrar. Tente novamente.');
-    } finally {
+      setErro(err.message || 'Falha ao registrar o andamento. Tente novamente.');
       setSalvando(false);
+      return;
     }
+    if (etapaJunto) {
+      try {
+        await onMudarStatus(etapaJunto);
+      } catch (err) {
+        setErro(`O andamento foi registrado, mas a etapa não mudou: ${err.message || 'tente de novo em "Mudar etapa".'}`);
+        setSalvando(false);
+        setNovo({ ...ANDAMENTO_VAZIO, data: hoje() });
+        setAnexos([]);
+        setEtapaJunto('');
+        return;
+      }
+    }
+    setNovo({ ...ANDAMENTO_VAZIO, data: hoje() });
+    setAnexos([]);
+    setEtapaJunto('');
+    setSalvando(false);
   }
 
   async function excluir(id) {
@@ -161,21 +254,18 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, removeEvento, onMud
     }
   }
 
-  function abrirTrocaEtapa(etapa) {
-    setTrocaEtapa({ etapa, data: hoje(), descricao: `Mudou para "${etapa}".` });
+  function abrirEdicao(e) {
+    setEditandoId(e.id);
+    setEdicao({ data: e.data, descricao: e.descricao || '', presentes: e.presentes || '', tipo: e.etapa || '', anexos: e.anexos || [] });
   }
 
-  async function confirmarTrocaEtapa() {
-    if (!trocaEtapa) return;
-    setMudandoEtapa(true);
+  async function salvarEdicao() {
     try {
-      await onMudarStatus(trocaEtapa.etapa);
-      await addEvento({ captacao_id: captacao.id, data: trocaEtapa.data, descricao: trocaEtapa.descricao.trim() || `Mudou para "${trocaEtapa.etapa}".`, presentes: '', anexos: [] });
-      setTrocaEtapa(null);
+      await updateEvento(editandoId, { data: edicao.data, descricao: edicao.descricao.trim(), presentes: edicao.presentes.trim(), etapa: edicao.tipo, anexos: edicao.anexos });
+      setEditandoId(null);
+      setEdicao(null);
     } catch (err) {
-      alert(err.message || 'Falha ao atualizar. Tente novamente.');
-    } finally {
-      setMudandoEtapa(false);
+      alert(err.message || 'Falha ao salvar a edição. Tente novamente.');
     }
   }
 
@@ -191,6 +281,41 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, removeEvento, onMud
         <ol className="mt-2 flex flex-col gap-2 border-l-2 border-slate-100 pl-3 dark:border-slate-800">
           {doCaptacao.map((e) => {
             const cor = corEtapa(e.etapa);
+            if (editandoId === e.id) {
+              return (
+                <li key={e.id} className="relative rounded-lg bg-slate-50 p-2 dark:bg-slate-800/60">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div>
+                      <p className={labelClass}>Data</p>
+                      <input type="date" className={inputClass} value={edicao.data} onChange={(ev) => setEdicao((p) => ({ ...p, data: ev.target.value }))} />
+                    </div>
+                    <div>
+                      <p className={labelClass}>Tipo</p>
+                      <select className={inputClass} value={edicao.tipo} onChange={(ev) => setEdicao((p) => ({ ...p, tipo: ev.target.value }))}>
+                        <option value="">Sem tipo</option>
+                        {TIPOS_ANDAMENTO.map((t) => <option key={t} value={t}>{t}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <p className={labelClass}>Quem esteve presente</p>
+                      <input className={inputClass} value={edicao.presentes} onChange={(ev) => setEdicao((p) => ({ ...p, presentes: ev.target.value }))} />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <p className={labelClass}>Descrição</p>
+                      <textarea rows={2} className={inputClass} value={edicao.descricao} onChange={(ev) => setEdicao((p) => ({ ...p, descricao: ev.target.value }))} />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <p className={labelClass}>Foto ou documento</p>
+                      <div className="mt-1"><FileField anexos={edicao.anexos} onChange={(a) => setEdicao((p) => ({ ...p, anexos: a }))} /></div>
+                    </div>
+                  </div>
+                  <div className="mt-2 flex gap-2">
+                    <button type="button" onClick={salvarEdicao} className={btnGhost}>Salvar</button>
+                    <button type="button" onClick={() => { setEditandoId(null); setEdicao(null); }} className="text-xs font-medium text-slate-400 hover:text-slate-600">Cancelar</button>
+                  </div>
+                </li>
+              );
+            }
             return (
               <li key={e.id} className="relative">
                 <span className={`absolute -left-[17px] top-1 h-2 w-2 rounded-full ${cor?.ponto || 'bg-red-500'}`} />
@@ -204,9 +329,14 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, removeEvento, onMud
                     {e.presentes && <p className="mt-0.5 text-[11px] text-slate-400">Presentes: {e.presentes}</p>}
                     <AnexosEvento anexos={e.anexos} />
                   </div>
-                  <button type="button" onClick={() => excluir(e.id)} className="shrink-0 text-slate-300 hover:text-red-600" aria-label="Remover andamento">
-                    <LuTrash2 className="h-3.5 w-3.5" />
-                  </button>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button type="button" onClick={() => abrirEdicao(e)} className="text-slate-300 hover:text-red-600" aria-label="Editar andamento">
+                      <LuPencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button type="button" onClick={() => excluir(e.id)} className="text-slate-300 hover:text-red-600" aria-label="Remover andamento">
+                      <LuTrash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
               </li>
             );
@@ -233,8 +363,22 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, removeEvento, onMud
                 <input type="date" className={inputClass} value={novo.data} onChange={(e) => setNovo((p) => ({ ...p, data: e.target.value }))} />
               </div>
               <div>
+                <p className={labelClass}>Tipo</p>
+                <select className={inputClass} value={novo.tipo} onChange={(e) => setNovo((p) => ({ ...p, tipo: e.target.value }))}>
+                  <option value="">Sem tipo</option>
+                  {TIPOS_ANDAMENTO.map((t) => <option key={t} value={t}>{t}</option>)}
+                </select>
+              </div>
+              <div>
                 <p className={labelClass}>Quem esteve presente</p>
                 <input className={inputClass} value={novo.presentes} onChange={(e) => setNovo((p) => ({ ...p, presentes: e.target.value }))} placeholder="Nomes de quem participou" />
+              </div>
+              <div>
+                <p className={labelClass}>Mudar etapa para... (opcional)</p>
+                <select className={inputClass} value={etapaJunto} onChange={(e) => setEtapaJunto(e.target.value)}>
+                  <option value="">Não mudar</option>
+                  {[...ETAPAS_CAPTACAO.map((e) => e.valor), ETAPA_ARQUIVADO].filter((v) => v !== captacao.status).map((v) => <option key={v} value={v}>{v}</option>)}
+                </select>
               </div>
               <div className="sm:col-span-2">
                 <p className={labelClass}>Descrição *</p>
@@ -261,38 +405,7 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, removeEvento, onMud
         </>
       )}
 
-      <div className="mt-3 rounded-xl border border-slate-100 p-3 dark:border-slate-800">
-        <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">Mudar etapa</p>
-        <p className="mt-0.5 text-[11px] text-slate-400">Só muda manualmente, aqui — nenhuma importação ou ofício muda sozinho. Dá pra voltar etapa também.</p>
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {[...ETAPAS_CAPTACAO.map((e) => e.valor), ETAPA_ARQUIVADO].filter((v) => v !== captacao.status).map((v) => (
-            <button key={v} type="button" onClick={() => abrirTrocaEtapa(v)} className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition hover:opacity-80 ${statusBadgeClass(v)} border-transparent`}>
-              {v}
-            </button>
-          ))}
-        </div>
-        {trocaEtapa && (
-          <div className="mt-3 rounded-lg bg-slate-50 p-3 dark:bg-slate-800/60">
-            <p className="text-xs text-slate-600 dark:text-slate-300">Mudar para <span className="font-semibold">"{trocaEtapa.etapa}"</span>:</p>
-            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <div>
-                <p className={labelClass}>Data</p>
-                <input type="date" className={inputClass} value={trocaEtapa.data} onChange={(e) => setTrocaEtapa((p) => ({ ...p, data: e.target.value }))} />
-              </div>
-              <div className="sm:col-span-2">
-                <p className={labelClass}>Descrição</p>
-                <textarea rows={2} className={inputClass} value={trocaEtapa.descricao} onChange={(e) => setTrocaEtapa((p) => ({ ...p, descricao: e.target.value }))} />
-              </div>
-            </div>
-            <div className="mt-2 flex gap-2">
-              <button type="button" disabled={mudandoEtapa} onClick={confirmarTrocaEtapa} className={`flex items-center gap-1 ${btnGhost}`}>
-                <LuArrowRightLeft className="h-3.5 w-3.5" /> {mudandoEtapa ? 'Mudando...' : 'Confirmar mudança'}
-              </button>
-              <button type="button" onClick={() => setTrocaEtapa(null)} className="text-xs font-medium text-slate-400 hover:text-slate-600">Cancelar</button>
-            </div>
-          </div>
-        )}
-      </div>
+      <MudarEtapaBotao captacao={captacao} onMudarStatus={onMudarStatus} addEvento={addEvento} />
     </div>
   );
 }

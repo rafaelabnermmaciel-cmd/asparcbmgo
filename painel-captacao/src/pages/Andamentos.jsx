@@ -1,101 +1,95 @@
 import { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { LuFileText, LuImage, LuTrash2, LuClock } from 'react-icons/lu';
-import { useQuarteis, useCaptacoes, useEventos, useParlamentaresGO, useStakeholders, filtrarParlamentaresPorEsfera, filtrarCaptacoesPorEsfera } from '../lib/data.js';
+import {
+  useQuarteis, useMilitares, useCaptacoes, useEventos, useEntregas, useParlamentaresGO, useStakeholders,
+  filtrarParlamentaresPorEsfera, filtrarCaptacoesPorEsfera, anosLoaDisponiveis,
+} from '../lib/data.js';
+import { useAuthContext } from '../lib/auth.js';
 import ScrollReveal from '../components/ScrollReveal.jsx';
 import EmptyState from '../components/EmptyState.jsx';
-import { inputClass, btnDanger, fmtR, statusBadgeClass } from '../components/CaptacaoForm.jsx';
-import { AlertaParado, LinhaDoTempo } from '../components/CaptacaoTimeline.jsx';
+import { inputClass } from '../components/CaptacaoForm.jsx';
+import CaptacaoCard from '../components/CaptacaoCard.jsx';
 
 // Aba própria pra registrar o dia a dia de cada captação já cadastrada — reuniões, visitas,
-// atualizações — sem precisar passar pelo formulário de "Cadastrar primeiro contato". Tudo
-// aqui fica "Em articulação" até o militar responsável marcar o desfecho (Entregue ou
-// Arquivado) dentro da própria linha do tempo de cada captação.
+// atualizações — sem precisar passar pelo formulário de "Cadastrar primeiro contato". A etapa
+// só muda manualmente, pelo botão "Mudar etapa" de cada cartão (mesmo cartão usado em todo o
+// site, ver CaptacaoCard.jsx).
 export default function Andamentos() {
   const { esfera } = useParams();
+  const { tipo, quartelId } = useAuthContext();
   const { quarteis } = useQuarteis();
-  const { captacoes: todasCaptacoes, updateCaptacao, removeCaptacao } = useCaptacoes();
-  const { eventos, addEvento, removeEvento } = useEventos();
+  const { militares } = useMilitares();
+  const { loading, captacoes: todasCaptacoes, updateCaptacao, removeCaptacao } = useCaptacoes();
+  const { eventos, addEvento, updateEvento, removeEvento } = useEventos();
+  const { entregas } = useEntregas();
   const { parlamentares: todosParlamentares } = useParlamentaresGO();
   const parlamentares = useMemo(() => filtrarParlamentaresPorEsfera(todosParlamentares, esfera), [todosParlamentares, esfera]);
   const captacoes = useMemo(() => filtrarCaptacoesPorEsfera(todasCaptacoes, todosParlamentares, esfera), [todasCaptacoes, todosParlamentares, esfera]);
-  const { addStakeholder } = useStakeholders();
+  const { stakeholders, addStakeholder } = useStakeholders();
 
   const [filtroQuartel, setFiltroQuartel] = useState('');
-  const [timelineAbertaId, setTimelineAbertaId] = useState(null);
+  const [anoFiltro, setAnoFiltro] = useState('todos');
+  const [busca, setBusca] = useState('');
 
-  const cadastrosFiltrados = useMemo(
-    () => (filtroQuartel ? captacoes.filter((c) => c.quartelId === filtroQuartel) : captacoes),
-    [captacoes, filtroQuartel]
-  );
+  const anosDisponiveis = useMemo(() => anosLoaDisponiveis(captacoes), [captacoes]);
 
-  async function removerCaptacao(c) {
-    if (!confirm(`Excluir a captação "${c.objeto}" (${c.quartelNome} · ${c.parlamentarNome})? Essa ação não pode ser desfeita.`)) return;
-    try {
-      await removeCaptacao(c.id);
-    } catch (err) {
-      alert(err.message || 'Falha ao excluir. Tente novamente.');
-    }
-  }
+  const cadastrosFiltrados = useMemo(() => {
+    const term = busca.trim().toLowerCase();
+    return captacoes
+      .filter((c) => !filtroQuartel || c.quartelId === filtroQuartel)
+      .filter((c) => anoFiltro === 'todos' || String(c.anoLoa) === anoFiltro)
+      .filter((c) => !term || (c.parlamentarNome || '').toLowerCase().includes(term) || (c.orgao || '').toLowerCase().includes(term) || (c.municipio || '').toLowerCase().includes(term))
+      .slice()
+      .sort((a, b) => (b.criadoEm || '').localeCompare(a.criadoEm || ''));
+  }, [captacoes, filtroQuartel, anoFiltro, busca]);
+
+  if (loading) return <div className="mx-auto max-w-4xl px-4 py-16 text-center text-sm text-slate-400">Carregando...</div>;
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 pb-24 sm:px-6 lg:px-10 lg:pb-8">
       <ScrollReveal>
         <h1 className="text-2xl font-semibold text-slate-900 dark:text-white">Adicionar andamento</h1>
         <p className="mt-1 text-sm text-slate-400">
-          Tudo fica "Em articulação" até o militar responsável marcar o desfecho — Entregue ou Arquivado — dentro da linha do tempo de cada captação. Filtre por quartel pra achar mais rápido.
+          Registre reuniões, visitas e atualizações de cada captação. A etapa só muda pelo botão "Mudar etapa" de cada cartão.
         </p>
       </ScrollReveal>
 
       <ScrollReveal delay={0.06} className="mt-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm font-semibold text-slate-900 dark:text-white">Captações cadastradas ({cadastrosFiltrados.length})</p>
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <p className="mr-auto text-sm font-semibold text-slate-900 dark:text-white">Captações cadastradas ({cadastrosFiltrados.length})</p>
+          <select className={`${inputClass} w-auto`} value={anoFiltro} onChange={(e) => setAnoFiltro(e.target.value)}>
+            <option value="todos">Todos os anos</option>
+            {anosDisponiveis.map((a) => <option key={a} value={a}>{a}</option>)}
+          </select>
           <select className={`${inputClass} w-auto`} value={filtroQuartel} onChange={(e) => setFiltroQuartel(e.target.value)}>
             <option value="">Todos os quartéis</option>
             {quarteis.map((q) => <option key={q.id} value={q.id}>{q.nome}</option>)}
           </select>
+          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar parlamentar ou município..." className={`${inputClass} max-w-xs`} />
         </div>
         {cadastrosFiltrados.length ? (
           <div className="flex flex-col gap-2">
-            {cadastrosFiltrados
-              .slice()
-              .sort((a, b) => (b.criadoEm || '').localeCompare(a.criadoEm || ''))
-              .map((c) => (
-                <div key={c.id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
-                        {c.quartelNome} <span className="font-normal text-slate-400">· {c.parlamentarNome}</span>{' '}
-                        <span className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${statusBadgeClass(c.status)}`}>{c.status}</span>
-                      </p>
-                      <p className="mt-0.5 text-xs text-slate-500">{c.objeto}{c.valorPrevisto ? ` · ${fmtR(c.valorPrevisto)} previsto` : ''}</p>
-                      <p className="mt-0.5 text-xs text-slate-400">Responsável: {c.responsavel}{c.stakeholder ? ` · Stakeholder: ${c.stakeholder}` : ''}</p>
-                    </div>
-                    <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-                      <AlertaParado captacao={c} eventos={eventos} />
-                      <button type="button" onClick={() => setTimelineAbertaId(timelineAbertaId === c.id ? null : c.id)} className="flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-500 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-400">
-                        <LuClock className="h-3 w-3" /> Adicionar andamento
-                      </button>
-                      <button type="button" onClick={() => removerCaptacao(c)} className={`flex items-center gap-1 ${btnDanger}`}>
-                        <LuTrash2 className="h-3 w-3" /> Excluir
-                      </button>
-                    </div>
-                  </div>
-                  {c.observacoes && <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">{c.observacoes}</p>}
-                  {(c.anexos?.length > 0) && (
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {c.anexos.map((a, i) => (
-                        <a key={`${a.nome}-${i}`} href={a.dataUrl || a.url} download={a.nome} target={a.url ? '_blank' : undefined} rel="noreferrer" className="flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] text-slate-600 hover:border-red-300 dark:border-slate-700 dark:text-slate-300">
-                          {a.tipo?.startsWith('image/') ? <LuImage className="h-3 w-3" /> : <LuFileText className="h-3 w-3" />} {a.nome}
-                        </a>
-                      ))}
-                    </div>
-                  )}
-                  {timelineAbertaId === c.id && (
-                    <LinhaDoTempo captacao={c} eventos={eventos} addEvento={addEvento} removeEvento={removeEvento} onMudarStatus={(status) => updateCaptacao(c.id, { status })} parlamentares={parlamentares} addStakeholder={addStakeholder} />
-                  )}
-                </div>
-              ))}
+            {cadastrosFiltrados.map((c) => (
+              <CaptacaoCard
+                key={c.id}
+                captacao={c}
+                eventos={eventos}
+                addEvento={addEvento}
+                updateEvento={updateEvento}
+                removeEvento={removeEvento}
+                updateCaptacao={updateCaptacao}
+                removeCaptacao={removeCaptacao}
+                quarteis={quarteis}
+                militares={militares}
+                parlamentares={parlamentares}
+                stakeholders={stakeholders}
+                captacoes={todasCaptacoes}
+                addStakeholder={addStakeholder}
+                quartelFixoId={tipo === 'militar' ? quartelId : null}
+                esfera={esfera}
+                entregas={entregas}
+              />
+            ))}
           </div>
         ) : (
           <EmptyState title="Nenhuma captação cadastrada" description="Cadastre a primeira em Cadastrar primeiro contato." />

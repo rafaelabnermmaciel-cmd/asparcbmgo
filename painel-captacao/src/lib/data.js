@@ -35,11 +35,19 @@ async function fetchJson(path, fallback) {
   }
 }
 
+// Cache em memória (fora do React) pra não refazer o mesmo fetch toda vez que a pessoa troca
+// de página — a lista de parlamentares é a mesma o tempo todo, só muda recarregando o site.
+const cachePromises = new Map();
+function fetchJsonCacheado(path, fallback) {
+  if (!cachePromises.has(path)) cachePromises.set(path, fetchJson(path, fallback));
+  return cachePromises.get(path);
+}
+
 export function useParlamentaresGO() {
   const [state, setState] = useState({ loading: true, parlamentares: [] });
   useEffect(() => {
     let cancelled = false;
-    fetchJson(`${import.meta.env.BASE_URL}data/parlamentares-go.json`, []).then((parlamentares) => {
+    fetchJsonCacheado(`${import.meta.env.BASE_URL}data/parlamentares-go.json`, []).then((parlamentares) => {
       if (!cancelled) setState({ loading: false, parlamentares });
     });
     return () => { cancelled = true; };
@@ -81,15 +89,15 @@ export function useComissoesGO() {
 // Quartéis são totalmente editáveis pelo próprio site (aba Acesso restrito) — adicionar,
 // renomear, apagar — sem precisar entrar no Supabase (RLS permite, ver supabase/schema.sql).
 export function useQuarteis() {
-  const [state, setState] = useState({ loading: true, quarteis: [] });
+  const [state, setState] = useState({ loading: true, erro: null, quarteis: [] });
 
   const recarregar = useCallback(async () => {
-    if (!supabaseConfigurado) { setState({ loading: false, quarteis: [] }); return; }
+    if (!supabaseConfigurado) { setState({ loading: false, erro: null, quarteis: [] }); return; }
     try {
-      setState({ loading: false, quarteis: await fetchAllRows('quarteis', 'nome') });
+      setState({ loading: false, erro: null, quarteis: await fetchAllRows('quarteis', 'nome') });
     } catch (err) {
       console.warn('[data] falha ao carregar quarteis:', err.message);
-      setState({ loading: false, quarteis: [] });
+      setState({ loading: false, erro: err.message || 'Falha ao carregar quartéis.', quarteis: [] });
     }
   }, []);
 
@@ -113,7 +121,7 @@ export function useQuarteis() {
     await recarregar();
   }, [recarregar]);
 
-  return { loading: state.loading, quarteis: state.quarteis, addQuartel, updateQuartel, removeQuartel };
+  return { loading: state.loading, erro: state.erro, quarteis: state.quarteis, addQuartel, updateQuartel, removeQuartel, tentarDeNovo: recarregar };
 }
 
 // Um militar por linha — posto, RG, nome e o quartel (quartel_id), que pode estar vazio pra
@@ -238,7 +246,28 @@ export function useAssessores() {
 
 // Situações possíveis de uma entrega (ver Entregas.jsx) — separado da etapa da captação de
 // propósito: cadastrar/mudar uma entrega nunca muda etapa nem soma nos totais do Dashboard.
-export const SITUACOES_ENTREGA = ['Pronta', 'No quartel de destino', 'Entregue em cerimônia'];
+export const SITUACOES_ENTREGA = ['Pendente', 'Planejada', 'Realizada'];
+
+// Junta num só jeito de mostrar (lista de {nome, funcao}) tanto o campo novo "presentes"
+// (cadastro atual, sempre estruturado) quanto os campos antigos representante/comandante/
+// participantes (entregas cadastradas antes dessa mudança) — sem perder nenhum dado já
+// gravado. Quando representante_tipo é "parlamentar", o próprio parlamentar conta como presente.
+export function pessoasPresentes(e) {
+  if (e.presentes?.length) return e.presentes;
+  const lista = [];
+  if (e.representante_tipo === 'parlamentar' && e.parlamentar_nome) {
+    lista.push({ nome: e.parlamentar_nome, funcao: 'Parlamentar' });
+  } else if (e.representante_nome) {
+    lista.push({ nome: e.representante_nome, funcao: 'Representante do gabinete' });
+  }
+  if (e.comandante_presente && e.comandante_nome) {
+    lista.push({ nome: e.comandante_nome, funcao: 'Comandante da unidade' });
+  }
+  (e.participantes || '').split(/[,;]/).map((s) => s.trim()).filter(Boolean).forEach((nome) => {
+    lista.push({ nome, funcao: '' });
+  });
+  return lista;
+}
 
 // Entregas do bem na unidade — tabela própria, independente de captações/destinações (ver
 // comentário em supabase/schema.sql, seção 4.3).
@@ -291,50 +320,10 @@ export function useEntregas() {
   return { loading: state.loading, entregas: state.entregas, addEntrega, updateEntrega, mudarSituacaoEntrega, removeEntrega };
 }
 
-// Destinações de emenda (LOA) por parlamentar — acompanhamento macro de UR/ABTF/ABTS/obras
-// pleiteadas ou já destinadas pra cada ano orçamentário (2026, 2027...), importado das planilhas
-// da assessoria. Só a assessoria parlamentar vê (RLS, ver supabase/schema.sql).
-// Junta captações com ano da LOA (ex: C01..C31, com etapa em "status") e destinações LOA
-// "soltas" (sem captação própria, ex: a carga de 2026) num só formato — usado pelo Dashboard e
-// por DestinacoesLoa.jsx, pra nunca ter um recurso contado (ou faltando) em dois lugares.
-// "estagio" vazio quer dizer "a classificar" (ver A6/Dashboard.jsx). "linkId" é o alvo estável
-// pra rolar a tela até o cartão certo na ficha do parlamentar (ver ParlamentarPerfil.jsx).
-export function unificarDestinacoes(captacoes, destinacoesLoa) {
-  const deCaptacoes = captacoes
-    .filter((c) => c.anoLoa)
-    .map((c) => ({
-      tipo: 'captacao',
-      id: c.id,
-      linkId: `cap-${c.id}`,
-      parlamentarKey: c.parlamentarKey,
-      objeto: c.objeto,
-      municipio: c.municipio,
-      valor: c.valorPrevisto,
-      anoLoa: c.anoLoa,
-      estagio: c.status === ETAPA_ARQUIVADO ? '' : c.status,
-      arquivado: c.status === ETAPA_ARQUIVADO,
-      observacoes: c.situacao || '',
-      contingenciado: false,
-    }));
-  const deLoa = destinacoesLoa
-    .filter((d) => !d.captacao_id)
-    .map((d) => ({
-      tipo: 'loa',
-      id: d.id,
-      linkId: `loa-${d.id}`,
-      parlamentarKey: d.parlamentar_key,
-      objeto: d.objeto,
-      municipio: d.municipio,
-      valor: d.valor,
-      anoLoa: d.ano_loa,
-      estagio: d.estagio === ETAPA_ARQUIVADO ? '' : d.estagio,
-      arquivado: d.estagio === ETAPA_ARQUIVADO,
-      observacoes: d.observacoes || '',
-      contingenciado: d.contingenciado || false,
-    }));
-  return [...deCaptacoes, ...deLoa];
-}
-
+// Destinações de emenda (LOA) por parlamentar — hoje é só arquivo (toda destinação de verdade
+// já virou captação, com ano_loa e ligada por captacao_id quando vem de uma importação antiga).
+// Nenhuma tela lê mais esta tabela — ela fica só pra não perder o histórico de quem foi
+// importado de onde; ver comentário em supabase/schema.sql, seção 4.3.
 export function useDestinacoesLoa() {
   const [state, setState] = useState({ loading: true, destinacoes: [] });
 
@@ -415,12 +404,16 @@ function rowParaCaptacao(row) {
     municipio: row.municipio,
     responsavel: row.responsavel,
     stakeholder: row.stakeholder,
+    origem: row.origem || 'Parlamentar',
+    orgao: row.orgao || '',
     parlamentarNome: row.parlamentar_nome,
     parlamentarKey: row.parlamentar_key || '',
     objeto: row.objeto,
     valorPrevisto: Number(row.valor_previsto) || 0,
     status: normalizarStatus(row.status),
     situacao: row.situacao || '',
+    processoSei: row.processo_sei || '',
+    contingenciado: row.contingenciado || false,
     dataPrimeiroContato: row.data_primeiro_contato || null,
     anoLoa: row.ano_loa || null,
     observacoes: row.observacoes || '',
@@ -450,22 +443,25 @@ async function uploadAnexos(lista) {
 // registro entra na tela na hora (otimista); qualquer outra pessoa com o site aberto recebe o
 // mesmo registro via Realtime do Supabase, sem precisar recarregar a página.
 export function useCaptacoes() {
-  const [state, setState] = useState({ loading: true, captacoes: [] });
+  const [state, setState] = useState({ loading: true, erro: null, captacoes: [] });
   const idsConhecidos = useRef(new Set());
+  const [tentativa, setTentativa] = useState(0);
+  const tentarDeNovo = useCallback(() => setTentativa((t) => t + 1), []);
 
   useEffect(() => {
-    if (!supabaseConfigurado) { setState({ loading: false, captacoes: [] }); return; }
+    if (!supabaseConfigurado) { setState({ loading: false, erro: null, captacoes: [] }); return; }
     let cancelled = false;
+    setState((prev) => ({ ...prev, loading: true, erro: null }));
 
     fetchAllRows('captacoes', 'criado_em').then((data) => {
       if (cancelled) return;
       const captacoes = data.map(rowParaCaptacao).sort((a, b) => (b.criadoEm || '').localeCompare(a.criadoEm || ''));
       captacoes.forEach((c) => idsConhecidos.current.add(c.id));
-      setState({ loading: false, captacoes });
+      setState({ loading: false, erro: null, captacoes });
     }).catch((err) => {
       if (cancelled) return;
       console.warn('[data] falha ao carregar captacoes:', err.message);
-      setState({ loading: false, captacoes: [] });
+      setState({ loading: false, erro: err.message || 'Falha ao carregar captações.', captacoes: [] });
     });
 
     const canal = supabase
@@ -486,7 +482,7 @@ export function useCaptacoes() {
       .subscribe();
 
     return () => { cancelled = true; supabase.removeChannel(canal); };
-  }, []);
+  }, [tentativa]);
 
   const submitCaptacao = useCallback(async (payload) => {
     if (!supabaseConfigurado) throw new Error('Supabase ainda não foi configurado neste site — ver SETUP.md.');
@@ -495,21 +491,26 @@ export function useCaptacoes() {
     // anexos deram certo (nada fica "meio cadastrado").
     const anexosGravados = await uploadAnexos(payload.anexos);
 
-    // 2) Grava a linha do cadastro — toda captação nasce "Em articulação" (sem etapa pra
-    // escolher no formulário; a etapa só muda depois, em "Mudar etapa" na linha do tempo).
+    // 2) Grava a linha do cadastro — a etapa escolhida no formulário é a que vale (nasce "Em
+    // articulação" só quando o formulário não manda nada, ex: cadastros mais antigos).
     const { data: inserido, error } = await supabase
       .from('captacoes')
       .insert({
-        quartel_id: payload.quartelId,
-        quartel_nome: payload.quartelNome,
+        quartel_id: payload.quartelId || null,
+        quartel_nome: payload.quartelNome || '',
         municipio: payload.municipio || '',
-        responsavel: payload.responsavel,
+        responsavel: payload.responsavel || '',
         stakeholder: payload.stakeholder || '',
-        parlamentar_nome: payload.parlamentarNome,
+        origem: payload.origem || 'Parlamentar',
+        orgao: payload.orgao || '',
+        parlamentar_nome: payload.parlamentarNome || '',
         parlamentar_key: payload.parlamentarKey || '',
         objeto: payload.objeto,
         valor_previsto: payload.valorPrevisto || 0,
-        status: 'Em articulação',
+        status: payload.status || 'Em articulação',
+        ano_loa: payload.anoLoa || null,
+        processo_sei: payload.processoSei || '',
+        contingenciado: !!payload.contingenciado,
         observacoes: payload.observacoes || '',
         anexos: anexosGravados,
       })
@@ -530,16 +531,22 @@ export function useCaptacoes() {
   // chaves em camelCase do resto do app.
   const updateCaptacao = useCallback(async (id, patch) => {
     const linha = {};
+    if ('anexos' in patch) linha.anexos = await uploadAnexos(patch.anexos);
     if ('quartelId' in patch) linha.quartel_id = patch.quartelId;
     if ('quartelNome' in patch) linha.quartel_nome = patch.quartelNome;
     if ('municipio' in patch) linha.municipio = patch.municipio;
     if ('responsavel' in patch) linha.responsavel = patch.responsavel;
     if ('stakeholder' in patch) linha.stakeholder = patch.stakeholder;
+    if ('origem' in patch) linha.origem = patch.origem;
+    if ('orgao' in patch) linha.orgao = patch.orgao;
     if ('parlamentarNome' in patch) linha.parlamentar_nome = patch.parlamentarNome;
     if ('parlamentarKey' in patch) linha.parlamentar_key = patch.parlamentarKey;
     if ('objeto' in patch) linha.objeto = patch.objeto;
     if ('valorPrevisto' in patch) linha.valor_previsto = patch.valorPrevisto;
     if ('status' in patch) linha.status = patch.status;
+    if ('anoLoa' in patch) linha.ano_loa = patch.anoLoa;
+    if ('processoSei' in patch) linha.processo_sei = patch.processoSei;
+    if ('contingenciado' in patch) linha.contingenciado = patch.contingenciado;
     if ('observacoes' in patch) linha.observacoes = patch.observacoes;
 
     const { data: atualizado, error } = await supabase.from('captacoes').update(linha).eq('id', id).select().single();
@@ -558,7 +565,7 @@ export function useCaptacoes() {
     if (removido) notificarCaptacao(rowParaCaptacao(removido), 'excluída');
   }, []);
 
-  return { loading: state.loading, captacoes: state.captacoes, submitCaptacao, updateCaptacao, removeCaptacao };
+  return { loading: state.loading, erro: state.erro, captacoes: state.captacoes, submitCaptacao, updateCaptacao, removeCaptacao, tentarDeNovo };
 }
 
 // Andamentos (linha do tempo) de cada captação — data, descrição, quem esteve presente e
@@ -587,14 +594,36 @@ export function useEventos() {
     await recarregar();
   }, [recarregar]);
 
+  // Editar um andamento já lançado (data/descrição/presentes/tipo/anexos) — não mexe em
+  // captacao_id nem em chave_importacao.
+  const updateEvento = useCallback(async (id, patch) => {
+    const linha = { ...patch };
+    if (linha.anexos) linha.anexos = await uploadAnexos(linha.anexos);
+    const { error } = await supabase.from('captacao_eventos').update(linha).eq('id', id);
+    if (error) throw new Error(error.message);
+    await recarregar();
+  }, [recarregar]);
+
   const removeEvento = useCallback(async (id) => {
     const { error } = await supabase.from('captacao_eventos').delete().eq('id', id);
     if (error) throw new Error(error.message);
     await recarregar();
   }, [recarregar]);
 
-  return { loading: state.loading, eventos: state.eventos, addEvento, removeEvento };
+  return { loading: state.loading, eventos: state.eventos, addEvento, updateEvento, removeEvento };
 }
+
+// Tipos possíveis de andamento (linha do tempo) — texto livre continua indo em "etapa" no
+// banco, só a lista de opções no formulário é fixa (ver CaptacaoTimeline.jsx).
+export const TIPOS_ANDAMENTO = [
+  'Contato com a ASPAR',
+  'Articulação do comandante',
+  'Tratativa com o gabinete',
+  'Ofício entregue',
+  'Resposta do parlamentar',
+  'Pendente de confirmação',
+  'Solenidade',
+];
 
 // Lista de quem já pediu acesso (aprovado ou não) — usada na aba Acesso restrito → Acessos pra
 // aprovar/revogar. RLS só deixa quem já é aprovado editar (ver supabase/schema.sql); ler a
@@ -708,15 +737,30 @@ export function resolverFichaPorAno(fichas, anoLoa) {
 }
 
 // Uma captação não guarda a esfera — ela é descoberta pela casa do parlamentar vinculado
-// (casado por nome, mesmo padrão usado no resto do app). Captação cujo nome não bate com
-// nenhum parlamentar atual (cadastro antigo, nome digitado errado) não aparece em nenhuma das
-// duas esferas — mesmo critério já usado em ParlamentarPerfil.jsx.
+// (casado pela chave "casa:id", com o nome como reserva pra cadastro antigo sem chave). Uma
+// captação "Ministerial" não tem parlamentar nenhum — pertence sempre à esfera federal (ver
+// item 7 do pedido). Captação cujo parlamentar não bate com nenhum atual (cadastro antigo,
+// nome digitado errado) não aparece em nenhuma das duas esferas.
 export function filtrarCaptacoesPorEsfera(captacoes, parlamentares, esfera) {
+  const casaPorKey = new Map(parlamentares.map((p) => [`${p.casa}:${p.id}`, p.casa]));
   const casaPorNome = new Map(parlamentares.map((p) => [p.nome, p.casa]));
   return captacoes.filter((c) => {
-    const casa = casaPorNome.get(c.parlamentarNome);
+    if (c.origem === 'Ministerial') return esfera === 'federal';
+    const casa = (c.parlamentarKey && casaPorKey.get(c.parlamentarKey)) || casaPorNome.get(c.parlamentarNome);
     return casa && esferaDoCasa(casa) === esfera;
   });
+}
+
+// Anos pra filtrar/escolher em qualquer tela (Dashboard, Destinações, cadastro de captação,
+// Entregas, Adicionar andamento): sempre o ano atual + os 2 seguintes (pra já dar pra escolher
+// um ano futuro mesmo sem nenhuma captação lançada nele ainda), mais qualquer ano que já tenha
+// captação cadastrada (inclusive anos anteriores) — nunca precisa mexer em código pra um ano
+// novo aparecer.
+export function anosLoaDisponiveis(captacoes) {
+  const anoAtual = new Date().getFullYear();
+  const anos = new Set([anoAtual, anoAtual + 1, anoAtual + 2]);
+  captacoes.forEach((c) => { if (c.anoLoa) anos.add(Number(c.anoLoa)); });
+  return [...anos].sort((a, b) => a - b);
 }
 
 // Um stakeholder pode estar vinculado a parlamentares de mais de uma esfera ao mesmo tempo
@@ -764,4 +808,26 @@ export const STATUS_TERMINAL = [ETAPA_ARQUIVADO];
 
 export function corEtapaCaptacao(status) {
   return ETAPAS_CAPTACAO.find((e) => e.valor === status)?.cor || 'slate';
+}
+
+// Totais por etapa — direto das captações (única fonte, ver item 1 do pedido), reaproveitado
+// no Dashboard e na página de Destinações pra nunca ter uma conta diferente num lugar e no
+// outro. "Indicado pelo parlamentar" aqui já soma quem chegou a "Efetivamente captado" também.
+// Itens arquivados não entram em nenhuma etapa, só no total de arquivados à parte.
+// "contingenciado" é a soma de quem está marcado assim, não importa a etapa.
+export function totaisPorEtapaCaptacoes(captacoes) {
+  const porEtapa = Object.fromEntries(ETAPAS_CAPTACAO.map((e) => [e.valor, 0]));
+  let solicitado = 0;
+  let contingenciado = 0;
+  let arquivadoValor = 0;
+  let arquivadoQtd = 0;
+  captacoes.forEach((c) => {
+    const valor = c.valorPrevisto || 0;
+    if (c.status === ETAPA_ARQUIVADO) { arquivadoValor += valor; arquivadoQtd += 1; return; }
+    solicitado += valor;
+    if (porEtapa[c.status] !== undefined) porEtapa[c.status] += valor;
+    if (c.contingenciado) contingenciado += valor;
+  });
+  const indicado = porEtapa['Indicado pelo parlamentar'] + porEtapa['Efetivamente captado'];
+  return { solicitado, emArticulacao: porEtapa['Em articulação'], confirmadoVerbal: porEtapa['Confirmado verbalmente'], indicado, captado: porEtapa['Efetivamente captado'], contingenciado, arquivadoValor, arquivadoQtd };
 }

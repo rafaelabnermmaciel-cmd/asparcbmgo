@@ -24,10 +24,12 @@ export function computeQuartelRanking(captacoes, quarteis, eventos = []) {
 
   quarteis.forEach((q) => garantir(q.id, q.nome, q.municipio));
 
+  // Captação sem quartel (ministerial, ou articulação direta da assessoria sem unidade) não
+  // entra no ranking — o ranking é só do esforço de cada quartel.
   captacoes.forEach((c) => {
-    const key = c.quartelId || 'sem-quartel';
-    quartelPorCaptacao.set(c.id, key);
-    const q = garantir(key, c.quartelNome || 'Não identificado', c.municipio || '');
+    if (!c.quartelId) return;
+    quartelPorCaptacao.set(c.id, c.quartelId);
+    const q = garantir(c.quartelId, c.quartelNome || 'Não identificado', c.municipio || '');
     q.qtdArticulacoes += 1;
     q.totalPrevisto += c.valorPrevisto || 0;
     if (c.status === 'Efetivamente captado') {

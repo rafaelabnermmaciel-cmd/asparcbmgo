@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LuTriangleAlert } from 'react-icons/lu';
 import { CriarStakeholderInline } from './StakeholderForm.jsx';
+import FileField from './FileField.jsx';
+import { ETAPAS_CAPTACAO, ETAPA_ARQUIVADO, anosLoaDisponiveis, fichasComEsseNome, resolverFichaPorAno } from '../lib/data.js';
 
 export const inputClass =
   'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none transition focus:border-red-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200';
@@ -13,6 +15,32 @@ export const btnDanger =
 
 export function fmtR(v) {
   return (v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+}
+
+// Botão "copiar" reaproveitado em qualquer campo copiável (telefone, processo SEI...).
+export function CopyButton({ value }) {
+  const [copiado, setCopiado] = useState(false);
+  if (!value) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => { navigator.clipboard?.writeText(value); setCopiado(true); setTimeout(() => setCopiado(false), 1500); }}
+      className="ml-1.5 rounded px-1 text-[10px] font-medium text-red-500 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-500/10"
+    >
+      {copiado ? '✓ copiado' : 'copiar'}
+    </button>
+  );
+}
+
+// "SEI nº ..." com botão de copiar — usado no cartão de captação e no de entrega. Não aparece
+// quando vazio.
+export function SeiBadge({ processoSei }) {
+  if (!processoSei) return null;
+  return (
+    <span className="inline-flex items-center rounded-full border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-500 dark:border-slate-700 dark:text-slate-400">
+      SEI nº {processoSei}<CopyButton value={processoSei} />
+    </span>
+  );
 }
 
 // Cor do badge de etapa — mesma régua de ETAPAS_CAPTACAO em lib/data.js: cinza (Em
@@ -48,13 +76,20 @@ function compararPorAntiguidade(a, b) {
 }
 
 export const VAZIO_CAPTACAO = {
+  origem: 'Parlamentar',
+  orgao: '',
+  anoLoa: '',
+  status: 'Em articulação',
   quartelId: '',
+  municipio: '',
   responsavel: '',
   stakeholder: '',
   parlamentarNome: '',
   parlamentarKey: '',
   objeto: '',
   valorPrevisto: '',
+  processoSei: '',
+  contingenciado: false,
   observacoes: '', // "Descrição" no formulário (nome do campo mantido por compatibilidade)
 };
 
@@ -115,7 +150,7 @@ function ComboboxTexto({ valor, onChange, opcoes, placeholder }) {
 // `quartelFixoId`: quando quem está cadastrando é militar, o quartel já vem travado no dele —
 // o campo aparece preenchido e desabilitado em vez de uma lista pra escolher (a RLS também
 // rejeitaria um quartel diferente do dele, ver supabase/schema.sql).
-export function CamposCaptacao({ valores, onChange, quarteis, militares, parlamentares, stakeholders, addStakeholder, quartelFixoId }) {
+export function CamposCaptacao({ valores, onChange, quarteis, militares, parlamentares, stakeholders, captacoes, addStakeholder, quartelFixoId }) {
   // Rótulo com cargo/casa quando dois parlamentares dividem o mesmo nome (ex: Gustavo Gayer
   // deputado e senador) — pra nunca gravar pelo nome sozinho, sempre pela chave certa.
   const opcoesParlamentares = useMemo(() => {
@@ -129,6 +164,21 @@ export function CamposCaptacao({ valores, onChange, quarteis, militares, parlame
   useEffect(() => {
     if (quartelFixoId && valores.quartelId !== quartelFixoId) onChange('quartelId', quartelFixoId);
   }, [quartelFixoId, valores.quartelId, onChange]);
+
+  // Gustavo Gayer (e qualquer outro nome com mais de uma ficha): até a LOA 2027 grava na ficha
+  // de deputado, a partir de 2028 na de senador — reavalia sozinho sempre que o ano muda.
+  useEffect(() => {
+    if (!valores.parlamentarNome) return;
+    const fichas = fichasComEsseNome(parlamentares, valores.parlamentarNome);
+    if (fichas.length <= 1) return;
+    const certa = resolverFichaPorAno(fichas, valores.anoLoa);
+    const chaveCerta = parlamentarKeyDe(certa);
+    if (chaveCerta !== valores.parlamentarKey) onChange('parlamentarKey', chaveCerta);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [valores.anoLoa, valores.parlamentarNome]);
+
+  const anos = useMemo(() => anosLoaDisponiveis(captacoes || []), [captacoes]);
+
   // Responsável pode ser qualquer militar da plataforma — não só do quartel selecionado, já que
   // quem conduz a articulação nem sempre é lotado no mesmo quartel do cadastro. Ordenado por
   // antiguidade (Coronel primeiro, e assim por diante).
@@ -142,7 +192,16 @@ export function CamposCaptacao({ valores, onChange, quarteis, militares, parlame
   const [stakeholderManual, setStakeholderManual] = useState(() => !stakeholdersDoParlamentar.some((s) => s.nome === valores.stakeholder));
 
   function selecionarQuartel(e) {
-    onChange('quartelId', e.target.value);
+    const id = e.target.value;
+    const q = quarteis.find((x) => x.id === id);
+    onChange('quartelId', id);
+    // Só sugere o município do quartel quando o campo ainda está vazio ou era o sugerido pelo
+    // quartel anterior — se a pessoa já tiver digitado algo próprio (ex: "Campos Lindos
+    // (Cristalina)"), trocar de quartel não apaga o que ela escreveu.
+    if (q && (!valores.municipio || valores.municipio === valores.__municipioSugerido)) {
+      onChange('municipio', q.municipio);
+      onChange('__municipioSugerido', q.municipio);
+    }
   }
 
   function selecionarParlamentar(e) {
@@ -173,25 +232,64 @@ export function CamposCaptacao({ valores, onChange, quarteis, militares, parlame
   return (
     <>
       <div>
-        <p className={labelClass}>Quartel *</p>
-        <select className={inputClass} value={valores.quartelId} onChange={selecionarQuartel} disabled={!!quartelFixoId}>
+        <p className={labelClass}>Origem *</p>
+        <div className="flex gap-2">
+          {['Parlamentar', 'Ministerial'].map((o) => (
+            <button
+              key={o}
+              type="button"
+              onClick={() => onChange('origem', o)}
+              className={`rounded-full border px-3 py-1.5 text-xs font-medium ${valores.origem === o ? 'border-red-400 bg-red-50 text-red-700 dark:border-red-700 dark:bg-red-500/10 dark:text-red-300' : 'border-slate-200 text-slate-500 dark:border-slate-700'}`}
+            >
+              {o === 'Parlamentar' ? 'Captação parlamentar' : 'Captação ministerial'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <p className={labelClass}>Ano da LOA *</p>
+        <select className={inputClass} value={valores.anoLoa} onChange={(e) => onChange('anoLoa', e.target.value)}>
           <option value="">Selecione...</option>
+          {anos.map((a) => <option key={a} value={a}>{a}</option>)}
+        </select>
+      </div>
+      <div>
+        <p className={labelClass}>Etapa</p>
+        <select className={inputClass} value={valores.status} onChange={(e) => onChange('status', e.target.value)}>
+          {[...ETAPAS_CAPTACAO.map((e2) => e2.valor), ETAPA_ARQUIVADO].map((v) => <option key={v} value={v}>{v}</option>)}
+        </select>
+      </div>
+      {valores.origem === 'Ministerial' ? (
+        <div className="sm:col-span-2">
+          <p className={labelClass}>Órgão *</p>
+          <input className={inputClass} value={valores.orgao} onChange={(e) => onChange('orgao', e.target.value)} placeholder="Ex: Ministério da Integração e do Desenvolvimento Regional" />
+        </div>
+      ) : (
+        <div>
+          <p className={labelClass}>Parlamentar *</p>
+          <select className={inputClass} value={valores.parlamentarKey || ''} onChange={selecionarParlamentar}>
+            <option value="">Selecione...</option>
+            {opcoesParlamentares.map((o) => (
+              <option key={o.key} value={o.key}>{o.label}</option>
+            ))}
+          </select>
+        </div>
+      )}
+      <div>
+        <p className={labelClass}>Quartel</p>
+        <select className={inputClass} value={valores.quartelId} onChange={selecionarQuartel} disabled={!!quartelFixoId}>
+          <option value="">Nenhum</option>
           {quarteis.map((q) => (
             <option key={q.id} value={q.id}>{q.nome} — {q.municipio}</option>
           ))}
         </select>
       </div>
       <div>
-        <p className={labelClass}>Parlamentar *</p>
-        <select className={inputClass} value={valores.parlamentarKey || ''} onChange={selecionarParlamentar}>
-          <option value="">Selecione...</option>
-          {opcoesParlamentares.map((o) => (
-            <option key={o.key} value={o.key}>{o.label}</option>
-          ))}
-        </select>
+        <p className={labelClass}>Município</p>
+        <input className={inputClass} value={valores.municipio} onChange={(e) => onChange('municipio', e.target.value)} placeholder="Vem do quartel, mas pode editar" />
       </div>
       <div>
-        <p className={labelClass}>Responsável pela articulação *</p>
+        <p className={labelClass}>Responsável pela articulação</p>
         <ComboboxTexto
           valor={valores.responsavel}
           onChange={(v) => onChange('responsavel', v)}
@@ -200,7 +298,7 @@ export function CamposCaptacao({ valores, onChange, quarteis, militares, parlame
         />
       </div>
       <div className="sm:col-span-2">
-        <p className={labelClass}>Stakeholder / contato-chave *</p>
+        <p className={labelClass}>Stakeholder / contato-chave</p>
         {stakeholdersDoParlamentar.length > 0 && !stakeholderManual ? (
           <select className={inputClass} value={valores.stakeholder} onChange={selecionarStakeholder}>
             <option value="">Selecione...</option>
@@ -219,7 +317,7 @@ export function CamposCaptacao({ valores, onChange, quarteis, militares, parlame
             )}
           </div>
         )}
-        {!parlamentarKey && <p className="mt-1 text-[11px] text-slate-400">Selecione o parlamentar pra ver os stakeholders vinculados a ele.</p>}
+        {!parlamentarKey && valores.origem === 'Parlamentar' && <p className="mt-1 text-[11px] text-slate-400">Selecione o parlamentar pra ver os stakeholders vinculados a ele.</p>}
         {addStakeholder && parlamentarKey && (
           <CriarStakeholderInline
             parlamentares={parlamentares}
@@ -238,8 +336,16 @@ export function CamposCaptacao({ valores, onChange, quarteis, militares, parlame
         <p className={labelClass}>Valor previsto (R$)</p>
         <input type="number" min="0" step="0.01" className={inputClass} value={valores.valorPrevisto} onChange={(e) => onChange('valorPrevisto', e.target.value)} placeholder="0" />
       </div>
+      <div>
+        <p className={labelClass}>Nº do processo SEI</p>
+        <input className={inputClass} value={valores.processoSei} onChange={(e) => onChange('processoSei', e.target.value)} placeholder="Ex: 202600012345678" />
+      </div>
+      <div className="flex items-center gap-2">
+        <input type="checkbox" id="captacao-contingenciado" checked={valores.contingenciado} onChange={(e) => onChange('contingenciado', e.target.checked)} />
+        <label htmlFor="captacao-contingenciado" className="text-sm text-slate-600 dark:text-slate-300">Contingenciado (verba aprovada, mas travada)</label>
+      </div>
       <div className="sm:col-span-2">
-        <p className={labelClass}>Descrição *</p>
+        <p className={labelClass}>Descrição</p>
         <textarea rows={3} className={inputClass} value={valores.observacoes} onChange={(e) => onChange('observacoes', e.target.value)} placeholder="Descreva a captação: contexto, o que já foi conversado, etc." />
       </div>
     </>
@@ -247,27 +353,35 @@ export function CamposCaptacao({ valores, onChange, quarteis, militares, parlame
 }
 
 export function validarCaptacao(f) {
-  if (!f.quartelId) return 'Selecione o quartel.';
-  if (!f.responsavel.trim()) return 'Informe o responsável pela articulação.';
-  if (!f.parlamentarKey) return 'Selecione o parlamentar.';
-  if (!f.stakeholder.trim()) return 'Informe o stakeholder / contato-chave.';
+  if (!f.origem) return 'Selecione a origem.';
+  if (!f.anoLoa) return 'Selecione o ano da LOA.';
   if (!f.objeto.trim()) return 'Descreva o objeto da captação.';
-  if (!f.observacoes.trim()) return 'Preencha a descrição.';
+  if (f.origem === 'Ministerial') {
+    if (!f.orgao.trim()) return 'Informe o órgão.';
+  } else if (!f.parlamentarKey) {
+    return 'Selecione o parlamentar.';
+  }
   return null;
 }
 
 export function paraPayloadCaptacao(f, quarteis) {
   const quartel = quarteis.find((q) => q.id === f.quartelId);
   return {
-    quartelId: f.quartelId,
-    quartelNome: quartel?.nome || f.quartelId,
-    municipio: quartel?.municipio || '',
+    origem: f.origem,
+    orgao: f.origem === 'Ministerial' ? f.orgao.trim() : '',
+    anoLoa: f.anoLoa ? Number(f.anoLoa) : null,
+    status: f.status || 'Em articulação',
+    quartelId: f.quartelId || null,
+    quartelNome: quartel?.nome || '',
+    municipio: f.municipio || quartel?.municipio || '',
     responsavel: f.responsavel.trim(),
     stakeholder: f.stakeholder.trim(),
-    parlamentarNome: f.parlamentarNome,
-    parlamentarKey: f.parlamentarKey,
+    parlamentarNome: f.origem === 'Ministerial' ? '' : f.parlamentarNome,
+    parlamentarKey: f.origem === 'Ministerial' ? '' : f.parlamentarKey,
     objeto: f.objeto.trim(),
     valorPrevisto: f.valorPrevisto ? parseFloat(f.valorPrevisto) : 0,
+    processoSei: f.processoSei.trim(),
+    contingenciado: !!f.contingenciado,
     observacoes: f.observacoes.trim(),
   };
 }
@@ -275,17 +389,25 @@ export function paraPayloadCaptacao(f, quarteis) {
 // Formulário de edição de uma captação já existente — aparece no lugar do card quando a
 // pessoa clica em "Editar" (tanto no Cadastro quanto no perfil do parlamentar). Não mexe em
 // anexos (só o cadastro inicial anexa arquivo).
-export function EdicaoCaptacao({ captacao, quarteis, militares, parlamentares, stakeholders, onSalvar, onCancelar, quartelFixoId }) {
+export function EdicaoCaptacao({ captacao, quarteis, militares, parlamentares, stakeholders, captacoes, onSalvar, onCancelar, quartelFixoId }) {
   const [f, setF] = useState({
-    quartelId: captacao.quartelId,
-    responsavel: captacao.responsavel,
+    origem: captacao.origem || 'Parlamentar',
+    orgao: captacao.orgao || '',
+    anoLoa: captacao.anoLoa || '',
+    status: captacao.status || 'Em articulação',
+    quartelId: captacao.quartelId || '',
+    municipio: captacao.municipio || '',
+    responsavel: captacao.responsavel || '',
     stakeholder: captacao.stakeholder || '',
     parlamentarNome: captacao.parlamentarNome,
     parlamentarKey: captacao.parlamentarKey || '',
     objeto: captacao.objeto,
     valorPrevisto: captacao.valorPrevisto || '',
+    processoSei: captacao.processoSei || '',
+    contingenciado: captacao.contingenciado || false,
     observacoes: captacao.observacoes || '',
   });
+  const [anexos, setAnexos] = useState(captacao.anexos || []);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState(null);
 
@@ -295,7 +417,10 @@ export function EdicaoCaptacao({ captacao, quarteis, militares, parlamentares, s
     if (problema) { setErro(problema); return; }
     setSalvando(true);
     try {
-      await onSalvar(paraPayloadCaptacao(f, quarteis));
+      // Mudar a etapa por aqui também é "Mudar etapa" — mas sem o registro na linha do tempo
+      // que o fluxo dedicado faz; por isso o select de etapa dentro da edição só existe pra
+      // corrigir um cadastro errado, o jeito normal de avançar é pelo botão "Mudar etapa".
+      await onSalvar({ ...paraPayloadCaptacao(f, quarteis), anexos });
     } catch (err) {
       setErro(err.message || 'Falha ao salvar. Tente novamente.');
     } finally {
@@ -305,7 +430,13 @@ export function EdicaoCaptacao({ captacao, quarteis, militares, parlamentares, s
 
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      <CamposCaptacao valores={f} onChange={(k, v) => setF((prev) => ({ ...prev, [k]: v }))} quarteis={quarteis} militares={militares} parlamentares={parlamentares} stakeholders={stakeholders} quartelFixoId={quartelFixoId} />
+      <CamposCaptacao valores={f} onChange={(k, v) => setF((prev) => ({ ...prev, [k]: v }))} quarteis={quarteis} militares={militares} parlamentares={parlamentares} stakeholders={stakeholders} captacoes={captacoes} quartelFixoId={quartelFixoId} />
+      <div className="sm:col-span-2">
+        <p className={labelClass}>Documentos e fotos</p>
+        <div className="mt-1">
+          <FileField anexos={anexos} onChange={setAnexos} />
+        </div>
+      </div>
       {erro && <p className="sm:col-span-2 flex items-center gap-1.5 text-xs text-red-600"><LuTriangleAlert className="h-3.5 w-3.5" /> {erro}</p>}
       <div className="flex gap-2 sm:col-span-2">
         <button type="button" className={btnPrimary} disabled={salvando} onClick={salvar}>{salvando ? 'Salvando...' : 'Salvar alterações'}</button>

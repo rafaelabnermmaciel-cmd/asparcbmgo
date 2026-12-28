@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, LabelList } from 'recharts';
-import { LuBanknote, LuHandshake, LuTrophy, LuTriangleAlert, LuUsers, LuCalendarCheck, LuFlag, LuSnowflake } from 'react-icons/lu';
-import { useCaptacoes, useQuarteis, useEventos, useParlamentaresGO, useDestinacoesLoa, filtrarCaptacoesPorEsfera, STATUS_TERMINAL, ETAPAS_CAPTACAO, unificarDestinacoes } from '../lib/data.js';
+import { LuBanknote, LuHandshake, LuTrophy, LuTriangleAlert, LuUsers, LuCalendarCheck, LuFlag, LuSnowflake, LuLandmark, LuRotateCw } from 'react-icons/lu';
+import { useCaptacoes, useQuarteis, useEventos, useParlamentaresGO, filtrarCaptacoesPorEsfera, anosLoaDisponiveis, totaisPorEtapaCaptacoes, STATUS_TERMINAL } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
 import { computeQuartelRanking, rankPorCaptacao, rankPorArticulacao } from '../lib/ranking.js';
 import { useTheme } from '../lib/theme.jsx';
@@ -21,32 +21,6 @@ function fmtRCompact(v) {
   if (v >= 1e6) return `R$${(v / 1e6).toFixed(1)}Mi`;
   if (v >= 1e3) return `R$${(v / 1e3).toFixed(0)}mil`;
   return fmtR(v);
-}
-
-function anoDe(dataIso) {
-  return dataIso ? dataIso.slice(0, 4) : null;
-}
-
-// Totais por etapa (Em articulação / Confirmado verbalmente / Indicado pelo parlamentar /
-// Efetivamente captado), juntando captações com ano da LOA e destinações LOA soltas — ver
-// unificarDestinacoes em lib/data.js. "Indicado pelo parlamentar" aqui já soma quem chegou a
-// "Efetivamente captado" também (quem captou efetivamente também já foi indicado antes).
-// "" (vazio) quer dizer "a classificar" — ainda sem etapa definida (ex: alguma carga antiga de
-// 2026). Itens arquivados não entram em nenhuma etapa, só no "Total solicitado".
-function totaisPorEtapa(itens) {
-  const porEtapa = Object.fromEntries(ETAPAS_CAPTACAO.map((e) => [e.valor, 0]));
-  let aClassificar = 0;
-  let solicitado = 0;
-  let arquivadoValor = 0;
-  let arquivadoQtd = 0;
-  itens.forEach((it) => {
-    if (it.arquivado) { arquivadoValor += it.valor || 0; arquivadoQtd += 1; return; }
-    solicitado += it.valor || 0;
-    if (it.estagio && porEtapa[it.estagio] !== undefined) porEtapa[it.estagio] += it.valor || 0;
-    else aClassificar += it.valor || 0;
-  });
-  const indicado = porEtapa['Indicado pelo parlamentar'] + porEtapa['Efetivamente captado'];
-  return { solicitado, emArticulacao: porEtapa['Em articulação'], confirmadoVerbal: porEtapa['Confirmado verbalmente'], indicado, captado: porEtapa['Efetivamente captado'], aClassificar, arquivadoValor, arquivadoQtd };
 }
 
 function ChartCard({ title, sub, icon: Icon, children }) {
@@ -104,56 +78,41 @@ export default function Dashboard() {
   const { esfera } = useParams();
   const { tipo, quartelId } = useAuthContext();
   const ehMilitar = tipo !== 'assessoria';
-  const { loading, captacoes: todasCaptacoes } = useCaptacoes();
-  const { loading: loadingQuarteis, quarteis } = useQuarteis();
+  const { loading, erro, captacoes: todasCaptacoes, tentarDeNovo } = useCaptacoes();
+  const { loading: loadingQuarteis, erro: erroQuarteis, quarteis, tentarDeNovo: tentarQuarteisDeNovo } = useQuarteis();
   const { parlamentares } = useParlamentaresGO();
   const { eventos } = useEventos();
-  const { destinacoes } = useDestinacoesLoa();
   const { theme } = useTheme();
   const quartelDoMilitar = quarteis.find((q) => q.id === quartelId);
 
-  const captacoes = useMemo(() => filtrarCaptacoesPorEsfera(todasCaptacoes, parlamentares, esfera), [todasCaptacoes, parlamentares, esfera]);
+  const captacoesDaEsfera = useMemo(() => filtrarCaptacoesPorEsfera(todasCaptacoes, parlamentares, esfera), [todasCaptacoes, parlamentares, esfera]);
+  // Captação ministerial não tem parlamentar nem ficha — fica num cartão à parte, nunca
+  // misturada aos quadradinhos de "captação parlamentar" (ver item 7 do pedido).
+  const captacoes = useMemo(() => captacoesDaEsfera.filter((c) => c.origem !== 'Ministerial'), [captacoesDaEsfera]);
+  const captacoesMinisteriais = useMemo(() => captacoesDaEsfera.filter((c) => c.origem === 'Ministerial'), [captacoesDaEsfera]);
 
   const [anoSelecionado, setAnoSelecionado] = useState('todos');
 
-  // Mesmo seletor "Ano" do topo controla as destinações LOA (captações com ano da LOA +
-  // destinações soltas) — "Todos" soma todo mundo, um ano específico filtra só pra ele (sem
-  // opção própria, pra não ficar dois seletores de ano juntos).
-  const itensLoa = useMemo(() => unificarDestinacoes(captacoes, destinacoes), [captacoes, destinacoes]);
-  const itensLoaDoAno = useMemo(
-    () => (anoSelecionado === 'todos' ? itensLoa : itensLoa.filter((it) => String(it.anoLoa) === anoSelecionado)),
-    [itensLoa, anoSelecionado]
-  );
-  const totaisLoa = useMemo(() => totaisPorEtapa(itensLoaDoAno), [itensLoaDoAno]);
-
-  // Anos pra filtrar sempre incluem o atual + os 2 seguintes (pra já dar pra escolher um ano
-  // futuro mesmo sem nenhuma captação lançada nele ainda), mais qualquer ano que já tenha
-  // captação cadastrada (ex: anos anteriores).
-  const anosDisponiveis = useMemo(() => {
-    const anoAtual = new Date().getFullYear();
-    const anos = new Set([anoAtual, anoAtual + 1, anoAtual + 2]);
-    captacoes.forEach((c) => {
-      const ano = anoDe(c.criadoEm);
-      if (ano) anos.add(Number(ano));
-    });
-    return [...anos].sort((a, b) => a - b);
-  }, [captacoes]);
+  // Ano da LOA (não a data de cadastro) — "Todos" soma todo mundo, inclusive quem ainda não
+  // tem ano_loa preenchido; um ano específico só mostra quem tem exatamente esse ano.
+  const anosDisponiveis = useMemo(() => anosLoaDisponiveis(captacoesDaEsfera), [captacoesDaEsfera]);
 
   const captacoesDoAno = useMemo(
-    () => (anoSelecionado === 'todos' ? captacoes : captacoes.filter((c) => anoDe(c.criadoEm) === anoSelecionado)),
+    () => (anoSelecionado === 'todos' ? captacoes : captacoes.filter((c) => String(c.anoLoa) === anoSelecionado)),
     [captacoes, anoSelecionado]
+  );
+  const ministeriaisDoAno = useMemo(
+    () => (anoSelecionado === 'todos' ? captacoesMinisteriais : captacoesMinisteriais.filter((c) => String(c.anoLoa) === anoSelecionado)),
+    [captacoesMinisteriais, anoSelecionado]
   );
 
   const ranking = useMemo(() => computeQuartelRanking(captacoesDoAno, quarteis, eventos), [captacoesDoAno, quarteis, eventos]);
   const porCaptacao = useMemo(() => rankPorCaptacao(ranking).filter((q) => q.totalPrevisto > 0), [ranking]);
   const porArticulacao = useMemo(() => rankPorArticulacao(ranking).filter((q) => q.qtdArticulacoes > 0), [ranking]);
 
-  // Mesma régua de etapas da seção LOA (ver totaisPorEtapa acima), aplicada direto nas
-  // captações do quartel — sem juntar com destinações LOA (RLS: militar não vê essa tabela).
-  const totaisMilitar = useMemo(
-    () => totaisPorEtapa(captacoesDoAno.map((c) => ({ valor: c.valorPrevisto, estagio: c.status, arquivado: c.status === 'Arquivado' }))),
-    [captacoesDoAno]
-  );
+  const totaisLoa = useMemo(() => totaisPorEtapaCaptacoes(captacoesDoAno), [captacoesDoAno]);
+  const totaisMinisterial = useMemo(() => totaisPorEtapaCaptacoes(ministeriaisDoAno), [ministeriaisDoAno]);
+  const totalCaptadoGeral = totaisLoa.captado + totaisMinisterial.captado;
   const totalArticulacoes = captacoesDoAno.length;
   const totalReunioes = ranking.reduce((s, q) => s + q.qtdReunioes, 0);
 
@@ -163,11 +122,12 @@ export default function Dashboard() {
   );
 
   // Contatos que estão há 15+ dias sem nenhum andamento novo na linha do tempo e ainda não
-  // chegaram num desfecho (ver AlertaParado em CaptacaoTimeline.jsx) — precisam de atenção.
+  // chegaram num desfecho, nem já foram efetivamente captados (ver AlertaParado em
+  // CaptacaoTimeline.jsx) — precisam de atenção.
   const esfriando = useMemo(
     () =>
       captacoesDoAno
-        .filter((c) => !STATUS_TERMINAL.includes(c.status))
+        .filter((c) => !STATUS_TERMINAL.includes(c.status) && c.status !== 'Efetivamente captado')
         .map((c) => ({ captacao: c, dias: diasSemAndamento(c, eventos) }))
         .filter((x) => x.dias !== null && x.dias >= 15)
         .sort((a, b) => b.dias - a.dias),
@@ -179,7 +139,20 @@ export default function Dashboard() {
   const trackColor = theme === 'dark' ? '#1e293b' : '#f1f5f9';
   const tooltipStyle = { borderRadius: 12, border: theme === 'dark' ? '1px solid #334155' : '1px solid #e2e8f0', fontSize: 12, background: theme === 'dark' ? '#0f172a' : '#fff', color: theme === 'dark' ? '#e2e8f0' : '#0f172a' };
 
-  if (loading || loadingQuarteis) return null;
+  if (loading || loadingQuarteis) {
+    return <div className="mx-auto max-w-6xl px-4 py-16 text-center text-sm text-slate-400">Carregando...</div>;
+  }
+  if (erro || erroQuarteis) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-16 text-center">
+        <LuTriangleAlert className="mx-auto h-8 w-8 text-amber-500" />
+        <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">{erro || erroQuarteis}</p>
+        <button type="button" onClick={() => { tentarDeNovo(); tentarQuarteisDeNovo(); }} className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-600 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-300">
+          <LuRotateCw className="h-3.5 w-3.5" /> Tentar de novo
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 pb-24 sm:px-6 lg:px-10 lg:pb-8">
@@ -214,8 +187,8 @@ export default function Dashboard() {
       )}
 
       {(() => {
-        const t = ehMilitar ? totaisMilitar : totaisLoa;
-        const linkEtapa = (estagio) => ehMilitar ? undefined : `/${esfera}/destinacoes?ano=${anoSelecionado}${estagio ? `&etapa=${encodeURIComponent(estagio)}` : ''}`;
+        const t = totaisLoa;
+        const linkEtapa = (estagio) => `/${esfera}/destinacoes?ano=${anoSelecionado}${estagio ? `&etapa=${encodeURIComponent(estagio)}` : ''}`;
         return (
           <>
             <ScrollReveal delay={0.04}>
@@ -224,15 +197,18 @@ export default function Dashboard() {
             <ScrollReveal delay={0.05} className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
               <StatCard to={linkEtapa('Em articulação')} dense valueSize="text-2xl" label="Em articulação" value={fmtRCompact(t.emArticulacao)} icon={<LuHandshake />} accent="indigo" />
               <StatCard to={linkEtapa('Confirmado verbalmente')} dense valueSize="text-2xl" label="Confirmado verbalmente" value={fmtRCompact(t.confirmadoVerbal)} icon={<LuFlag />} accent="amber" />
-              <StatCard to={linkEtapa('Indicado pelo parlamentar')} dense valueSize="text-2xl" label="Indicado pelo parlamentar" value={fmtRCompact(t.indicado)} icon={<LuTrophy />} accent="emerald" />
+              <StatCard to={linkEtapa('Indicado pelo parlamentar')} dense valueSize="text-2xl" label="Indicado pelo parlamentar" value={fmtRCompact(t.indicado)} sub={t.contingenciado > 0 ? `${fmtRCompact(t.contingenciado)} contingenciado` : undefined} icon={<LuTrophy />} accent="emerald" />
               <StatCard to={linkEtapa('Efetivamente captado')} dense valueSize="text-2xl" label="Efetivamente captado" value={fmtRCompact(t.captado)} sub="já incluído no indicado" icon={<LuTrophy />} accent="emerald" />
-              {t.aClassificar > 0 && (
-                <StatCard to={linkEtapa('a-classificar')} dense valueSize="text-2xl" label="A classificar" value={fmtRCompact(t.aClassificar)} icon={<LuTriangleAlert />} accent="rose" />
-              )}
             </ScrollReveal>
             {t.arquivadoQtd > 0 && (
               <ScrollReveal delay={0.055} className="mt-2 text-xs text-slate-400">
                 Arquivado: {t.arquivadoQtd} ({fmtRCompact(t.arquivadoValor)}) — não vai destinar.
+              </ScrollReveal>
+            )}
+            {!ehMilitar && (
+              <ScrollReveal delay={0.058} className="mt-3 grid grid-cols-2 gap-3">
+                <StatCard to={`/${esfera}/destinacoes?ano=${anoSelecionado}&origem=Ministerial`} dense valueSize="text-2xl" label="Captação ministerial" value={fmtRCompact(totaisMinisterial.solicitado)} icon={<LuLandmark />} accent="rose" />
+                <StatCard dense valueSize="text-2xl" label="Total captado" value={fmtRCompact(totalCaptadoGeral)} sub="parlamentar + ministerial" icon={<LuTrophy />} accent="emerald" />
               </ScrollReveal>
             )}
             <ScrollReveal delay={0.06} className="mt-3 grid grid-cols-2 gap-3">
@@ -245,7 +221,7 @@ export default function Dashboard() {
 
       {!ehMilitar && (
         <ScrollReveal delay={0.07} className="mt-2 text-xs text-slate-400">
-          "Solicitado" é tudo que foi pleiteado (menos o arquivado). "Em articulação" e "Confirmado verbalmente" ainda não são oficiais. "Indicado pelo parlamentar" é só o que ele já oficializou — já inclui o "Efetivamente captado" (a parte que virou compra/obra/contrato). "A classificar" é o que ainda não tem etapa definida. Articulações cadastradas e reuniões registradas são da captação feita pelos quartéis.
+          "Solicitado" é tudo que foi pleiteado (menos o arquivado). "Em articulação" e "Confirmado verbalmente" ainda não são oficiais. "Indicado pelo parlamentar" é só o que ele já oficializou — já inclui o "Efetivamente captado" (a parte que virou compra/obra/contrato). Articulações cadastradas e reuniões registradas são da captação feita pelos quartéis.
         </ScrollReveal>
       )}
 

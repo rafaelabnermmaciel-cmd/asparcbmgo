@@ -1,5 +1,5 @@
 import { NavLink, Link } from 'react-router-dom';
-import { LuHouse, LuLandmark, LuUsers, LuClipboardPlus, LuClock, LuTruck, LuSettings, LuArrowLeftRight, LuLogOut } from 'react-icons/lu';
+import { LuHouse, LuLandmark, LuUsers, LuClipboardPlus, LuClock, LuTruck, LuSettings, LuArrowLeftRight, LuLogOut, LuBanknote } from 'react-icons/lu';
 import { useAuthContext } from '../lib/auth.js';
 import { useQuarteis } from '../lib/data.js';
 import ThemeToggle from './ThemeToggle.jsx';
@@ -21,6 +21,7 @@ export function buildNav(esfera, tipo) {
     { to: `${base}/stakeholders`, label: 'Stakeholders', icon: LuUsers },
     { to: `${base}/cadastro`, label: 'Cadastrar primeiro contato', mobileLabel: 'Cadastrar', icon: LuClipboardPlus },
     { to: `${base}/andamentos`, label: 'Adicionar andamento', mobileLabel: 'Andamento', icon: LuClock },
+    { to: `${base}/destinacoes`, label: 'Destinações', icon: LuBanknote },
     { to: `${base}/entregas`, label: 'Entregas', icon: LuTruck },
   ];
   if (tipo === 'assessoria') itens.push({ to: `${base}/gerenciamento`, label: 'Acesso restrito', icon: LuSettings });

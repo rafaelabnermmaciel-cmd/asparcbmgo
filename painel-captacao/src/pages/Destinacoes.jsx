@@ -1,0 +1,175 @@
+import { useMemo, useState } from 'react';
+import { useParams, useSearchParams } from 'react-router-dom';
+import { LuBanknote, LuHandshake, LuFlag, LuTrophy, LuTriangleAlert, LuRotateCw } from 'react-icons/lu';
+import {
+  useCaptacoes, useQuarteis, useMilitares, useStakeholders, useParlamentaresGO, useEventos, useEntregas,
+  filtrarParlamentaresPorEsfera, anosLoaDisponiveis, totaisPorEtapaCaptacoes,
+} from '../lib/data.js';
+import { useAuthContext } from '../lib/auth.js';
+import { fmtR } from '../components/CaptacaoForm.jsx';
+import ScrollReveal from '../components/ScrollReveal.jsx';
+import EmptyState from '../components/EmptyState.jsx';
+import StatCard from '../components/StatCard.jsx';
+import CaptacaoCard from '../components/CaptacaoCard.jsx';
+
+function fmtRCompact(v) {
+  if (!v) return 'R$0';
+  if (v >= 1e6) return `R$${(v / 1e6).toFixed(1)}Mi`;
+  if (v >= 1e3) return `R$${(v / 1e3).toFixed(0)}mil`;
+  return fmtR(v);
+}
+
+// Única tela de destinações/emendas — mostra direto as captações (nenhuma leitura de
+// destinacoes_loa, ver item 1 do pedido), de todos os anos, incluindo as ministeriais.
+export default function Destinacoes() {
+  const { esfera } = useParams();
+  const { tipo, quartelId } = useAuthContext();
+  const { loading, erro, captacoes: todasCaptacoes, updateCaptacao, removeCaptacao, tentarDeNovo } = useCaptacoes();
+  const { eventos, addEvento: addEventoGlobal, updateEvento, removeEvento } = useEventos();
+  const { quarteis } = useQuarteis();
+  const { militares } = useMilitares();
+  const { stakeholders, addStakeholder } = useStakeholders();
+  const { entregas } = useEntregas();
+  const { parlamentares: todosParlamentares } = useParlamentaresGO();
+  const [searchParams] = useSearchParams();
+
+  const parlamentares = useMemo(() => filtrarParlamentaresPorEsfera(todosParlamentares, esfera), [todosParlamentares, esfera]);
+  const nomePorKey = useMemo(() => new Map(parlamentares.map((p) => [`${p.casa}:${p.id}`, p])), [parlamentares]);
+  const chavesDaEsfera = useMemo(() => new Set(parlamentares.map((p) => `${p.casa}:${p.id}`)), [parlamentares]);
+
+  const [anoSelecionado, setAnoSelecionado] = useState(searchParams.get('ano') || 'todos');
+  const [busca, setBusca] = useState('');
+  const [origemFiltro, setOrigemFiltro] = useState(searchParams.get('origem') || 'todas');
+  const [etapaFiltro, setEtapaFiltro] = useState(searchParams.get('etapa') ?? 'todos');
+
+  // Captações da esfera: parlamentares dela, mais as ministeriais quando a esfera é federal
+  // (ver filtrarCaptacoesPorEsfera em lib/data.js — aqui filtra na mão porque também quer
+  // manter as sem-parlamentar antigas fora, sem misturar esferas).
+  const itensDaEsfera = useMemo(
+    () => todasCaptacoes.filter((c) => (c.origem === 'Ministerial' ? esfera === 'federal' : chavesDaEsfera.has(c.parlamentarKey))),
+    [todasCaptacoes, chavesDaEsfera, esfera]
+  );
+
+  const anosDisponiveis = useMemo(() => anosLoaDisponiveis(itensDaEsfera), [itensDaEsfera]);
+
+  const baseFiltradas = useMemo(() => {
+    const term = busca.trim().toLowerCase();
+    return itensDaEsfera
+      .filter((c) => anoSelecionado === 'todos' || String(c.anoLoa) === anoSelecionado)
+      .filter((c) => origemFiltro === 'todas' || c.origem === origemFiltro)
+      .filter((c) => {
+        if (!term) return true;
+        return (c.parlamentarNome || '').toLowerCase().includes(term) || (c.orgao || '').toLowerCase().includes(term) || (c.objeto || '').toLowerCase().includes(term) || (c.municipio || '').toLowerCase().includes(term);
+      })
+      .sort((a, b) => (b.valorPrevisto || 0) - (a.valorPrevisto || 0));
+  }, [itensDaEsfera, anoSelecionado, origemFiltro, busca]);
+
+  const totais = useMemo(() => totaisPorEtapaCaptacoes(baseFiltradas.filter((c) => c.origem !== 'Ministerial')), [baseFiltradas]);
+
+  const filtradas = useMemo(() => {
+    if (etapaFiltro === 'todos') return baseFiltradas;
+    if (etapaFiltro === 'Indicado pelo parlamentar') return baseFiltradas.filter((c) => c.status === 'Indicado pelo parlamentar' || c.status === 'Efetivamente captado');
+    return baseFiltradas.filter((c) => c.status === etapaFiltro);
+  }, [baseFiltradas, etapaFiltro]);
+
+  if (loading) return <div className="mx-auto max-w-5xl px-4 py-16 text-center text-sm text-slate-400">Carregando...</div>;
+  if (erro) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-16 text-center">
+        <LuTriangleAlert className="mx-auto h-8 w-8 text-amber-500" />
+        <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">{erro}</p>
+        <button type="button" onClick={tentarDeNovo} className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-600 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-300">
+          <LuRotateCw className="h-3.5 w-3.5" /> Tentar de novo
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-5xl px-4 py-8 pb-24 sm:px-6 lg:px-10 lg:pb-8">
+      <ScrollReveal>
+        <h1 className="text-2xl font-semibold text-slate-900 dark:text-white">Destinações</h1>
+        <p className="mt-1 text-sm text-slate-400">
+          Todas as captações, de todos os anos, num só lugar. "Em articulação" e "Confirmado verbalmente" ainda não são oficiais; "Indicado pelo parlamentar" já foi oficializado (inclui o "Efetivamente captado", que já virou compra/obra/contrato).
+        </p>
+      </ScrollReveal>
+
+      <ScrollReveal delay={0.03} className="mt-5 flex flex-wrap items-center gap-2">
+        <span className="text-[11px] font-medium uppercase tracking-wide text-slate-400">Ano</span>
+        <button type="button" onClick={() => setAnoSelecionado('todos')} className={`rounded-full px-3 py-1 text-xs font-medium ${anoSelecionado === 'todos' ? 'bg-red-600 text-white' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>
+          Todos
+        </button>
+        {anosDisponiveis.map((ano) => (
+          <button key={ano} type="button" onClick={() => setAnoSelecionado(String(ano))} className={`rounded-full px-3 py-1 text-xs font-medium ${anoSelecionado === String(ano) ? 'bg-red-600 text-white' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>
+            {ano}
+          </button>
+        ))}
+        {esfera === 'federal' && (
+          <select className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300" value={origemFiltro} onChange={(e) => setOrigemFiltro(e.target.value)}>
+            <option value="todas">Parlamentar + Ministerial</option>
+            <option value="Parlamentar">Só parlamentar</option>
+            <option value="Ministerial">Só ministerial</option>
+          </select>
+        )}
+        <input
+          value={busca}
+          onChange={(e) => setBusca(e.target.value)}
+          placeholder="Buscar parlamentar, órgão, objeto ou município..."
+          className="ml-auto min-w-[180px] flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 outline-none transition focus:border-red-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 sm:flex-none sm:max-w-xs"
+        />
+      </ScrollReveal>
+
+      <ScrollReveal delay={0.05}>
+        <StatCard onClick={() => setEtapaFiltro('todos')} active={etapaFiltro === 'todos'} dense valueSize="text-3xl" label="Total solicitado" value={fmtRCompact(totais.solicitado)} icon={<LuBanknote />} accent="red" />
+      </ScrollReveal>
+      <ScrollReveal delay={0.06} className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard onClick={() => setEtapaFiltro('Em articulação')} active={etapaFiltro === 'Em articulação'} dense valueSize="text-2xl" label="Em articulação" value={fmtRCompact(totais.emArticulacao)} icon={<LuHandshake />} accent="indigo" />
+        <StatCard onClick={() => setEtapaFiltro('Confirmado verbalmente')} active={etapaFiltro === 'Confirmado verbalmente'} dense valueSize="text-2xl" label="Confirmado verbalmente" value={fmtRCompact(totais.confirmadoVerbal)} icon={<LuFlag />} accent="amber" />
+        <StatCard onClick={() => setEtapaFiltro('Indicado pelo parlamentar')} active={etapaFiltro === 'Indicado pelo parlamentar'} dense valueSize="text-2xl" label="Indicado pelo parlamentar" value={fmtRCompact(totais.indicado)} icon={<LuTrophy />} accent="emerald" />
+        <StatCard onClick={() => setEtapaFiltro('Efetivamente captado')} active={etapaFiltro === 'Efetivamente captado'} dense valueSize="text-2xl" label="Efetivamente captado" value={fmtRCompact(totais.captado)} sub="já incluído no indicado" icon={<LuTrophy />} accent="emerald" />
+      </ScrollReveal>
+      {totais.arquivadoQtd > 0 && (
+        <p className="mt-2 text-xs text-slate-400">Arquivado: {totais.arquivadoQtd} ({fmtRCompact(totais.arquivadoValor)}) — não vai destinar.</p>
+      )}
+
+      {etapaFiltro !== 'todos' && (
+        <p className="mt-2 text-xs text-slate-400">
+          Mostrando só "{etapaFiltro}". <button type="button" onClick={() => setEtapaFiltro('todos')} className="font-medium text-red-600 hover:underline">Limpar filtro</button>
+        </p>
+      )}
+
+      <ScrollReveal delay={0.1} className="mt-6 flex flex-col gap-2">
+        {filtradas.length ? (
+          filtradas.map((c) => {
+            const p = c.origem === 'Ministerial' ? null : nomePorKey.get(c.parlamentarKey);
+            const linkFichaTo = p ? `/${esfera}/parlamentares/${p.casa}/${p.id}?destinacao=cap-${c.id}` : undefined;
+            return (
+              <CaptacaoCard
+                key={c.id}
+                captacao={c}
+                eventos={eventos}
+                addEvento={addEventoGlobal}
+                updateEvento={updateEvento}
+                removeEvento={removeEvento}
+                updateCaptacao={updateCaptacao}
+                removeCaptacao={removeCaptacao}
+                quarteis={quarteis}
+                militares={militares}
+                parlamentares={parlamentares}
+                stakeholders={stakeholders}
+                captacoes={todasCaptacoes}
+                addStakeholder={tipo === 'assessoria' ? addStakeholder : undefined}
+                quartelFixoId={tipo === 'militar' ? quartelId : null}
+                linkFichaTo={linkFichaTo}
+                esfera={esfera}
+                entregas={entregas}
+              />
+            );
+          })
+        ) : (
+          <EmptyState title="Nenhuma destinação encontrada" description="Ajuste o ano, a origem ou a busca pra ver os resultados." />
+        )}
+      </ScrollReveal>
+    </div>
+  );
+}

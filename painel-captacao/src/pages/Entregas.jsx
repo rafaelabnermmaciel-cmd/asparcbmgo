@@ -1,70 +1,85 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
-import { LuTruck, LuPlus, LuTrash2, LuPencil } from 'react-icons/lu';
-import { useEntregas, useParlamentaresGO, useQuarteis, useAssessores, useStakeholders, useCaptacoes, useDestinacoesLoa, filtrarParlamentaresPorEsfera, fichasComEsseNome, resolverFichaPorAno, SITUACOES_ENTREGA } from '../lib/data.js';
+import { useParams, useSearchParams, Link } from 'react-router-dom';
+import { LuTruck, LuPlus, LuTrash2, LuPencil, LuX } from 'react-icons/lu';
+import {
+  useEntregas, useParlamentaresGO, useQuarteis, useAssessores, useStakeholders, useCaptacoes,
+  filtrarParlamentaresPorEsfera, fichasComEsseNome, resolverFichaPorAno, pessoasPresentes, SITUACOES_ENTREGA,
+} from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
-import { inputClass, labelClass, btnPrimary, btnGhost, btnDanger, fmtR } from '../components/CaptacaoForm.jsx';
+import { inputClass, labelClass, btnPrimary, btnGhost, btnDanger, fmtR, SeiBadge } from '../components/CaptacaoForm.jsx';
 import FileField from '../components/FileField.jsx';
 import ScrollReveal from '../components/ScrollReveal.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import StatCard from '../components/StatCard.jsx';
 
-const OBJETOS_COMUNS = ['UR', 'ABTS', 'ABTF', 'ASA', 'ACF', 'ATP'];
+const OBJETOS_COMUNS = ['Viatura', 'UR', 'ABTS', 'ABTF', 'ASA', 'ACF', 'ATP', 'Equipamento', 'Obra'];
 const OUTRO = '__outro__';
 
 function corSituacao(s) {
-  if (s === 'Entregue em cerimônia') return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300';
-  if (s === 'No quartel de destino') return 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300';
-  return 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'; // Pronta
+  if (s === 'Realizada') return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300';
+  if (s === 'Planejada') return 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300';
+  return 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'; // Pendente
 }
 
 const VAZIO = {
-  prefixo: '', objeto: '', parlamentarNome: '', parlamentarKey: '', quartelId: '', situacao: 'Pronta',
-  dataChegada: '', dataCerimonia: '', localCerimonia: '', anoLoa: '', valor: '',
-  observacoes: '', representanteTipo: '', representanteRef: '', representanteNome: '',
-  comandantePresente: false, comandanteNome: '', participantes: '', anexos: [],
-  captacaoId: '', destinacaoLoaId: '',
+  prefixo: '', objeto: '', parlamentarNome: '', parlamentarKey: '', quartelId: '', situacao: 'Pendente',
+  dia: '', cidade: '', anoLoa: '', valor: '', observacoes: '', processoSei: '', presentes: [], anexos: [],
+  captacaoId: '',
 };
 
 function entregaParaForm(e) {
+  const situacao = e.situacao || 'Pendente';
   return {
     prefixo: e.prefixo || '', objeto: e.objeto || '', parlamentarNome: e.parlamentar_nome || '', parlamentarKey: e.parlamentar_key || '',
-    quartelId: e.quartel_id || '', situacao: e.situacao || 'Pronta',
-    dataChegada: e.data_chegada || '', dataCerimonia: e.data_cerimonia || '', localCerimonia: e.local_cerimonia || '',
-    anoLoa: e.ano_loa || '', valor: e.valor || '', observacoes: e.observacoes || '',
-    representanteTipo: e.representante_tipo || '', representanteRef: e.representante_ref || '', representanteNome: e.representante_nome || '',
-    comandantePresente: e.comandante_presente || false, comandanteNome: e.comandante_nome || '', participantes: e.participantes || '',
-    anexos: e.anexos || [], captacaoId: e.captacao_id ? String(e.captacao_id) : '', destinacaoLoaId: e.destinacao_loa_id ? String(e.destinacao_loa_id) : '',
+    quartelId: e.quartel_id || '', situacao,
+    dia: (situacao === 'Realizada' ? e.data_cerimonia : e.data_chegada) || '',
+    cidade: e.local_cerimonia || '', anoLoa: e.ano_loa || '', valor: e.valor || '', observacoes: e.observacoes || '',
+    processoSei: e.processo_sei || '', presentes: pessoasPresentes(e), anexos: e.anexos || [],
+    captacaoId: e.captacao_id ? String(e.captacao_id) : '',
   };
 }
 
 function formParaLinha(f) {
-  return {
+  const linha = {
     prefixo: f.prefixo.trim(),
     objeto: f.objeto.trim(),
     parlamentar_key: f.parlamentarKey,
     parlamentar_nome: f.parlamentarNome,
-    quartel_id: f.quartelId,
+    quartel_id: f.quartelId || null,
     situacao: f.situacao,
-    data_chegada: f.dataChegada || null,
-    data_cerimonia: f.dataCerimonia || null,
-    local_cerimonia: f.localCerimonia,
+    local_cerimonia: f.cidade,
     ano_loa: f.anoLoa ? Number(f.anoLoa) : null,
     valor: f.valor ? Number(f.valor) : 0,
     observacoes: f.observacoes,
-    representante_tipo: f.representanteTipo,
-    representante_ref: f.representanteRef,
-    representante_nome: f.representanteNome,
-    comandante_presente: f.comandantePresente,
-    comandante_nome: f.comandanteNome,
-    participantes: f.participantes,
+    processo_sei: f.processoSei.trim(),
+    presentes: f.presentes,
     anexos: f.anexos,
     captacao_id: f.captacaoId || null,
-    destinacao_loa_id: f.destinacaoLoaId || null,
   };
+  if (f.situacao === 'Realizada') linha.data_cerimonia = f.dia || null;
+  else if (f.situacao === 'Planejada') linha.data_chegada = f.dia || null;
+  return linha;
 }
 
-function EntregaForm({ valores, onChange, parlamentares, quarteis, assessores, stakeholders, captacoes, destinacoesLoa, quartelFixoId, onCancelar, onSalvar }) {
+function EditorPresentes({ lista, onChange }) {
+  function add() { onChange([...lista, { nome: '', funcao: '' }]); }
+  function set(i, campo, valor) { onChange(lista.map((p, idx) => (idx === i ? { ...p, [campo]: valor } : p))); }
+  function remover(i) { onChange(lista.filter((_, idx) => idx !== i)); }
+  return (
+    <div className="flex flex-col gap-2">
+      {lista.map((p, i) => (
+        <div key={i} className="flex gap-2">
+          <input className={inputClass} value={p.nome} onChange={(e) => set(i, 'nome', e.target.value)} placeholder="Nome" />
+          <input className={inputClass} value={p.funcao} onChange={(e) => set(i, 'funcao', e.target.value)} placeholder="Função (ex: comandante, parlamentar...)" />
+          <button type="button" onClick={() => remover(i)} className="shrink-0 text-slate-400 hover:text-red-600"><LuX className="h-4 w-4" /></button>
+        </div>
+      ))}
+      <button type="button" onClick={add} className={`self-start flex items-center gap-1 ${btnGhost}`}><LuPlus className="h-3 w-3" /> Adicionar pessoa</button>
+    </div>
+  );
+}
+
+function EntregaForm({ valores, onChange, parlamentares, quarteis, captacoes, quartelFixoId, onCancelar, onSalvar }) {
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState(null);
   const [parlamentarManual, setParlamentarManual] = useState(!valores.parlamentarKey && !!valores.parlamentarNome);
@@ -104,30 +119,19 @@ function EntregaForm({ valores, onChange, parlamentares, quarteis, assessores, s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [valores.anoLoa, valores.parlamentarNome]);
 
-  const representantesPossiveis = useMemo(() => {
-    if (!valores.parlamentarKey) return [];
-    const doAssessor = assessores.filter((a) => a.parlamentar_key === valores.parlamentarKey).map((a) => ({ ref: `assessor:${a.id}`, nome: a.nome }));
-    const doStakeholder = stakeholders.filter((s) => s.parlamentares_keys?.includes(valores.parlamentarKey)).map((s) => ({ ref: `stakeholder:${s.id}`, nome: s.nome }));
-    return [...doAssessor, ...doStakeholder];
-  }, [valores.parlamentarKey, assessores, stakeholders]);
-
   const captacoesPossiveis = useMemo(
     () => (valores.parlamentarKey ? captacoes.filter((c) => c.parlamentarKey === valores.parlamentarKey) : []),
     [valores.parlamentarKey, captacoes]
   );
-  const destinacoesPossiveis = useMemo(
-    () => (valores.parlamentarKey ? destinacoesLoa.filter((d) => d.parlamentar_key === valores.parlamentarKey) : []),
-    [valores.parlamentarKey, destinacoesLoa]
-  );
 
   async function salvar() {
     setErro(null);
-    if (!valores.objeto.trim() || !valores.prefixo.trim() || !(valores.parlamentarKey || valores.parlamentarNome.trim()) || !valores.quartelId || !valores.situacao) {
-      setErro('Preencha objeto, prefixo, parlamentar, unidade e situação.');
+    if (!valores.objeto.trim() || !(valores.parlamentarKey || valores.parlamentarNome.trim()) || !valores.situacao) {
+      setErro('Preencha objeto, parlamentar e situação.');
       return;
     }
-    if (valores.situacao === 'Entregue em cerimônia' && !valores.dataCerimonia) {
-      setErro('Informe a data da cerimônia.');
+    if (valores.situacao === 'Realizada' && !valores.dia) {
+      setErro('Informe o dia da entrega.');
       return;
     }
     setSalvando(true);
@@ -144,12 +148,12 @@ function EntregaForm({ valores, onChange, parlamentares, quarteis, assessores, s
     <div className="mt-3 grid grid-cols-1 gap-3 rounded-xl border border-slate-100 p-3 dark:border-slate-800 sm:grid-cols-2">
       <div>
         <p className={labelClass}>Objeto *</p>
-        <input className={inputClass} list="objetos-comuns" value={valores.objeto} onChange={(e) => onChange('objeto', e.target.value)} placeholder="Ex: UR, ABTS, ASA..." />
+        <input className={inputClass} list="objetos-comuns" value={valores.objeto} onChange={(e) => onChange('objeto', e.target.value)} placeholder="Ex: viatura, UR, ABTS..." />
         <datalist id="objetos-comuns">{OBJETOS_COMUNS.map((o) => <option key={o} value={o} />)}</datalist>
       </div>
       <div>
-        <p className={labelClass}>Prefixo / identificação *</p>
-        <input className={inputClass} value={valores.prefixo} onChange={(e) => onChange('prefixo', e.target.value)} placeholder="Ex: ASA-303" />
+        <p className={labelClass}>Prefixo / identificação</p>
+        <input className={inputClass} value={valores.prefixo} onChange={(e) => onChange('prefixo', e.target.value)} placeholder="Ex: ASA-303 (opcional)" />
       </div>
       <div className="sm:col-span-2">
         <p className={labelClass}>Parlamentar *</p>
@@ -169,11 +173,19 @@ function EntregaForm({ valores, onChange, parlamentares, quarteis, assessores, s
         )}
       </div>
       <div>
-        <p className={labelClass}>Unidade (o município vem junto) *</p>
+        <p className={labelClass}>Quartel</p>
         <select className={inputClass} value={valores.quartelId} onChange={(e) => onChange('quartelId', e.target.value)} disabled={!!quartelFixoId}>
-          <option value="">Selecione...</option>
+          <option value="">Nenhum</option>
           {quarteis.map((q) => <option key={q.id} value={q.id}>{q.nome} — {q.municipio}</option>)}
         </select>
+      </div>
+      <div>
+        <p className={labelClass}>Cidade</p>
+        <input className={inputClass} value={valores.cidade} onChange={(e) => onChange('cidade', e.target.value)} placeholder="Vem do quartel, mas pode editar" />
+      </div>
+      <div>
+        <p className={labelClass}>Ano da LOA</p>
+        <input type="number" className={inputClass} value={valores.anoLoa} onChange={(e) => onChange('anoLoa', e.target.value)} placeholder="2027" />
       </div>
       <div>
         <p className={labelClass}>Situação *</p>
@@ -181,25 +193,19 @@ function EntregaForm({ valores, onChange, parlamentares, quarteis, assessores, s
           {SITUACOES_ENTREGA.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
       </div>
-      <div>
-        <p className={labelClass}>Ano da LOA</p>
-        <input type="number" className={inputClass} value={valores.anoLoa} onChange={(e) => onChange('anoLoa', e.target.value)} placeholder="2027" />
-      </div>
-      <div>
-        <p className={labelClass}>Data de chegada na unidade</p>
-        <input type="date" className={inputClass} value={valores.dataChegada} onChange={(e) => onChange('dataChegada', e.target.value)} />
-      </div>
-      <div>
-        <p className={labelClass}>Data da cerimônia {valores.situacao === 'Entregue em cerimônia' && '*'}</p>
-        <input type="date" className={inputClass} value={valores.dataCerimonia} onChange={(e) => onChange('dataCerimonia', e.target.value)} />
-      </div>
-      <div>
-        <p className={labelClass}>Local da cerimônia</p>
-        <input className={inputClass} value={valores.localCerimonia} onChange={(e) => onChange('localCerimonia', e.target.value)} />
-      </div>
+      {valores.situacao !== 'Pendente' && (
+        <div>
+          <p className={labelClass}>Dia {valores.situacao === 'Realizada' && '*'}</p>
+          <input type="date" className={inputClass} value={valores.dia} onChange={(e) => onChange('dia', e.target.value)} />
+        </div>
+      )}
       <div>
         <p className={labelClass}>Valor</p>
         <input type="number" className={inputClass} value={valores.valor} onChange={(e) => onChange('valor', e.target.value)} />
+      </div>
+      <div>
+        <p className={labelClass}>Nº do processo SEI</p>
+        <input className={inputClass} value={valores.processoSei} onChange={(e) => onChange('processoSei', e.target.value)} />
       </div>
       {captacoesPossiveis.length > 0 && (
         <div>
@@ -210,52 +216,9 @@ function EntregaForm({ valores, onChange, parlamentares, quarteis, assessores, s
           </select>
         </div>
       )}
-      {destinacoesPossiveis.length > 0 && (
-        <div>
-          <p className={labelClass}>Ligar a uma destinação da LOA</p>
-          <select className={inputClass} value={valores.destinacaoLoaId} onChange={(e) => onChange('destinacaoLoaId', e.target.value)}>
-            <option value="">Nenhuma</option>
-            {destinacoesPossiveis.map((d) => <option key={d.id} value={d.id}>{d.objeto} · {d.municipio} (LOA {d.ano_loa})</option>)}
-          </select>
-        </div>
-      )}
       <div className="sm:col-span-2">
-        <p className={labelClass}>Quem representou o parlamentar</p>
-        <div className="mt-1 flex flex-wrap gap-2">
-          {['parlamentar', 'gabinete', 'ninguem'].map((tipo) => (
-            <button key={tipo} type="button" onClick={() => onChange('representanteTipo', tipo)} className={`rounded-full border px-3 py-1 text-xs font-medium ${valores.representanteTipo === tipo ? 'border-red-400 bg-red-50 text-red-700 dark:border-red-700 dark:bg-red-500/10 dark:text-red-300' : 'border-slate-200 text-slate-500 dark:border-slate-700'}`}>
-              {tipo === 'parlamentar' ? 'O próprio parlamentar' : tipo === 'gabinete' ? 'Representante do gabinete' : 'Ninguém do gabinete'}
-            </button>
-          ))}
-        </div>
-        {valores.representanteTipo === 'gabinete' && (
-          representantesPossiveis.length > 0 ? (
-            <select className={`${inputClass} mt-2`} value={valores.representanteRef} onChange={(e) => {
-              const r = representantesPossiveis.find((x) => x.ref === e.target.value);
-              onChange('representanteRef', e.target.value);
-              onChange('representanteNome', r?.nome || '');
-            }}>
-              <option value="">Selecione...</option>
-              {representantesPossiveis.map((r) => <option key={r.ref} value={r.ref}>{r.nome}</option>)}
-            </select>
-          ) : (
-            <p className="mt-1 text-[11px] text-slate-400">Nenhum assessor/stakeholder cadastrado pra este parlamentar ainda.</p>
-          )
-        )}
-      </div>
-      <div className="flex items-center gap-2 sm:col-span-2">
-        <input type="checkbox" id="comandante-presente" checked={valores.comandantePresente} onChange={(e) => onChange('comandantePresente', e.target.checked)} />
-        <label htmlFor="comandante-presente" className="text-sm text-slate-600 dark:text-slate-300">Comandante da unidade presente</label>
-      </div>
-      {valores.comandantePresente && (
-        <div className="sm:col-span-2">
-          <p className={labelClass}>Nome de quem comandava na data</p>
-          <input className={inputClass} value={valores.comandanteNome} onChange={(e) => onChange('comandanteNome', e.target.value)} placeholder="Ex: Cap Fulano de Tal" />
-        </div>
-      )}
-      <div className="sm:col-span-2">
-        <p className={labelClass}>Outros participantes</p>
-        <input className={inputClass} value={valores.participantes} onChange={(e) => onChange('participantes', e.target.value)} />
+        <p className={labelClass}>Presentes</p>
+        <EditorPresentes lista={valores.presentes} onChange={(p) => onChange('presentes', p)} />
       </div>
       <div className="sm:col-span-2">
         <p className={labelClass}>Foto ou documento</p>
@@ -283,21 +246,18 @@ export default function Entregas() {
   const { loading, entregas, addEntrega, updateEntrega, mudarSituacaoEntrega, removeEntrega } = useEntregas();
   const { parlamentares: todosParlamentares } = useParlamentaresGO();
   const { quarteis } = useQuarteis();
-  const { assessores } = useAssessores();
-  const { stakeholders } = useStakeholders();
   const { captacoes } = useCaptacoes();
-  const { destinacoes } = useDestinacoesLoa();
   const parlamentares = useMemo(() => filtrarParlamentaresPorEsfera(todosParlamentares, esfera), [todosParlamentares, esfera]);
   const nomePorKey = useMemo(() => new Map(parlamentares.map((p) => [`${p.casa}:${p.id}`, p])), [parlamentares]);
 
   const [situacaoFiltro, setSituacaoFiltro] = useState(searchParams.get('situacao') || 'todas');
   const [anoFiltro, setAnoFiltro] = useState('todos');
-  const [busca, setBusca] = useState('');
+  const [busca, setBusca] = useState(searchParams.get('busca') || '');
   const [cadastrando, setCadastrando] = useState(false);
   const [novo, setNovo] = useState(VAZIO);
   const [editandoId, setEditandoId] = useState(null);
   const [edicao, setEdicao] = useState(VAZIO);
-  const [trocaCerimonia, setTrocaCerimonia] = useState(null); // { id, data } — pedindo a data ao marcar "Entregue em cerimônia"
+  const [trocaSituacao, setTrocaSituacao] = useState(null); // { id, alvo, dia, presentes } — pedindo dia/presentes antes de confirmar
 
   const anosDisponiveis = useMemo(() => [...new Set(entregas.map((e) => e.ano_loa).filter(Boolean))].sort((a, b) => b - a), [entregas]);
 
@@ -332,27 +292,36 @@ export default function Entregas() {
   }
 
   async function excluir(e) {
-    if (!confirm(`Remover a entrega "${e.prefixo}"?`)) return;
+    if (!confirm(`Remover a entrega "${e.objeto}"${e.prefixo ? ` (${e.prefixo})` : ''}?`)) return;
     try { await removeEntrega(e.id); } catch (err) { alert(err.message || 'Falha ao excluir.'); }
   }
 
-  async function mudarSituacao(e, s) {
-    if (s === 'Entregue em cerimônia') {
-      setTrocaCerimonia({ id: e.id, data: e.data_cerimonia || new Date().toISOString().slice(0, 10) });
+  async function mudarSituacao(e, alvo) {
+    if (alvo === 'Planejada' && !e.data_chegada) {
+      setTrocaSituacao({ id: e.id, alvo, dia: new Date().toISOString().slice(0, 10), presentes: pessoasPresentes(e) });
       return;
     }
-    await mudarSituacaoEntrega(e.id, s, new Date().toISOString().slice(0, 10));
+    if (alvo === 'Realizada' && (!e.data_cerimonia || pessoasPresentes(e).length === 0)) {
+      setTrocaSituacao({ id: e.id, alvo, dia: e.data_cerimonia || new Date().toISOString().slice(0, 10), presentes: pessoasPresentes(e) });
+      return;
+    }
+    await mudarSituacaoEntrega(e.id, alvo, new Date().toISOString().slice(0, 10));
   }
 
-  async function confirmarCerimonia() {
-    if (!trocaCerimonia.data) return;
-    await updateEntrega(trocaCerimonia.id, { data_cerimonia: trocaCerimonia.data });
-    await mudarSituacaoEntrega(trocaCerimonia.id, 'Entregue em cerimônia', trocaCerimonia.data);
-    setTrocaCerimonia(null);
+  async function confirmarTroca() {
+    const { id, alvo, dia, presentes } = trocaSituacao;
+    if (alvo === 'Realizada' && presentes.length === 0) { alert('Informe ao menos uma pessoa presente.'); return; }
+    if (!dia) { alert('Informe o dia.'); return; }
+    const patch = { presentes };
+    if (alvo === 'Planejada') patch.data_chegada = dia;
+    if (alvo === 'Realizada') patch.data_cerimonia = dia;
+    await updateEntrega(id, patch);
+    await mudarSituacaoEntrega(id, alvo, dia);
+    setTrocaSituacao(null);
   }
 
   if (tipo === null) return null;
-  if (loading) return null;
+  if (loading) return <div className="mx-auto max-w-4xl px-4 py-16 text-center text-sm text-slate-400">Carregando...</div>;
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 pb-24 sm:px-6 lg:px-10 lg:pb-8">
@@ -361,7 +330,7 @@ export default function Entregas() {
           <h1 className="flex items-center gap-2 text-2xl font-semibold text-slate-900 dark:text-white">
             <LuTruck className="h-5 w-5 text-red-500" /> Entregas
           </h1>
-          <p className="mt-1 text-sm text-slate-400">Quando o bem chega de fato na unidade — separado da captação, não muda etapa nem soma no Dashboard de captação.</p>
+          <p className="mt-1 text-sm text-slate-400">Quando o bem (viatura, obra ou equipamento) chega de fato na unidade — separado da captação, não muda etapa nem soma no Dashboard de captação.</p>
         </div>
         <button type="button" onClick={() => setCadastrando((v) => !v)} className={btnPrimary}>
           <LuPlus className="mr-1 inline h-4 w-4" /> Cadastrar
@@ -375,10 +344,7 @@ export default function Entregas() {
             onChange={campoDe(setNovo)}
             parlamentares={parlamentares}
             quarteis={quarteis}
-            assessores={assessores}
-            stakeholders={stakeholders}
             captacoes={captacoes}
-            destinacoesLoa={destinacoes}
             quartelFixoId={tipo === 'militar' ? quartelDoMilitar : null}
             onCancelar={() => { setCadastrando(false); setNovo(VAZIO); }}
             onSalvar={salvarNova}
@@ -406,7 +372,11 @@ export default function Entregas() {
           filtradas.map((e) => {
             const p = nomePorKey.get(e.parlamentar_key);
             const q = quarteis.find((x) => x.id === e.quartel_id);
-            const destacar = e.situacao === 'No quartel de destino';
+            const destacar = e.situacao === 'Planejada';
+            const captacaoLigada = e.captacao_id ? captacoes.find((c) => c.id === e.captacao_id) : null;
+            const linkDestinacao = captacaoLigada
+              ? (p ? `/${esfera}/parlamentares/${p.casa}/${p.id}?destinacao=cap-${captacaoLigada.id}` : `/${esfera}/destinacoes?busca=${encodeURIComponent(captacaoLigada.objeto)}`)
+              : null;
             if (editandoId === e.id) {
               return (
                 <div key={e.id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -415,10 +385,7 @@ export default function Entregas() {
                     onChange={campoDe(setEdicao)}
                     parlamentares={parlamentares}
                     quarteis={quarteis}
-                    assessores={assessores}
-                    stakeholders={stakeholders}
                     captacoes={captacoes}
-                    destinacoesLoa={destinacoes}
                     quartelFixoId={tipo === 'militar' ? quartelDoMilitar : null}
                     onCancelar={() => setEditandoId(null)}
                     onSalvar={salvarEdicao}
@@ -426,25 +393,45 @@ export default function Entregas() {
                 </div>
               );
             }
+            const presentes = pessoasPresentes(e);
             return (
               <div key={e.id} className={`rounded-xl border p-4 shadow-sm dark:bg-slate-900 ${destacar ? 'border-amber-300 bg-amber-50/40 dark:border-amber-800 dark:bg-amber-500/5' : 'border-slate-200 bg-white dark:border-slate-800'}`}>
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{e.objeto} <span className="font-normal text-slate-400">· {e.prefixo}</span></p>
-                    <p className="mt-0.5 text-xs text-slate-500">{p?.nome || e.parlamentar_nome} · {q ? `${q.nome} — ${q.municipio}` : '—'}{e.valor ? ` · ${fmtR(e.valor)}` : ''}</p>
+                    <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{e.objeto}{e.prefixo ? <span className="font-normal text-slate-400"> · {e.prefixo}</span> : null}</p>
+                    <p className="mt-0.5 text-xs text-slate-500">{p?.nome || e.parlamentar_nome} · {q ? `${q.nome} — ${q.municipio}` : (e.local_cerimonia || '—')}{e.valor ? ` · ${fmtR(e.valor)}` : ''}</p>
                   </div>
                   <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium ${corSituacao(e.situacao)}`}>{e.situacao}</span>
                 </div>
-                {e.data_cerimonia && <p className="mt-1 text-xs text-slate-400">Cerimônia em {new Date(`${e.data_cerimonia}T00:00:00`).toLocaleDateString('pt-BR')}{e.local_cerimonia ? ` — ${e.local_cerimonia}` : ''}</p>}
-                {e.representante_nome && <p className="mt-0.5 text-xs text-slate-400">Representado por: {e.representante_nome}</p>}
-                {e.comandante_presente && e.comandante_nome && <p className="mt-0.5 text-xs text-slate-400">Comandante presente: {e.comandante_nome}</p>}
-                {e.observacoes && <p className="mt-1 text-xs text-slate-500">{e.observacoes}</p>}
-                {trocaCerimonia?.id === e.id ? (
-                  <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-2 dark:bg-slate-800/60">
-                    <span className="text-xs text-slate-600 dark:text-slate-300">Data da cerimônia:</span>
-                    <input type="date" className={inputClass + ' max-w-[160px]'} value={trocaCerimonia.data} onChange={(ev) => setTrocaCerimonia((p) => ({ ...p, data: ev.target.value }))} />
-                    <button type="button" onClick={confirmarCerimonia} className={btnPrimary}>Confirmar</button>
-                    <button type="button" onClick={() => setTrocaCerimonia(null)} className="text-xs font-medium text-slate-400 hover:text-slate-600">Cancelar</button>
+                {e.situacao === 'Realizada' && e.data_cerimonia && <p className="mt-1 text-xs text-slate-400">Realizada em {new Date(`${e.data_cerimonia}T00:00:00`).toLocaleDateString('pt-BR')}</p>}
+                {e.situacao === 'Realizada' && !e.data_cerimonia && <p className="mt-1 text-xs text-slate-400">Realizada — sem data informada (complete em "Editar").</p>}
+                {e.situacao === 'Planejada' && e.data_chegada && <p className="mt-1 text-xs text-slate-400">Planejada para {new Date(`${e.data_chegada}T00:00:00`).toLocaleDateString('pt-BR')}</p>}
+                {presentes.length > 0 && <p className="mt-0.5 text-xs text-slate-400">Presentes: {presentes.map((pp) => pp.funcao ? `${pp.nome} (${pp.funcao})` : pp.nome).join(', ')}</p>}
+                <SeiBadge processoSei={e.processo_sei} />
+                {e.observacoes && (
+                  e.situacao === 'Pendente' ? (
+                    <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">{e.observacoes}</p>
+                  ) : (
+                    <p className="mt-1 text-xs text-slate-500">{e.observacoes}</p>
+                  )
+                )}
+                {linkDestinacao && <Link to={linkDestinacao} className="mt-1 inline-block text-xs font-medium text-red-600 hover:underline">Ver destinação →</Link>}
+                {trocaSituacao?.id === e.id ? (
+                  <div className="mt-2 flex flex-col gap-2 rounded-lg bg-slate-50 p-2 dark:bg-slate-800/60">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs text-slate-600 dark:text-slate-300">Dia:</span>
+                      <input type="date" className={inputClass + ' max-w-[160px]'} value={trocaSituacao.dia} onChange={(ev) => setTrocaSituacao((p) => ({ ...p, dia: ev.target.value }))} />
+                    </div>
+                    {trocaSituacao.alvo === 'Realizada' && (
+                      <div>
+                        <p className="text-xs text-slate-600 dark:text-slate-300">Presentes:</p>
+                        <EditorPresentes lista={trocaSituacao.presentes} onChange={(lista) => setTrocaSituacao((p) => ({ ...p, presentes: lista }))} />
+                      </div>
+                    )}
+                    <div className="flex gap-2">
+                      <button type="button" onClick={confirmarTroca} className={btnPrimary}>Confirmar</button>
+                      <button type="button" onClick={() => setTrocaSituacao(null)} className="text-xs font-medium text-slate-400 hover:text-slate-600">Cancelar</button>
+                    </div>
                   </div>
                 ) : (
                   <div className="mt-2 flex flex-wrap items-center gap-2">
