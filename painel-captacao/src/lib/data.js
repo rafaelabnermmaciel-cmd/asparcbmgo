@@ -248,12 +248,20 @@ export function useAssessores() {
 // propósito: cadastrar/mudar uma entrega nunca muda etapa nem soma nos totais do Dashboard.
 export const SITUACOES_ENTREGA = ['Pendente', 'Planejada', 'Realizada'];
 
-// Junta num só jeito de mostrar (lista de {nome, funcao}) tanto o campo novo "presentes"
-// (cadastro atual, sempre estruturado) quanto os campos antigos representante/comandante/
-// participantes (entregas cadastradas antes dessa mudança) — sem perder nenhum dado já
-// gravado. Quando representante_tipo é "parlamentar", o próprio parlamentar conta como presente.
+// Junta num só jeito de mostrar (lista de {nome, funcao}) a lista estruturada nova — gravada
+// como JSON dentro da própria coluna "participantes" que já existia, sem precisar de nenhuma
+// coluna nova no banco — com os campos antigos representante/comandante/participantes em
+// texto solto (entregas cadastradas antes dessa mudança), sem perder nenhum dado já gravado.
+// Quando representante_tipo é "parlamentar", o próprio parlamentar conta como presente.
 export function pessoasPresentes(e) {
-  if (e.presentes?.length) return e.presentes;
+  if (e.participantes) {
+    try {
+      const lista = JSON.parse(e.participantes);
+      if (Array.isArray(lista)) return lista;
+    } catch {
+      // não é JSON — é o texto livre de antes, cai pro formato legado abaixo.
+    }
+  }
   const lista = [];
   if (e.representante_tipo === 'parlamentar' && e.parlamentar_nome) {
     lista.push({ nome: e.parlamentar_nome, funcao: 'Parlamentar' });

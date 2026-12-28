@@ -598,13 +598,12 @@ create table if not exists entregas (
 alter table entregas drop constraint if exists entregas_prefixo_chave_unica;
 create unique index if not exists entregas_prefixo_chave_unica on entregas (prefixo) where prefixo <> '';
 
--- Processo SEI (mesmo campo que já existe em captações) e "presentes" — lista estruturada de
--- quem esteve na entrega ([{ nome, funcao }, ...]), substituindo o antigo trio solto
--- representante/comandante/participantes no cadastro novo (as colunas antigas continuam
--- existindo, só pra não perder o que já estava gravado — ver Entregas.jsx, que junta as duas
--- fontes na hora de mostrar).
+-- Processo SEI (mesmo campo que já existe em captações). A lista de "presentes" (nome+função)
+-- do cadastro novo vai como JSON dentro da própria coluna "participantes" que já existia —
+-- de propósito, pra não precisar de coluna nova — ver pessoasPresentes() em lib/data.js, que
+-- lê tanto esse JSON novo quanto o texto livre antigo (e o representante/comandante de antes),
+-- sem perder nenhum dado já gravado.
 alter table entregas add column if not exists processo_sei text not null default '';
-alter table entregas add column if not exists presentes jsonb not null default '[]'::jsonb;
 
 -- Situação da entrega virou 3 passos simples (Pendente → Planejada → Realizada), no lugar dos
 -- nomes antigos ("Pronta", "No quartel de destino", "Entregue em cerimônia", "Cerimônia

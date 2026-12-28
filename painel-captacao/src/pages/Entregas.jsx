@@ -52,7 +52,9 @@ function formParaLinha(f) {
     valor: f.valor ? Number(f.valor) : 0,
     observacoes: f.observacoes,
     processo_sei: f.processoSei.trim(),
-    presentes: f.presentes,
+    // Lista de presentes (nome+função) vai como JSON dentro da própria coluna "participantes"
+    // que já existia — não precisa de coluna nova no banco (ver pessoasPresentes em lib/data.js).
+    participantes: JSON.stringify(f.presentes.filter((p) => p.nome.trim())),
     anexos: f.anexos,
     captacao_id: f.captacaoId || null,
   };
@@ -312,7 +314,7 @@ export default function Entregas() {
     const { id, alvo, dia, presentes } = trocaSituacao;
     if (alvo === 'Realizada' && presentes.length === 0) { alert('Informe ao menos uma pessoa presente.'); return; }
     if (!dia) { alert('Informe o dia.'); return; }
-    const patch = { presentes };
+    const patch = { participantes: JSON.stringify(presentes.filter((p) => p.nome.trim())) };
     if (alvo === 'Planejada') patch.data_chegada = dia;
     if (alvo === 'Realizada') patch.data_cerimonia = dia;
     await updateEntrega(id, patch);
