@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { LuPencil, LuTrash2, LuSmartphone, LuTruck } from 'react-icons/lu';
+import { Link, useNavigate } from 'react-router-dom';
+import { LuPencil, LuTrash2, LuSmartphone, LuTruck, LuClock } from 'react-icons/lu';
 import { nomesCompromisso, captacoesDoCompromisso, instanteFimDoCompromisso, TIPOS_ANDAMENTO } from '../lib/data.js';
 import { inputClass, labelClass, btnPrimary, btnGhost, btnDanger } from './CaptacaoForm.jsx';
 import { ModalCompromisso, formDeCompromisso, paraCampoData } from './AgendaForm.jsx';
@@ -12,6 +12,7 @@ import { mostrarToast } from './Toast.jsx';
 // item 4 do pedido original).
 export function corTipoAgenda(c) {
   if (c.origem === 'entrega') return 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300';
+  if (c.origem === 'andamento') return 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300';
   if (c.importante) return 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300';
   return 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300';
 }
@@ -65,14 +66,26 @@ export default function CompromissoCard({
   addEvento,
   abertoInicial = false,
 }) {
+  const navigate = useNavigate();
   const [aberto, setAberto] = useState(abertoInicial);
   const [editando, setEditando] = useState(false);
   const [confirmarExcluir, setConfirmarExcluir] = useState(false);
 
   const ehEntrega = c.origem === 'entrega';
+  const ehAndamento = c.origem === 'andamento';
   const nomes = nomesCompromisso(c, parlamentares);
   const destinacoesLigadas = captacoesDoCompromisso(c, captacoes);
   const jaPassou = instanteFimDoCompromisso(c) < Date.now();
+
+  // Andamento com uma destinação só abre direto a ficha (ver item 8 do complemento) — editar e
+  // excluir continuam só na linha do tempo da destinação, nunca pela Agenda.
+  function aoClicarTitulo() {
+    if (ehAndamento && destinacoesLigadas.length === 1) {
+      navigate(linkDestinacao(destinacoesLigadas[0], parlamentares, esfera));
+      return;
+    }
+    setAberto((v) => !v);
+  }
 
   async function excluir() {
     try {
@@ -92,9 +105,10 @@ export default function CompromissoCard({
   return (
     <div className="rounded-xl border border-slate-100 dark:border-slate-800">
       <div className="flex w-full flex-wrap items-start justify-between gap-2 p-3">
-        <div className="min-w-0 flex-1 cursor-pointer" onClick={() => setAberto((v) => !v)}>
+        <div className="min-w-0 flex-1 cursor-pointer" onClick={aoClicarTitulo}>
           <p className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-slate-800 dark:text-slate-100">
             {ehEntrega && <LuTruck className="h-3.5 w-3.5 shrink-0 text-amber-500" />}
+            {ehAndamento && <LuClock className="h-3.5 w-3.5 shrink-0 text-blue-500" />}
             {c.titulo}
             <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${corTipoAgenda(c)}`}>{c.tipo || (ehEntrega ? 'Entrega' : 'Compromisso')}</span>
           </p>
@@ -142,6 +156,7 @@ export default function CompromissoCard({
                   ) : nomes.join(', ')}
                 </p>
               )}
+              {ehAndamento && c.orgao && <p className="text-xs text-slate-500">Órgão: {c.orgao}</p>}
               {destinacoesLigadas.length > 0 && (
                 <div className="mt-1.5 flex flex-col gap-1">
                   <p className={labelClass}>Destinações ligadas</p>
@@ -154,7 +169,8 @@ export default function CompromissoCard({
               )}
               {c.tema && <p className="mt-1.5 text-xs text-slate-500">Tema: {c.tema}</p>}
               {c.convidados && <p className="mt-1 text-xs text-slate-500">Convidados: {c.convidados}</p>}
-              {c.observacoes && <p className="mt-1 text-xs text-slate-500">{c.observacoes}</p>}
+              {/* Texto do andamento, sem cortar (ver item 2 do complemento da Agenda). */}
+              {c.observacoes && <p className="mt-1 whitespace-pre-line break-words text-xs text-slate-500">{ehAndamento ? `Andamento: ${c.observacoes}` : c.observacoes}</p>}
               {(c.comissao || c.proposicao) && (
                 <p className="mt-1 text-xs text-slate-400">{[c.comissao, c.proposicao].filter(Boolean).join(' · ')}</p>
               )}
@@ -164,31 +180,35 @@ export default function CompromissoCard({
                 </Link>
               )}
 
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <button type="button" onClick={baixarItemIcs} className={btnGhost}>
-                  <span className="flex items-center gap-1"><LuSmartphone className="h-3 w-3" /> Adicionar ao celular</span>
-                </button>
-                {!ehEntrega && (
-                  <>
-                    <button type="button" onClick={() => setEditando(true)} className={btnGhost}>
-                      <span className="flex items-center gap-1"><LuPencil className="h-3 w-3" /> Editar</span>
-                    </button>
-                    {confirmarExcluir ? (
-                      <span className="flex items-center gap-1.5 text-xs">
-                        Excluir mesmo?
-                        <button type="button" onClick={excluir} className={btnDanger}>Sim, excluir</button>
-                        <button type="button" onClick={() => setConfirmarExcluir(false)} className={btnGhost}>Cancelar</button>
-                      </span>
-                    ) : (
-                      <button type="button" onClick={() => setConfirmarExcluir(true)} className={btnDanger}>
-                        <span className="flex items-center gap-1"><LuTrash2 className="h-3 w-3" /> Excluir</span>
+              {/* Andamento: só leitura por aqui — editar/excluir continuam na linha do tempo da
+                  própria destinação (ver item 8 do complemento). */}
+              {!ehAndamento && (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <button type="button" onClick={baixarItemIcs} className={btnGhost}>
+                    <span className="flex items-center gap-1"><LuSmartphone className="h-3 w-3" /> Adicionar ao celular</span>
+                  </button>
+                  {!ehEntrega && (
+                    <>
+                      <button type="button" onClick={() => setEditando(true)} className={btnGhost}>
+                        <span className="flex items-center gap-1"><LuPencil className="h-3 w-3" /> Editar</span>
                       </button>
-                    )}
-                  </>
-                )}
-              </div>
+                      {confirmarExcluir ? (
+                        <span className="flex items-center gap-1.5 text-xs">
+                          Excluir mesmo?
+                          <button type="button" onClick={excluir} className={btnDanger}>Sim, excluir</button>
+                          <button type="button" onClick={() => setConfirmarExcluir(false)} className={btnGhost}>Cancelar</button>
+                        </span>
+                      ) : (
+                        <button type="button" onClick={() => setConfirmarExcluir(true)} className={btnDanger}>
+                          <span className="flex items-center gap-1"><LuTrash2 className="h-3 w-3" /> Excluir</span>
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
 
-              {!ehEntrega && jaPassou && destinacoesLigadas.length > 0 && (
+              {!ehEntrega && !ehAndamento && jaPassou && destinacoesLigadas.length > 0 && (
                 <RegistrarNaLinhaDoTempo compromisso={c} captacoesLigadas={destinacoesLigadas} addEvento={addEvento} />
               )}
             </>
