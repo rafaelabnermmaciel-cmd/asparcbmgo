@@ -246,15 +246,15 @@ export default function Agenda() {
         <div className="flex items-center justify-between gap-2 sm:hidden">
           <h1 className="text-xl font-semibold text-slate-900 dark:text-white">Agenda</h1>
           <div className="flex items-center gap-1">
-            <button type="button" onClick={() => setBuscaMobileAberta((v) => !v)} className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
+            <button type="button" onClick={() => setBuscaMobileAberta((v) => !v)} className="flex h-11 w-11 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
               <LuSearch className="h-5 w-5" />
             </button>
-            <button type="button" onClick={() => setFiltroMobileAberto(true)} className="relative flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
+            <button type="button" onClick={() => setFiltroMobileAberto(true)} className="relative flex h-11 w-11 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
               <LuFilter className="h-5 w-5" />
               {filtroAtivo && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-600" />}
             </button>
-            <button type="button" onClick={() => abrirNovo()} className="flex h-11 w-11 items-center justify-center rounded-lg bg-red-600 text-white">
-              <LuPlus className="h-5 w-5" />
+            <button type="button" onClick={() => abrirNovo()} className="flex h-11 items-center justify-center gap-1 rounded-full bg-red-600 px-4 text-sm font-medium text-white">
+              <LuPlus className="h-4 w-4" /> Novo
             </button>
           </div>
         </div>
@@ -403,13 +403,13 @@ export default function Agenda() {
 
 function SeletorVisao({ view, setView, largura = 'w-auto' }) {
   return (
-    <div className={`flex ${largura} rounded-lg border border-slate-200 p-0.5 dark:border-slate-800`}>
+    <div className={`flex ${largura} rounded-full border border-slate-200 p-0.5 dark:border-slate-800`}>
       {[['mes', 'Mês'], ['semana', 'Semana'], ['lista', 'Lista']].map(([v, label]) => (
         <button
           key={v}
           type="button"
           onClick={() => setView(v)}
-          className={`min-h-[40px] flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition ${view === v ? 'bg-red-600 text-white' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white'}`}
+          className={`min-h-[40px] flex-1 rounded-full px-3 py-1.5 text-xs font-medium transition ${view === v ? 'bg-red-600 text-white' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white'}`}
         >
           {label}
         </button>
@@ -455,19 +455,25 @@ function VisaoMes({ refMes, setRefMes, compromissos, parlamentares, onClicarDia,
     onMudarMes?.(h);
   }
 
+  // "Hoje" só aparece fora do mês atual (ver item 18 do complemento) — dentro dele é óbvio.
+  const estaNoMesAtual = refMes.getFullYear() === hojeMeiaNoite().getFullYear() && refMes.getMonth() === hojeMeiaNoite().getMonth();
+
   return (
     <div>
-      <div className="flex items-center gap-2">
-        <button type="button" onClick={irParaHoje} className={`${btnGhost} min-h-[40px]`}>Hoje</button>
-        <button type="button" onClick={() => mudarMes(-1)} className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-300"><LuChevronLeft className="h-4 w-4" /></button>
-        <button type="button" onClick={() => mudarMes(1)} className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-300"><LuChevronRight className="h-4 w-4" /></button>
-        <p className="text-base font-semibold text-slate-800 dark:text-slate-100 sm:text-lg">{MESES[refMes.getMonth()]} de {refMes.getFullYear()}</p>
+      <div className="flex items-center justify-center gap-2 sm:gap-3">
+        <button type="button" onClick={() => mudarMes(-1)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 text-slate-500 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-300"><LuChevronLeft className="h-4 w-4" /></button>
+        <p className="min-w-0 flex-1 text-center text-base font-semibold text-slate-800 dark:text-slate-100 sm:flex-none sm:text-lg">{MESES[refMes.getMonth()]} de {refMes.getFullYear()}</p>
+        <button type="button" onClick={() => mudarMes(1)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 text-slate-500 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-300"><LuChevronRight className="h-4 w-4" /></button>
+        {!estaNoMesAtual && (
+          <button type="button" onClick={irParaHoje} className={`${btnGhost} min-h-[40px] shrink-0 rounded-full`}>Hoje</button>
+        )}
       </div>
 
-      {/* Celular: calendário compacto, só número + pontinhos (ver item 12) */}
+      {/* Celular: cartão arredondado, sem linha de grade nem fundo cinza — só número + pontinhos
+          de 5px (ver item 16 do complemento). */}
       <div className="mt-3 sm:hidden">
-        <div className="grid grid-cols-7 gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200 dark:border-slate-800 dark:bg-slate-800">
-          {DIAS_SEMANA.map((d) => <div key={d} className="bg-slate-50 py-1.5 text-center text-[10px] font-medium text-slate-400 dark:bg-slate-900">{d}</div>)}
+        <div className="grid grid-cols-7 gap-1 overflow-hidden rounded-2xl border border-slate-200 p-1.5 dark:border-slate-800">
+          {DIAS_SEMANA.map((d) => <div key={d} className="py-1 text-center text-[10px] font-medium text-slate-400">{d}</div>)}
           {grade.map((d) => {
             const chave = chaveDiaLocal(d);
             const lista = porDia.get(chave) || [];
@@ -479,11 +485,13 @@ function VisaoMes({ refMes, setRefMes, compromissos, parlamentares, onClicarDia,
                 key={chave}
                 type="button"
                 onClick={() => onClicarDia(chave)}
-                className={`flex min-h-[44px] flex-col items-center justify-center gap-1 bg-white py-1.5 dark:bg-slate-950 ${foraDoMes ? 'opacity-30' : ''} ${ehSelecionado ? 'ring-2 ring-inset ring-red-500' : ''}`}
+                className="flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-xl py-1.5"
               >
-                <span className={`flex h-5 w-5 items-center justify-center rounded-full text-xs font-medium ${ehHoje ? 'bg-red-600 text-white' : 'text-slate-700 dark:text-slate-200'}`}>{d.getDate()}</span>
+                <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium ${
+                  ehHoje ? 'bg-red-600 text-white' : ehSelecionado ? 'border-2 border-red-500 text-red-600 dark:text-red-400' : foraDoMes ? 'text-slate-300 dark:text-slate-600' : 'text-slate-700 dark:text-slate-200'
+                }`}>{d.getDate()}</span>
                 <span className="flex h-1.5 items-center gap-0.5">
-                  {lista.slice(0, 3).map((c, i) => <span key={i} className={`h-[5px] w-[5px] rounded-full ${c.origem === 'entrega' ? 'bg-amber-500' : c.origem === 'andamento' ? 'bg-blue-500' : c.importante ? 'bg-red-500' : 'bg-indigo-500'}`} />)}
+                  {lista.slice(0, 3).map((c, i) => <span key={i} className={`h-[5px] w-[5px] rounded-full ${foraDoMes ? 'opacity-30' : ''} ${c.origem === 'entrega' ? 'bg-amber-500' : c.origem === 'andamento' ? 'bg-blue-500' : c.importante ? 'bg-red-500' : 'bg-indigo-500'}`} />)}
                 </span>
               </button>
             );
@@ -492,7 +500,7 @@ function VisaoMes({ refMes, setRefMes, compromissos, parlamentares, onClicarDia,
       </div>
 
       {/* Computador: grade contínua, linhas finas, células altas (ver item 7) */}
-      <div className="mt-3 hidden overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800 sm:block">
+      <div className="mt-3 hidden overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 sm:block">
         <div className="grid grid-cols-7 border-b border-slate-200 dark:border-slate-800">
           {DIAS_SEMANA.map((d) => <div key={d} className="py-2 text-center text-xs font-medium text-slate-400">{d}</div>)}
         </div>

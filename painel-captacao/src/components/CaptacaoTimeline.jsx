@@ -183,7 +183,23 @@ export function MudarEtapaBotao({ captacao, onMudarStatus, addEvento, compact, c
     }
   }
 
-  const btnGhostClaro = 'rounded-lg border border-blue-300/60 px-3 py-1.5 text-xs font-medium text-blue-100 transition hover:border-cyan-300 hover:text-cyan-300';
+  const btnGhostClaro = 'rounded-full border border-blue-300/60 px-3 py-1.5 text-xs font-medium text-blue-100 transition hover:border-cyan-300 hover:text-cyan-300';
+  const opcoesEtapa = [...ETAPAS_CAPTACAO.map((e) => e.valor), ETAPA_ARQUIVADO].filter((v) => v !== captacao.status);
+  const popoverAberto = compact && trocaEtapa && !trocaEtapa.etapa;
+
+  function botaoContingenciado(className) {
+    if (!onAlternarContingenciado) return null;
+    return (
+      <button
+        type="button"
+        onClick={() => { onAlternarContingenciado(); setTrocaEtapa(null); }}
+        className={className}
+      >
+        {captacao.contingenciado ? 'Desmarcar contingenciado' : 'Marcar contingenciado'}
+      </button>
+    );
+  }
+
   return (
     <div className={compact ? '' : `mt-3 rounded-xl border p-3 ${claro ? 'border-blue-800' : 'border-slate-100 dark:border-slate-800'}`}>
       {!compact && (
@@ -198,23 +214,44 @@ export function MudarEtapaBotao({ captacao, onMudarStatus, addEvento, compact, c
             <LuArrowRightLeft className="h-3 w-3" /> Mudar etapa
           </button>
         )}
-        {(!compact || (trocaEtapa && !trocaEtapa.etapa)) && [...ETAPAS_CAPTACAO.map((e) => e.valor), ETAPA_ARQUIVADO].filter((v) => v !== captacao.status).map((v) => (
+        {!compact && opcoesEtapa.map((v) => (
           <button key={v} type="button" onClick={() => abrirTrocaEtapa(v)} className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition hover:opacity-80 ${statusBadgeClass(v)} border-transparent`}>
             {v}
           </button>
         ))}
-        {compact && trocaEtapa && !trocaEtapa.etapa && onAlternarContingenciado && (
-          <button
-            type="button"
-            onClick={() => { onAlternarContingenciado(); setTrocaEtapa(null); }}
-            className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition hover:opacity-80 ${
-              captacao.contingenciado ? 'border-transparent bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400' : 'border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-300'
-            }`}
-          >
-            {captacao.contingenciado ? 'Desmarcar contingenciado' : 'Marcar contingenciado'}
-          </button>
+        {/* Popover do "Mudar etapa" compacto — computador: pílulas lado a lado, do jeito que já
+            era; celular: painel que sobe de baixo, uma opção embaixo da outra, com "Marcar
+            contingenciado" separado por uma linha (ver item 23 do acabamento). */}
+        {popoverAberto && (
+          <div className="hidden flex-wrap gap-1.5 sm:flex">
+            {opcoesEtapa.map((v) => (
+              <button key={v} type="button" onClick={() => abrirTrocaEtapa(v)} className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition hover:opacity-80 ${statusBadgeClass(v)} border-transparent`}>
+                {v}
+              </button>
+            ))}
+            {botaoContingenciado(`rounded-full border px-2.5 py-1 text-[11px] font-medium transition hover:opacity-80 ${captacao.contingenciado ? 'border-transparent bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400' : 'border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-300'}`)}
+          </div>
         )}
       </div>
+      {popoverAberto && (
+        <div className="fixed inset-0 z-50 flex items-end bg-black/40 sm:hidden" onClick={() => setTrocaEtapa(null)}>
+          <div onClick={(e) => e.stopPropagation()} className="w-full rounded-t-2xl bg-white p-4 dark:bg-slate-900">
+            <p className="mb-2 text-sm font-semibold text-slate-900 dark:text-white">Mudar etapa</p>
+            <div className="flex flex-col gap-2">
+              {opcoesEtapa.map((v) => (
+                <button key={v} type="button" onClick={() => abrirTrocaEtapa(v)} className={`min-h-[44px] rounded-full border px-4 text-left text-sm font-medium transition ${statusBadgeClass(v)} border-transparent`}>
+                  {v}
+                </button>
+              ))}
+            </div>
+            {onAlternarContingenciado && <div className="my-3 border-t border-slate-100 dark:border-slate-800" />}
+            {botaoContingenciado(`min-h-[44px] w-full rounded-full border px-4 text-left text-sm font-medium ${captacao.contingenciado ? 'border-transparent bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400' : 'border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-300'}`)}
+            <button type="button" onClick={() => setTrocaEtapa(null)} className="mt-3 min-h-[44px] w-full rounded-full border border-slate-200 text-sm font-medium text-slate-500 dark:border-slate-700 dark:text-slate-300">
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
       {trocaEtapa?.etapa && (
         <div className={`mt-3 rounded-lg p-3 ${claro ? 'bg-blue-950/40' : 'bg-slate-50 dark:bg-slate-800/60'}`}>
           <p className={`text-xs ${claro ? 'text-blue-100' : 'text-slate-600 dark:text-slate-300'}`}>Mudar para <span className="font-semibold">"{trocaEtapa.etapa}"</span>:</p>

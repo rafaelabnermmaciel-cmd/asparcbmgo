@@ -45,7 +45,7 @@ function linkDestinacao(c, parlamentares, esfera) {
 export function ChipCompromisso({ compromisso: c, parlamentares }) {
   const nomes = nomesCompromisso(c, parlamentares);
   return (
-    <div className={`truncate rounded px-1.5 py-1 text-xs font-medium leading-tight ${corTipoAgenda(c)}`} title={c.titulo}>
+    <div className={`truncate rounded-full px-2 py-1 text-xs font-medium leading-tight ${corTipoAgenda(c)}`} title={c.titulo}>
       {!c.diaInteiro && <span className="mr-1 opacity-70">{horaCompromisso(c.inicio)}</span>}
       {c.titulo}
       {nomes.length > 0 && <span className="ml-1 opacity-70">· {nomes[0]}{nomes.length > 1 ? ` +${nomes.length - 1}` : ''}</span>}
@@ -103,7 +103,7 @@ export default function CompromissoCard({
   }
 
   return (
-    <div className="rounded-xl border border-slate-100 dark:border-slate-800">
+    <div className="rounded-2xl border border-slate-100 dark:border-slate-800">
       <div className="flex w-full flex-wrap items-start justify-between gap-2 p-3">
         <div className="min-w-0 flex-1 cursor-pointer" onClick={aoClicarTitulo}>
           <p className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-slate-800 dark:text-slate-100">
