@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useParams, useSearchParams, Link } from 'react-router-dom';
+import { useParams, Link } from 'react-router-dom';
 import { LuTruck, LuPlus, LuTrash2, LuPencil, LuX } from 'react-icons/lu';
 import {
   useEntregas, useParlamentaresGO, useQuarteis, useCaptacoes,
   filtrarParlamentaresPorEsfera, fichasComEsseNome, resolverFichaPorAno, pessoasPresentes, SITUACOES_ENTREGA,
-  tituloEntrega, cidadeEntrega, juntarPartes, normalizarBusca,
+  tituloEntrega, cidadeEntrega, juntarPartes, normalizarBusca, chaveDiaSP,
 } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
-import { useEstadoPersistente, useRolagemPersistente } from '../lib/persistencia.js';
+import { useFiltrosComOrigem, useRolagemPersistente } from '../lib/persistencia.js';
 import { inputClass, labelClass, btnPrimary, btnGhost, fmtR, SeiBadge } from '../components/CaptacaoForm.jsx';
 import FileField from '../components/FileField.jsx';
 import ScrollReveal from '../components/ScrollReveal.jsx';
@@ -248,7 +248,6 @@ function EntregaForm({ valores, onChange, parlamentares, quarteis, captacoes, qu
 
 export default function Entregas() {
   const { esfera } = useParams();
-  const [searchParams] = useSearchParams();
   const { tipo, quartelId: quartelDoMilitar } = useAuthContext();
   const { loading, entregas, addEntrega, updateEntrega, mudarSituacaoEntrega, removeEntrega } = useEntregas();
   const { parlamentares: todosParlamentares } = useParlamentaresGO();
@@ -257,24 +256,19 @@ export default function Entregas() {
   const parlamentares = useMemo(() => filtrarParlamentaresPorEsfera(todosParlamentares, esfera), [todosParlamentares, esfera]);
   const nomePorKey = useMemo(() => new Map(parlamentares.map((p) => [`${p.casa}:${p.id}`, p])), [parlamentares]);
 
-  // Filtros ficam na sessão (sobrevivem a ir numa ficha/destinação e voltar, ver item 24) —
-  // mas um link explícito (ex: "Ver entregas" com situação/busca) ainda pode sobrescrever.
-  const [filtros, setFiltros] = useEstadoPersistente(`filtros:entregas:${esfera}`, { situacao: 'todas', ano: 'todos', busca: '' });
+  // Filtros respeitam a origem da navegação (ver "quebrou" #2 do pedido): voltando de uma
+  // ficha/destinação mantém; pelo menu zera tudo; por um link com filtro (ex: "Ver entregas"
+  // com situação/busca) aplica só o que veio no link.
+  const valorInicialFiltros = useMemo(() => ({ situacao: 'todas', ano: 'todos', busca: '' }), []);
+  const [filtros, setFiltros] = useFiltrosComOrigem(`filtros:entregas:${esfera}`, valorInicialFiltros, {
+    situacao: 'situacao', busca: 'busca',
+  });
   const { situacao: situacaoFiltro, ano: anoFiltro, busca } = filtros;
   function setSituacaoFiltro(v) { setFiltros((f) => ({ ...f, situacao: v })); }
   function setAnoFiltro(v) { setFiltros((f) => ({ ...f, ano: v })); }
   function setBusca(v) { setFiltros((f) => ({ ...f, busca: v })); }
-
-  useEffect(() => {
-    const temParam = ['situacao', 'busca'].some((k) => searchParams.has(k));
-    if (!temParam) return;
-    setFiltros((f) => ({
-      situacao: searchParams.get('situacao') || f.situacao,
-      ano: f.ano,
-      busca: searchParams.has('busca') ? searchParams.get('busca') : f.busca,
-    }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams]);
+  function limparFiltros() { setFiltros(valorInicialFiltros); }
+  const filtroAtivo = situacaoFiltro !== 'todas' || anoFiltro !== 'todos' || !!busca;
 
   useRolagemPersistente(`scroll:entregas:${esfera}`, !loading);
 
@@ -354,16 +348,20 @@ export default function Entregas() {
     }
   }
 
+  // Dia de hoje no fuso de São Paulo, não em UTC — à noite já virava o dia seguinte (ver item
+  // 25 do pedido).
+  function hojeSP() { return chaveDiaSP(new Date().toISOString()); }
+
   async function mudarSituacao(e, alvo) {
     if (alvo === 'Planejada' && !e.data_chegada) {
-      setTrocaSituacao({ id: e.id, alvo, dia: new Date().toISOString().slice(0, 10), presentes: pessoasPresentes(e) });
+      setTrocaSituacao({ id: e.id, alvo, dia: hojeSP(), presentes: pessoasPresentes(e) });
       return;
     }
     if (alvo === 'Realizada' && (!e.data_cerimonia || pessoasPresentes(e).length === 0)) {
-      setTrocaSituacao({ id: e.id, alvo, dia: e.data_cerimonia || new Date().toISOString().slice(0, 10), presentes: pessoasPresentes(e) });
+      setTrocaSituacao({ id: e.id, alvo, dia: e.data_cerimonia || hojeSP(), presentes: pessoasPresentes(e) });
       return;
     }
-    await mudarSituacaoEntrega(e.id, alvo, new Date().toISOString().slice(0, 10));
+    await mudarSituacaoEntrega(e.id, alvo, hojeSP());
   }
 
   async function confirmarTroca() {
@@ -428,6 +426,9 @@ export default function Entregas() {
           <button key={a} type="button" onClick={() => setAnoFiltro(String(a))} className={`rounded-full px-3 py-1 text-xs font-medium ${anoFiltro === String(a) ? 'bg-red-600 text-white' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>{a}</button>
         ))}
         <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar parlamentar, objeto, cidade, quartel ou SEI..." className="ml-auto min-w-[180px] flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 leading-5 text-sm text-slate-700 outline-none transition focus:border-red-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 sm:flex-none sm:max-w-xs" />
+        {filtroAtivo && (
+          <button type="button" onClick={limparFiltros} className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-500 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-400">Limpar filtros</button>
+        )}
       </ScrollReveal>
 
       <ScrollReveal delay={0.1} className="mt-6 flex flex-col gap-2">
