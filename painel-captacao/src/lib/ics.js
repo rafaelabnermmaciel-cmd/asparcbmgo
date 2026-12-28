@@ -28,22 +28,30 @@ function paraDataIcsUtc(iso) {
   return new Date(iso).toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
 }
 
+// "\r\n" e "\r" soltos viram "\n" antes de escapar — o iCalendar só entende quebra de linha
+// como "\\n" dentro do valor (ver item 33).
 function escaparTexto(s) {
-  return String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+  return String(s || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
 }
 
-// O formato iCalendar exige quebrar linha com mais de 75 bytes, continuando a próxima com um
-// espaço — na prática só observações compridas chegam perto disso.
+// O formato iCalendar exige quebrar linha com mais de 75 OCTETS (bytes UTF-8, não caracteres —
+// "é"/"ã"/"ç" ocupam 2 bytes), sem cortar um caractere ao meio, continuando a próxima linha com
+// um espaço (que também conta nos 75 bytes dela) — ver item 33.
 function dobrarLinha(linha) {
-  if (linha.length <= 75) return linha;
+  const bytes = new TextEncoder().encode(linha);
+  if (bytes.length <= 75) return linha;
   const partes = [];
-  let resto = linha;
-  while (resto.length > 75) {
-    partes.push(resto.slice(0, 75));
-    resto = ` ${resto.slice(75)}`;
+  let inicio = 0;
+  let primeira = true;
+  while (inicio < bytes.length) {
+    let fim = Math.min(inicio + (primeira ? 75 : 74), bytes.length);
+    // Byte de continuação UTF-8 começa com 10xxxxxx — nunca corta aqui no meio do caractere.
+    while (fim < bytes.length && (bytes[fim] & 0xc0) === 0x80) fim--;
+    partes.push(new TextDecoder().decode(bytes.slice(inicio, fim)));
+    inicio = fim;
+    primeira = false;
   }
-  partes.push(resto);
-  return partes.join('\r\n');
+  return partes.map((p, i) => (i === 0 ? p : ` ${p}`)).join('\r\n');
 }
 
 // Brasil fixou o fuso em -03:00 o ano inteiro desde novembro/2019 (lei que acabou com o
@@ -64,22 +72,29 @@ export const VTIMEZONE_SAO_PAULO = [
 // VEVENT. "repeteTodoAno" (aniversário) grava RRULE anual; quem tem hora marcada (não é dia
 // inteiro) ganha lembrete 1h antes.
 export function veventDeCompromisso(c) {
+  const nomes = c.parlamentaresNomes || [];
+  // Entrega mostra "Entrega: <título> – <parlamentar> (<cidade>)" direto no título do evento,
+  // pra quem olha só a notificação no celular já entender do que se trata (ver item 31).
+  const resumo = c.origem === 'entrega'
+    ? `Entrega: ${c.titulo}${nomes.length ? ` – ${nomes.join(', ')}` : ''}${c.local ? ` (${c.local})` : ''}`
+    : c.titulo;
   const linhas = [
     'BEGIN:VEVENT',
     `UID:${c.linkId}@painel-captacao.aspar`,
     `DTSTAMP:${paraDataIcsUtc(new Date().toISOString())}`,
-    `SUMMARY:${escaparTexto(c.titulo)}`,
+    `SUMMARY:${escaparTexto(resumo)}`,
   ];
   if (c.diaInteiro) {
     linhas.push(`DTSTART;VALUE=DATE:${paraDataIcsDiaInteiro(c.inicio)}`);
     if (c.fim) linhas.push(`DTEND;VALUE=DATE:${paraDataIcsDiaInteiro(proximoDiaIso(c.fim))}`);
   } else {
+    // Com hora marcada e sem fim gravado, grava fim 1h depois (ver item 32).
+    const fim = c.fim || new Date(new Date(c.inicio).getTime() + 60 * 60 * 1000).toISOString();
     linhas.push(`DTSTART;TZID=America/Sao_Paulo:${paraDataIcsLocal(c.inicio)}`);
-    if (c.fim) linhas.push(`DTEND;TZID=America/Sao_Paulo:${paraDataIcsLocal(c.fim)}`);
+    linhas.push(`DTEND;TZID=America/Sao_Paulo:${paraDataIcsLocal(fim)}`);
   }
   if (c.repeteTodoAno) linhas.push('RRULE:FREQ=YEARLY');
   if (c.local) linhas.push(`LOCATION:${escaparTexto(c.local)}`);
-  const nomes = c.parlamentaresNomes || [];
   const descricao = [
     c.observacoes,
     c.convidados ? `Convidados: ${c.convidados}` : '',

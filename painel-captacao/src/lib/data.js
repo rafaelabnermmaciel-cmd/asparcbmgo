@@ -460,7 +460,162 @@ export function compromissosUnificados(agenda, entregas) {
       parlamentaresNomesBrutos: e.parlamentar_nome ? [e.parlamentar_nome] : [],
       captacoesIds: e.captacao_id ? [e.captacao_id] : [],
     }));
-  return [...daAgenda, ...dasEntregas].sort((a, b) => a.inicio.localeCompare(b.inicio));
+  return [...daAgenda, ...dasEntregas].sort((a, b) => new Date(a.inicio) - new Date(b.inicio));
+}
+
+// Busca sem acento ("leda" acha "Lêda") — usada em todas as buscas da Agenda (ver item 22).
+export function normalizarBusca(s) {
+  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+// Dia de calendário (YYYY-MM-DD) de um instante, no fuso de São Paulo — chave usada pra
+// comparar/agrupar compromissos por dia, e pra achar "hoje" certo não importa o fuso de quem
+// está com o site aberto (ver item 24 do pedido).
+export function chaveDiaSP(iso) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
+}
+
+function partesDataSP(iso) {
+  const partes = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date(iso));
+  const valor = (t) => Number(partes.find((p) => p.type === t)?.value);
+  return { ano: valor('year'), mes: valor('month'), dia: valor('day') };
+}
+
+function horaComponentesSP(iso) {
+  const partes = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date(iso));
+  const valor = (t) => partes.find((p) => p.type === t)?.value || '00';
+  return `${valor('hour')}:${valor('minute')}:${valor('second')}`;
+}
+
+// Diferença em dias de calendário entre duas chaves YYYY-MM-DD (meio-dia UTC só pra não cair
+// numa borda de fuso — o Brasil não tem mais horário de verão, mas a conta fica exata assim).
+function diasEntre(a, b) {
+  return Math.round((new Date(`${b}T12:00:00Z`) - new Date(`${a}T12:00:00Z`)) / 86400000);
+}
+
+function bissexto(ano) {
+  return (ano % 4 === 0 && ano % 100 !== 0) || ano % 400 === 0;
+}
+
+// Projeta o início/fim de um compromisso que repete todo ano (aniversário) pro "anoAlvo" —
+// mantém o mesmo horário e a mesma duração, e 29/02 vira 28/02 num ano comum (ver item 19).
+// Não repete pra trás: anos antes do cadastro voltam null ("só nos anos seguintes").
+function projetarOcorrenciaAnual(compromisso, anoAlvo) {
+  const ini = partesDataSP(compromisso.inicio);
+  if (anoAlvo < ini.ano) return null;
+  const dia = ini.mes === 2 && ini.dia === 29 && !bissexto(anoAlvo) ? 28 : ini.dia;
+  const chaveInicio = `${anoAlvo}-${String(ini.mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+  const inicio = `${chaveInicio}T${horaComponentesSP(compromisso.inicio)}-03:00`;
+  if (!compromisso.fim) return { inicio, fim: null, chaveInicio, chaveFim: chaveInicio };
+  const duracao = diasEntre(chaveDiaSP(compromisso.inicio), chaveDiaSP(compromisso.fim));
+  const dFim = new Date(`${chaveInicio}T12:00:00Z`);
+  dFim.setUTCDate(dFim.getUTCDate() + duracao);
+  const chaveFim = dFim.toISOString().slice(0, 10);
+  const fim = `${chaveFim}T${horaComponentesSP(compromisso.fim)}-03:00`;
+  return { inicio, fim, chaveInicio, chaveFim };
+}
+
+// Todas as ocorrências de uma lista de compromissos que caem num dia (chave YYYY-MM-DD) —
+// expande quem repete todo ano (projetado pro ano desse dia) e quem tem um período (fim), que
+// aparece em todos os dias do intervalo (itens 19/20). O objeto devolvido já vem com
+// início/fim ajustados pro ano certo só pra exibir — editar sempre mexe no registro original
+// (mesmo id, "linkId").
+export function ocorrenciasNoDia(compromissos, chaveDia) {
+  const anoAlvo = Number(chaveDia.slice(0, 4));
+  const resultado = [];
+  for (const c of compromissos) {
+    if (c.repeteTodoAno) {
+      const proj = projetarOcorrenciaAnual(c, anoAlvo);
+      if (proj && chaveDia >= proj.chaveInicio && chaveDia <= proj.chaveFim) {
+        resultado.push({ ...c, inicio: proj.inicio, fim: proj.fim });
+      }
+      continue;
+    }
+    const chaveInicio = chaveDiaSP(c.inicio);
+    const chaveFim = c.fim ? chaveDiaSP(c.fim) : chaveInicio;
+    if (chaveDia >= chaveInicio && chaveDia <= chaveFim) resultado.push(c);
+  }
+  return resultado;
+}
+
+// Instante em que um compromisso deixa de ser "próximo" — dia inteiro (e entrega, que é sempre
+// dia inteiro) conta até o fim do dia local; com hora marcada, é o próprio fim (ou início, sem
+// fim) — ver item 23.
+export function instanteFimDoCompromisso(c) {
+  if (c.diaInteiro) return new Date(`${chaveDiaSP(c.fim || c.inicio)}T23:59:59-03:00`).getTime();
+  return new Date(c.fim || c.inicio).getTime();
+}
+
+// Próxima ocorrência de um compromisso a partir de agora — pra quem não repete, é o próprio
+// registro; pra quem repete todo ano, projeta esse ano ou o seguinte (o primeiro que ainda não
+// terminou).
+export function proximaOcorrencia(compromisso, referenciaMs = Date.now()) {
+  if (!compromisso.repeteTodoAno) return { inicio: compromisso.inicio, fim: compromisso.fim };
+  const anoRef = partesDataSP(new Date(referenciaMs).toISOString()).ano;
+  for (let ano = anoRef; ano <= anoRef + 1; ano++) {
+    const proj = projetarOcorrenciaAnual(compromisso, ano);
+    if (!proj) continue;
+    if (new Date(`${proj.chaveFim}T23:59:59-03:00`).getTime() >= referenciaMs) return { inicio: proj.inicio, fim: proj.fim };
+  }
+  return projetarOcorrenciaAnual(compromisso, anoRef + 1) || { inicio: compromisso.inicio, fim: compromisso.fim };
+}
+
+// Separa compromissos "modelo" (um por agenda/entrega) em próximos (ainda não terminou — quem
+// repete todo ano entra aqui com a PRÓXIMA ocorrência, nunca duplicado por ano) e anteriores (só
+// quem não repete e já terminou, do mais recente pro mais antigo) — ver itens 19/21/23.
+export function separarProximosEAnteriores(compromissos, referenciaMs = Date.now()) {
+  const proximos = [];
+  const anteriores = [];
+  for (const c of compromissos) {
+    if (c.repeteTodoAno) {
+      const ocorrencia = proximaOcorrencia(c, referenciaMs);
+      proximos.push({ ...c, inicio: ocorrencia.inicio, fim: ocorrencia.fim });
+      continue;
+    }
+    if (instanteFimDoCompromisso(c) >= referenciaMs) proximos.push(c);
+    else anteriores.push(c);
+  }
+  proximos.sort((a, b) => new Date(a.inicio) - new Date(b.inicio));
+  anteriores.sort((a, b) => new Date(b.inicio) - new Date(a.inicio));
+  return { proximos, anteriores };
+}
+
+// "Segunda-feira, 28 de dezembro de 2026" — só a primeira letra maiúscula (ver item 25).
+export function dataLongaCapitalizada(iso) {
+  const texto = new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
+const NOMES_MESES_LONGOS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+// "26 de abril" — só dia e mês, sem ano (ver item 27).
+export function diaEMesPorExtenso(iso) {
+  const { mes, dia } = partesDataSP(iso);
+  return `${dia} de ${NOMES_MESES_LONGOS[mes - 1]}`;
+}
+
+// O compromisso tipo "Aniversário" ligado a esse parlamentar (lido de agenda.parlamentares_keys
+// — nunca uma coluna nova nem data fixa no código, ver item 28). Null se não houver cadastrado.
+export function aniversarioDoParlamentar(agenda, parlamentarKey) {
+  return agenda.find((c) => c.tipo === 'Aniversário' && c.parlamentaresKeys?.includes(parlamentarKey)) || null;
+}
+
+// Dias até a próxima vez que esse mês/dia cai, contando hoje como 0 — sempre tratado como
+// anual (independente do "repete todo ano" estar marcado), só pro aniversário (ver item 29).
+export function diasAteProximoAniversario(iso, referenciaMs = Date.now()) {
+  const hojeChave = chaveDiaSP(new Date(referenciaMs).toISOString());
+  const anoHoje = Number(hojeChave.slice(0, 4));
+  const ini = partesDataSP(iso);
+  for (const ano of [anoHoje, anoHoje + 1]) {
+    const dia = ini.mes === 2 && ini.dia === 29 && !bissexto(ano) ? 28 : ini.dia;
+    const chave = `${ano}-${String(ini.mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+    if (chave >= hojeChave) return diasEntre(hojeChave, chave);
+  }
+  return null;
 }
 
 // Junta num só jeito de mostrar (lista de {nome, funcao}) a lista estruturada nova — gravada

@@ -45,12 +45,11 @@ export default function MobileNav({ esfera }) {
   const { tipo } = useAuthContext();
   const [abertoMais, setAbertoMais] = useState(false);
   const itens = buildNav(esfera, tipo);
-  // Agenda sempre fica dentro de "Mais" no celular, mesmo ficando logo abaixo de Dashboard no
-  // menu do computador (ver item 1 do pedido da Agenda).
-  const agendaItem = itens.find((i) => i.label === 'Agenda');
-  const outros = itens.filter((i) => i.label !== 'Agenda');
-  const principais = outros.slice(0, PRINCIPAIS_NA_BARRA);
-  const resto = agendaItem ? [...outros.slice(PRINCIPAIS_NA_BARRA), agendaItem] : outros.slice(PRINCIPAIS_NA_BARRA);
+  // Barra: Início, Agenda, Parlamento, Destinações — o resto fica em "Mais", na mesma ordem
+  // (ver item 2 do pedido). Quem não é assessoria não tem Agenda na lista, então a barra desliza
+  // pros 4 seguintes sozinha.
+  const principais = itens.slice(0, PRINCIPAIS_NA_BARRA);
+  const resto = itens.slice(PRINCIPAIS_NA_BARRA);
 
   return (
     <>

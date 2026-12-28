@@ -13,8 +13,8 @@ const TITULO_ESFERA = {
 // "Acesso restrito" (quartéis/militares/aprovação de contas) é dado global, administrado só
 // pela assessoria parlamentar — um militar nem vê o link no menu (a página em si também se
 // protege, ver Gerenciamento.jsx, caso alguém digite a URL direto).
-// Ordem pedida: Dashboard, Agenda (só assessoria), Parlamentares, Stakeholders, Destinações,
-// Entregas, Cadastrar primeiro contato, Adicionar andamento, Acesso restrito.
+// Ordem pedida: Dashboard, Agenda (só assessoria), Parlamentares, Destinações, Entregas,
+// Stakeholders, Cadastrar primeiro contato, Adicionar andamento, Acesso restrito.
 export function buildNav(esfera, tipo) {
   const base = `/${esfera}`;
   const itens = [
@@ -23,9 +23,9 @@ export function buildNav(esfera, tipo) {
   if (tipo === 'assessoria') itens.push({ to: `${base}/agenda`, label: 'Agenda', icon: LuCalendarDays });
   itens.push(
     { to: `${base}/parlamentares`, label: 'Parlamentares', mobileLabel: 'Parlamento', icon: LuLandmark },
-    { to: `${base}/stakeholders`, label: 'Stakeholders', icon: LuUsers },
     { to: `${base}/destinacoes`, label: 'Destinações', icon: LuBanknote },
     { to: `${base}/entregas`, label: 'Entregas', icon: LuTruck },
+    { to: `${base}/stakeholders`, label: 'Stakeholders', icon: LuUsers },
     { to: `${base}/cadastro`, label: 'Cadastrar primeiro contato', mobileLabel: 'Cadastrar', icon: LuClipboardPlus },
     { to: `${base}/andamentos`, label: 'Adicionar andamento', mobileLabel: 'Andamento', icon: LuClock },
   );

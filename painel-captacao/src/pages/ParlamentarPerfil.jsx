@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
-import { LuBanknote, LuUserRound, LuPencil, LuTrash2, LuInstagram, LuTriangleAlert, LuArrowUpRight, LuLandmark, LuCalendarDays, LuPlus } from 'react-icons/lu';
-import { useParlamentaresGO, useResultadosEleitorais, useComissoesGO, useStakeholders, useAssessores, useQuarteis, useMilitares, useCaptacoes, useEventos, useEntregas, useAgenda, compromissosUnificados, tituloEntrega, initials, esferaDoCasa, STATUS_CAPTACAO } from '../lib/data.js';
+import { LuBanknote, LuUserRound, LuPencil, LuTrash2, LuInstagram, LuTriangleAlert, LuArrowUpRight, LuLandmark, LuCalendarDays, LuPlus, LuCake } from 'react-icons/lu';
+import {
+  useParlamentaresGO, useResultadosEleitorais, useComissoesGO, useStakeholders, useAssessores, useQuarteis, useMilitares, useCaptacoes, useEventos, useEntregas, useAgenda,
+  compromissosUnificados, separarProximosEAnteriores, aniversarioDoParlamentar, diaEMesPorExtenso, diasAteProximoAniversario, chaveDiaSP, tituloEntrega, initials, esferaDoCasa, STATUS_CAPTACAO,
+} from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
 import ScrollReveal from '../components/ScrollReveal.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import { inputClass, labelClass, btnPrimary, btnGhost, btnDanger, CopyButton, SeiBadge } from '../components/CaptacaoForm.jsx';
 import { FormularioStakeholder } from '../components/StakeholderForm.jsx';
-import { FormularioAgenda, agendaVazia } from '../components/AgendaForm.jsx';
+import { agendaVazia, ModalCompromisso } from '../components/AgendaForm.jsx';
 import CaptacaoCard from '../components/CaptacaoCard.jsx';
 import CompromissoCard from '../components/CompromissoCard.jsx';
 
@@ -20,6 +23,21 @@ function InfoRow({ label, value, copyable }) {
         {copyable && value && <CopyButton value={value} />}
       </div>
     </div>
+  );
+}
+
+// "Aniversário: 26 de abril" — só dia/mês, sem ano nem idade (ver item 27). Destaca no dia e
+// avisa a contagem regressiva nos 7 dias antes (item 29), lido do compromisso tipo
+// "Aniversário" ligado na Agenda (item 28 — nunca uma data fixa no código).
+function AniversarioLinha({ compromisso }) {
+  const dias = diasAteProximoAniversario(compromisso.inicio);
+  return (
+    <p className="mt-1.5 flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400">
+      <LuCake className="h-4 w-4 shrink-0 text-red-500" />
+      Aniversário: {diaEMesPorExtenso(compromisso.inicio)}
+      {dias === 0 && <span className="rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-semibold text-white">Hoje é aniversário</span>}
+      {dias !== null && dias > 0 && dias <= 7 && <span className="text-xs text-red-500">faltam {dias} dia{dias > 1 ? 's' : ''}</span>}
+    </p>
   );
 }
 
@@ -270,12 +288,11 @@ export default function ParlamentarPerfil() {
     () => compromissosUnificados(agendaDaEsfera, entregasDoParlamentar).filter((c) => c.parlamentaresKeys?.includes(parlamentarKey)),
     [agendaDaEsfera, entregasDoParlamentar, parlamentarKey]
   );
-  const agora = Date.now();
-  const proximosCompromissos = useMemo(() => compromissosDoParlamentar.filter((c) => new Date(c.inicio).getTime() >= agora), [compromissosDoParlamentar, agora]);
-  const anterioresCompromissos = useMemo(
-    () => compromissosDoParlamentar.filter((c) => new Date(c.inicio).getTime() < agora).slice().reverse(),
-    [compromissosDoParlamentar, agora]
+  const { proximos: proximosCompromissos, anteriores: anterioresCompromissos } = useMemo(
+    () => separarProximosEAnteriores(compromissosDoParlamentar),
+    [compromissosDoParlamentar]
   );
+  const aniversario = useMemo(() => aniversarioDoParlamentar(agendaDaEsfera, parlamentarKey), [agendaDaEsfera, parlamentarKey]);
   const [mostrarNovoCompromisso, setMostrarNovoCompromisso] = useState(false);
   const [mostrarAnteriores, setMostrarAnteriores] = useState(false);
 
@@ -353,6 +370,7 @@ export default function ParlamentarPerfil() {
           <p className="mt-1 text-sm text-slate-400">
             {p.cargo} · {p.partido || '—'} · {NOME_CASA[p.casa] || p.casa}
           </p>
+          {aniversario && <AniversarioLinha compromisso={aniversario} />}
           {ehAssessoria && (
             <div className="mt-3 flex flex-wrap gap-2">
               {(p.urlCamara || p.urlSenado || p.urlAlego) && (
@@ -539,16 +557,15 @@ export default function ParlamentarPerfil() {
           </div>
 
           {mostrarNovoCompromisso && (
-            <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900/40">
-              <FormularioAgenda
-                inicial={agendaVazia(esfera, new Date().toISOString().slice(0, 10), parlamentarKey)}
-                parlamentares={parlamentares}
-                captacoes={captacoes}
-                textoBotao="Cadastrar"
-                onCancelar={() => setMostrarNovoCompromisso(false)}
-                onSalvar={async (payload) => { await addCompromisso(payload); setMostrarNovoCompromisso(false); }}
-              />
-            </div>
+            <ModalCompromisso
+              titulo="Novo compromisso"
+              inicial={agendaVazia(esfera, chaveDiaSP(new Date().toISOString()), parlamentarKey)}
+              parlamentares={parlamentares}
+              captacoes={captacoes}
+              textoBotao="Cadastrar"
+              onFechar={() => setMostrarNovoCompromisso(false)}
+              onSalvar={async (payload) => { await addCompromisso(payload); setMostrarNovoCompromisso(false); }}
+            />
           )}
 
           {proximosCompromissos.length > 0 && (

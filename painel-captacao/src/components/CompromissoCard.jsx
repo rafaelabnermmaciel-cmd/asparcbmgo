@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LuPencil, LuTrash2, LuSmartphone, LuTruck } from 'react-icons/lu';
-import { nomesCompromisso, captacoesDoCompromisso, TIPOS_ANDAMENTO } from '../lib/data.js';
+import { nomesCompromisso, captacoesDoCompromisso, instanteFimDoCompromisso, TIPOS_ANDAMENTO } from '../lib/data.js';
 import { inputClass, labelClass, btnPrimary, btnGhost, btnDanger } from './CaptacaoForm.jsx';
-import { FormularioAgenda, formDeCompromisso, paraCampoData } from './AgendaForm.jsx';
+import { ModalCompromisso, formDeCompromisso, paraCampoData } from './AgendaForm.jsx';
 import { icsCompleto, baixarIcs } from '../lib/ics.js';
 
 // Cor por tipo — usada tanto na etiqueta do cartão quanto na bolinha do calendário. Entrega
@@ -43,7 +43,7 @@ function linkDestinacao(c, parlamentares, esfera) {
 export function ChipCompromisso({ compromisso: c, parlamentares }) {
   const nomes = nomesCompromisso(c, parlamentares);
   return (
-    <div className={`truncate rounded px-1.5 py-0.5 text-[10px] font-medium leading-tight ${corTipoAgenda(c)}`} title={c.titulo}>
+    <div className={`truncate rounded px-1.5 py-1 text-xs font-medium leading-tight ${corTipoAgenda(c)}`} title={c.titulo}>
       {!c.diaInteiro && <span className="mr-1 opacity-70">{horaCompromisso(c.inicio)}</span>}
       {c.titulo}
       {nomes.length > 0 && <span className="ml-1 opacity-70">· {nomes[0]}{nomes.length > 1 ? ` +${nomes.length - 1}` : ''}</span>}
@@ -71,7 +71,7 @@ export default function CompromissoCard({
   const ehEntrega = c.origem === 'entrega';
   const nomes = nomesCompromisso(c, parlamentares);
   const destinacoesLigadas = captacoesDoCompromisso(c, captacoes);
-  const jaPassou = new Date(c.inicio).getTime() < Date.now();
+  const jaPassou = instanteFimDoCompromisso(c) < Date.now();
 
   async function excluir() {
     try {
@@ -101,22 +101,25 @@ export default function CompromissoCard({
             {!c.diaInteiro && ` · ${horaCompromisso(c.inicio)}`}
             {c.local && ` · ${c.local}`}
           </p>
+          {nomes.length > 0 && <p className="mt-0.5 truncate text-xs text-slate-400">{nomes.join(', ')}</p>}
         </div>
       </div>
 
+      {editando && (
+        <ModalCompromisso
+          titulo="Editar compromisso"
+          inicial={formDeCompromisso(c)}
+          parlamentares={parlamentares}
+          captacoes={captacoes}
+          textoBotao="Salvar"
+          onFechar={() => setEditando(false)}
+          onSalvar={async (payload) => { await updateCompromisso(c.id, payload); setEditando(false); }}
+        />
+      )}
+
       {aberto && (
         <div className="border-t border-slate-100 p-3 dark:border-slate-800">
-          {editando ? (
-            <FormularioAgenda
-              inicial={formDeCompromisso(c)}
-              parlamentares={parlamentares}
-              captacoes={captacoes}
-              textoBotao="Salvar"
-              onCancelar={() => setEditando(false)}
-              onSalvar={async (payload) => { await updateCompromisso(c.id, payload); setEditando(false); }}
-            />
-          ) : (
-            <>
+          <>
               {nomes.length > 0 && (
                 <p className="text-xs text-slate-500">
                   Parlamentares:{' '}
@@ -187,7 +190,6 @@ export default function CompromissoCard({
                 <RegistrarNaLinhaDoTempo compromisso={c} captacoesLigadas={destinacoesLigadas} addEvento={addEvento} />
               )}
             </>
-          )}
         </div>
       )}
     </div>

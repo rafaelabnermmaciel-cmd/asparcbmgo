@@ -1,10 +1,23 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { LuTriangleAlert, LuX } from 'react-icons/lu';
 import { inputClass, labelClass, btnPrimary, btnGhost } from './CaptacaoForm.jsx';
-import { TIPOS_AGENDA, TEMAS_SUGERIDOS_AGENDA } from '../lib/data.js';
+import Modal from './Modal.jsx';
+import { TIPOS_AGENDA, TEMAS_SUGERIDOS_AGENDA, normalizarBusca } from '../lib/data.js';
+
+// Letra de 16px no celular (senão o iPhone dá zoom sozinho ao focar o campo — ver item 15),
+// voltando a 14px a partir do breakpoint sm (computador).
+const inputClassAgenda = inputClass.replace('text-sm', 'text-base sm:text-sm');
 
 function parlamentarKeyDe(p) {
   return `${p.casa}:${p.id}`;
+}
+
+// "Gustavo Gayer" aparece duas vezes (deputado federal e senador) — sem isso, os dois ficariam
+// idênticos na lista (ver item 26).
+function rotulosParlamentares(parlamentares) {
+  const contagem = new Map();
+  for (const p of parlamentares) contagem.set(p.nome, (contagem.get(p.nome) || 0) + 1);
+  return new Map(parlamentares.map((p) => [parlamentarKeyDe(p), contagem.get(p.nome) > 1 ? `${p.nome} (${p.cargo})` : p.nome]));
 }
 
 export function paraCampoData(iso) {
@@ -81,16 +94,17 @@ export function paraPayloadAgenda(f) {
 function SeletorParlamentaresMulti({ selecionados, onChange, parlamentares }) {
   const [busca, setBusca] = useState('');
   const porChave = useMemo(() => new Map(parlamentares.map((p) => [parlamentarKeyDe(p), p])), [parlamentares]);
-  const termo = busca.trim().toLowerCase();
+  const rotulos = useMemo(() => rotulosParlamentares(parlamentares), [parlamentares]);
+  const termo = normalizarBusca(busca);
   const sugestoes = termo
-    ? parlamentares.filter((p) => !selecionados.includes(parlamentarKeyDe(p)) && p.nome.toLowerCase().includes(termo)).slice(0, 8)
+    ? parlamentares.filter((p) => !selecionados.includes(parlamentarKeyDe(p)) && normalizarBusca(p.nome).includes(termo)).slice(0, 8)
     : [];
 
   return (
     <div>
       <div className="relative">
         <input
-          className={inputClass}
+          className={inputClassAgenda}
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
           placeholder="Buscar parlamentar pelo nome..."
@@ -106,7 +120,7 @@ function SeletorParlamentaresMulti({ selecionados, onChange, parlamentares }) {
                   onClick={() => { onChange([...selecionados, key]); setBusca(''); }}
                   className="block w-full px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
-                  {p.nome} <span className="text-xs text-slate-400">· {p.cargo}</span>
+                  {rotulos.get(key)}
                 </button>
               );
             })}
@@ -119,7 +133,7 @@ function SeletorParlamentaresMulti({ selecionados, onChange, parlamentares }) {
             const p = porChave.get(key);
             return (
               <span key={key} className="inline-flex items-center gap-1 rounded-full bg-red-50 py-1 pl-2.5 pr-1.5 text-xs font-medium text-red-700 dark:bg-red-500/10 dark:text-red-300">
-                {p?.nome || key}
+                {p ? rotulos.get(key) : key}
                 <button type="button" onClick={() => onChange(selecionados.filter((k) => k !== key))} className="rounded-full p-0.5 text-red-400 hover:bg-red-100 hover:text-red-700 dark:hover:bg-red-500/20">
                   <LuX className="h-3 w-3" />
                 </button>
@@ -135,28 +149,32 @@ function SeletorParlamentaresMulti({ selecionados, onChange, parlamentares }) {
 // Só aparece com pelo menos um parlamentar marcado, e só mostra destinações desses
 // parlamentares (ver item 2 do complemento). Tirar um parlamentar tira as destinações dele —
 // ver handleParlamentaresChange em CamposAgenda.
+function rotuloDestinacao(c) {
+  return `${c.objeto} · ${c.quartelNome || c.municipio || 'sem quartel'} · LOA ${c.anoLoa || '—'} · ${c.parlamentarNome || c.orgao || 'sem parlamentar'}`;
+}
+
+// Lista completa com rolagem (nunca corta em 8) — busca por objeto, cidade, quartel, LOA e
+// parlamentar, sem acento (ver item 18/22).
 function SeletorDestinacoesMulti({ selecionados, onChange, opcoes }) {
   const [busca, setBusca] = useState('');
   const porId = useMemo(() => new Map(opcoes.map((c) => [c.id, c])), [opcoes]);
-  const termo = busca.trim().toLowerCase();
+  const termo = normalizarBusca(busca);
   const disponiveis = opcoes.filter((c) => !selecionados.includes(c.id));
-  const sugestoes = (termo ? disponiveis.filter((c) => (c.objeto || '').toLowerCase().includes(termo)) : disponiveis).slice(0, 8);
-
-  function rotuloDestinacao(c) {
-    return `${c.objeto} · ${c.quartelNome || c.municipio || 'sem quartel'} · LOA ${c.anoLoa || '—'}`;
-  }
+  const sugestoes = termo
+    ? disponiveis.filter((c) => normalizarBusca([c.objeto, c.quartelNome, c.municipio, c.anoLoa, c.parlamentarNome].filter(Boolean).join(' ')).includes(termo))
+    : disponiveis;
 
   return (
     <div>
       <div className="relative">
         <input
-          className={inputClass}
+          className={inputClassAgenda}
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
-          placeholder="Buscar destinação pelo objeto..."
+          placeholder="Buscar por objeto, cidade, quartel, LOA ou parlamentar..."
         />
         {sugestoes.length > 0 && (
-          <div className="absolute z-20 mt-1 max-h-48 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900">
+          <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900">
             {sugestoes.map((c) => (
               <button
                 type="button"
@@ -206,18 +224,18 @@ export function CamposAgenda({ valores, onChange, parlamentares, captacoes }) {
     <>
       <div className="sm:col-span-2">
         <p className={labelClass}>Título *</p>
-        <input className={inputClass} value={valores.titulo} onChange={(e) => onChange('titulo', e.target.value)} placeholder="Ex: Reunião com o gabinete..." />
+        <input autoFocus className={inputClassAgenda} value={valores.titulo} onChange={(e) => onChange('titulo', e.target.value)} placeholder="Ex: Reunião com o gabinete..." />
       </div>
       <div>
         <p className={labelClass}>Tipo</p>
-        <select className={inputClass} value={valores.tipo} onChange={(e) => onChange('tipo', e.target.value)}>
+        <select className={inputClassAgenda} value={valores.tipo} onChange={(e) => onChange('tipo', e.target.value)}>
           <option value="">Selecione...</option>
           {TIPOS_AGENDA.map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
       </div>
       <div>
         <p className={labelClass}>Tema</p>
-        <input className={inputClass} list="temas-agenda-sugeridos" value={valores.tema} onChange={(e) => onChange('tema', e.target.value)} placeholder="Ex: Emendas..." />
+        <input className={inputClassAgenda} list="temas-agenda-sugeridos" value={valores.tema} onChange={(e) => onChange('tema', e.target.value)} placeholder="Ex: Emendas..." />
         <datalist id="temas-agenda-sugeridos">
           {TEMAS_SUGERIDOS_AGENDA.map((t) => <option key={t} value={t} />)}
         </datalist>
@@ -225,26 +243,26 @@ export function CamposAgenda({ valores, onChange, parlamentares, captacoes }) {
 
       <div>
         <p className={labelClass}>Data *</p>
-        <input type="date" className={inputClass} value={valores.data} onChange={(e) => onChange('data', e.target.value)} />
+        <input type="date" className={inputClassAgenda} value={valores.data} onChange={(e) => onChange('data', e.target.value)} />
       </div>
       {!valores.diaInteiro && (
         <div>
           <p className={labelClass}>Hora</p>
-          <input type="time" className={inputClass} value={valores.hora} onChange={(e) => onChange('hora', e.target.value)} />
+          <input type="time" className={inputClassAgenda} value={valores.hora} onChange={(e) => onChange('hora', e.target.value)} />
         </div>
       )}
       <div>
         <p className={labelClass}>Data final (opcional)</p>
-        <input type="date" className={inputClass} value={valores.dataFim} onChange={(e) => onChange('dataFim', e.target.value)} />
+        <input type="date" className={inputClassAgenda} value={valores.dataFim} onChange={(e) => onChange('dataFim', e.target.value)} />
       </div>
       {!valores.diaInteiro && valores.dataFim && (
         <div>
           <p className={labelClass}>Hora final</p>
-          <input type="time" className={inputClass} value={valores.horaFim} onChange={(e) => onChange('horaFim', e.target.value)} />
+          <input type="time" className={inputClassAgenda} value={valores.horaFim} onChange={(e) => onChange('horaFim', e.target.value)} />
         </div>
       )}
 
-      <div className="flex items-center gap-4 sm:col-span-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:col-span-2">
         <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
           <input type="checkbox" className="h-3.5 w-3.5 accent-red-600" checked={valores.diaInteiro} onChange={(e) => onChange('diaInteiro', e.target.checked)} />
           Dia inteiro
@@ -261,11 +279,11 @@ export function CamposAgenda({ valores, onChange, parlamentares, captacoes }) {
 
       <div>
         <p className={labelClass}>Local</p>
-        <input className={inputClass} value={valores.local} onChange={(e) => onChange('local', e.target.value)} />
+        <input className={inputClassAgenda} value={valores.local} onChange={(e) => onChange('local', e.target.value)} />
       </div>
       <div>
         <p className={labelClass}>Convidados</p>
-        <input className={inputClass} value={valores.convidados} onChange={(e) => onChange('convidados', e.target.value)} />
+        <input className={inputClassAgenda} value={valores.convidados} onChange={(e) => onChange('convidados', e.target.value)} />
       </div>
 
       <div className="sm:col-span-2">
@@ -286,7 +304,7 @@ export function CamposAgenda({ valores, onChange, parlamentares, captacoes }) {
 
       <div className="sm:col-span-2">
         <p className={labelClass}>Observações</p>
-        <textarea rows={2} className={inputClass} value={valores.observacoes} onChange={(e) => onChange('observacoes', e.target.value)} />
+        <textarea rows={2} className={inputClassAgenda} value={valores.observacoes} onChange={(e) => onChange('observacoes', e.target.value)} />
       </div>
 
       <div className="sm:col-span-2">
@@ -298,11 +316,11 @@ export function CamposAgenda({ valores, onChange, parlamentares, captacoes }) {
         <>
           <div>
             <p className={labelClass}>Comissão</p>
-            <input className={inputClass} value={valores.comissao} onChange={(e) => onChange('comissao', e.target.value)} />
+            <input className={inputClassAgenda} value={valores.comissao} onChange={(e) => onChange('comissao', e.target.value)} />
           </div>
           <div>
             <p className={labelClass}>Proposição</p>
-            <input className={inputClass} value={valores.proposicao} onChange={(e) => onChange('proposicao', e.target.value)} />
+            <input className={inputClassAgenda} value={valores.proposicao} onChange={(e) => onChange('proposicao', e.target.value)} />
           </div>
         </>
       )}
@@ -310,10 +328,18 @@ export function CamposAgenda({ valores, onChange, parlamentares, captacoes }) {
   );
 }
 
-export function FormularioAgenda({ inicial, parlamentares, captacoes, onSalvar, onCancelar, textoBotao = 'Salvar' }) {
+// `aoMudarEstaSujo` avisa o chamador se o formulário tem algo digitado diferente do valor
+// inicial — usado pelo Modal pra confirmar antes de fechar no X/Esc/clique fora (ver item 16).
+// `rodapeFixo` deixa o botão de salvar grudado embaixo da área que rola (dentro do Modal) — sem
+// isso, o botão rola junto com os campos (uso normal, fora de modal).
+export function FormularioAgenda({ inicial, parlamentares, captacoes, onSalvar, onCancelar, textoBotao = 'Salvar', aoMudarEstaSujo, rodapeFixo = false }) {
   const [f, setF] = useState(inicial);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState(null);
+
+  useEffect(() => {
+    aoMudarEstaSujo?.(JSON.stringify(f) !== JSON.stringify(inicial));
+  }, [f]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function salvar() {
     setErro(null);
@@ -333,10 +359,37 @@ export function FormularioAgenda({ inicial, parlamentares, captacoes, onSalvar, 
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <CamposAgenda valores={f} onChange={(k, v) => setF((prev) => ({ ...prev, [k]: v }))} parlamentares={parlamentares} captacoes={captacoes} />
       {erro && <p className="sm:col-span-2 flex items-center gap-1.5 text-xs text-red-600"><LuTriangleAlert className="h-3.5 w-3.5" /> {erro}</p>}
-      <div className="flex gap-2 sm:col-span-2">
-        <button type="button" className={btnPrimary} disabled={salvando} onClick={salvar}>{salvando ? 'Salvando...' : textoBotao}</button>
-        <button type="button" className={btnGhost} onClick={onCancelar}>Cancelar</button>
+      <div className={`flex gap-2 sm:col-span-2 ${rodapeFixo ? 'sticky bottom-0 -mx-4 -mb-4 border-t border-slate-100 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900' : ''}`}>
+        <button type="button" className={`${btnPrimary} min-h-[44px]`} disabled={salvando} onClick={salvar}>{salvando ? 'Salvando...' : textoBotao}</button>
+        <button type="button" className={`${btnGhost} min-h-[44px]`} onClick={onCancelar}>Cancelar</button>
       </div>
     </div>
+  );
+}
+
+// Janela central (computador) / tela cheia (celular) com o formulário de compromisso — a MESMA
+// pros dois fluxos, criar e editar (ver item 16). Fecha no X/Esc/clique fora, confirmando antes
+// se houver algo digitado diferente do valor inicial.
+export function ModalCompromisso({ titulo, inicial, parlamentares, captacoes, onSalvar, onFechar, textoBotao = 'Cadastrar' }) {
+  const [sujo, setSujo] = useState(false);
+
+  function tentarFechar() {
+    if (sujo && !confirm('Fechar sem salvar? O que foi digitado será perdido.')) return;
+    onFechar();
+  }
+
+  return (
+    <Modal titulo={titulo} onFechar={tentarFechar} largura="max-w-2xl">
+      <FormularioAgenda
+        inicial={inicial}
+        parlamentares={parlamentares}
+        captacoes={captacoes}
+        textoBotao={textoBotao}
+        rodapeFixo
+        aoMudarEstaSujo={setSujo}
+        onCancelar={tentarFechar}
+        onSalvar={async (payload) => { await onSalvar(payload); }}
+      />
+    </Modal>
   );
 }

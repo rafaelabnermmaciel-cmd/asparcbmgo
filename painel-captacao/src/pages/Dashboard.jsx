@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, LabelList } from 'recharts';
 import { LuBanknote, LuHandshake, LuTrophy, LuTriangleAlert, LuUsers, LuCalendarCheck, LuFlag, LuSnowflake, LuLandmark, LuRotateCw, LuCalendarDays } from 'react-icons/lu';
-import { useCaptacoes, useQuarteis, useEventos, useParlamentaresGO, useEntregas, useAgenda, compromissosUnificados, filtrarCaptacoesPorEsfera, linkParlamentarDaCaptacao, juntarPartes, anosLoaDisponiveis, totaisPorEtapaCaptacoes, STATUS_TERMINAL } from '../lib/data.js';
+import { useCaptacoes, useQuarteis, useEventos, useParlamentaresGO, useEntregas, useAgenda, compromissosUnificados, separarProximosEAnteriores, filtrarCaptacoesPorEsfera, linkParlamentarDaCaptacao, juntarPartes, anosLoaDisponiveis, totaisPorEtapaCaptacoes, STATUS_TERMINAL } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
 import { computeQuartelRanking, rankPorCaptacao, rankPorArticulacao } from '../lib/ranking.js';
 import { useTheme } from '../lib/theme.jsx';
@@ -134,8 +134,8 @@ export default function Dashboard() {
   // depende do ano da LOA selecionado, é sempre "os 5 próximos" a partir de agora.
   const agendaDaEsfera = useMemo(() => (!ehMilitar ? agenda.filter((a) => a.esfera === esfera) : []), [agenda, esfera, ehMilitar]);
   const proximosCompromissos = useMemo(() => {
-    const agora = Date.now();
-    return compromissosUnificados(agendaDaEsfera, entregas).filter((c) => new Date(c.inicio).getTime() >= agora).slice(0, 5);
+    const todos = compromissosUnificados(agendaDaEsfera, entregas);
+    return separarProximosEAnteriores(todos).proximos.slice(0, 5);
   }, [agendaDaEsfera, entregas]);
 
   const corAzul = CATEGORICO[0][theme];
