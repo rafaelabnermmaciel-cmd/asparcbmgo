@@ -570,25 +570,6 @@
     "urlSenado": "http://www25.senado.leg.br/web/senadores/senador/-/perfil/5894"
   },
   {
-    "id": "5900",
-    "casa": "senado",
-    "nome": "Gil Paraibano",
-    "nomeCompleto": "Gil Marques de Medeiros",
-    "partido": "PP",
-    "uf": null,
-    "situacao": null,
-    "foto": "http://www.senado.leg.br/senadores/img/fotos-oficiais/senador5900.jpg",
-    "email": null,
-    "telefone": "3303-6187",
-    "gabinete": null,
-    "dataNascimento": "1947-08-10",
-    "municipioNascimento": "Malta",
-    "ufNascimento": null,
-    "sexo": null,
-    "redeSocial": [],
-    "urlSenado": "http://www25.senado.leg.br/web/senadores/senador/-/perfil/5900"
-  },
-  {
     "id": "6008",
     "casa": "senado",
     "nome": "Giordano",
