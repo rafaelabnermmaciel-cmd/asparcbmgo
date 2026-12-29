@@ -509,7 +509,10 @@ export default function Entregas() {
                   {e.situacao === 'Pendente' && 'Data não informada'}
                 </p>
                 {presentes.length > 0 && <p className="mt-0.5 text-xs text-slate-400">Presentes: {presentes.map((pp) => pp.funcao ? `${pp.nome} (${pp.funcao})` : pp.nome).join(', ')}</p>}
-                <SeiBadge processoSei={e.processo_sei} />
+                {/* Sem destinação ligada, o SEI da própria entrega é a única fonte. Ligada, o
+                    mesmo SEI já aparece em "Onde conferir" — não repete aqui (ver item 4 da
+                    correção do Resumo). */}
+                {!captacaoLigada && <SeiBadge processoSei={e.processo_sei} />}
                 {e.observacoes && (
                   e.situacao === 'Pendente' ? (
                     <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">{e.observacoes}</p>

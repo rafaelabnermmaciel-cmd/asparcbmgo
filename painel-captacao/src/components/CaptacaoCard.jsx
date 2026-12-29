@@ -9,7 +9,8 @@ import { mostrarToast } from './Toast.jsx';
 import { confirmar } from './ConfirmDialog.jsx';
 import { useAuthContext } from '../lib/auth.js';
 import {
-  juntarPartes, tituloEntrega, linkParlamentarDaCaptacao, primeiroAndamentoDoTipo, ondeEstaAgora, quemProcurarDestinacao, fmtDataBR,
+  juntarPartes, tituloEntrega, linkParlamentarDaCaptacao, primeiroAndamentoDoTipo, primeiroAndamentoComTrecho, primeiroAndamento,
+  ondeEstaAgora, quemProcurarDestinacao, fmtDataBR, ETAPA_ARQUIVADO,
 } from '../lib/data.js';
 
 // Captada com valor zero mostra "Valor a confirmar", nunca "R$ 0,00" (ver item 5 do pedido).
@@ -33,6 +34,22 @@ function LinhaResumo({ label, children, claro }) {
   );
 }
 
+// Um contato do "Quem procurar" — nome, cargo (quando tem) e telefone com os botões de ligar/
+// WhatsApp (quando tem telefone; achado só pelo nome na ficha pode não ter).
+function ContatoLinha({ contato }) {
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <span>{contato.nome}{contato.cargo ? ` · ${contato.cargo}` : ''}</span>
+      {contato.telefone && (
+        <span className="flex items-center gap-1 text-xs">
+          {formatarTelefone(contato.telefone)}
+          <BotoesTelefone telefone={contato.telefone} />
+        </span>
+      )}
+    </span>
+  );
+}
+
 // Quadro-resumo no topo da destinação aberta: quem destinou, quando, quanto, pra onde, onde
 // está agora, quem procurar e onde conferir — pra quem abre a ficha entender sem perguntar a
 // ninguém (ver objetivo do complemento). O que faltar vira "Não informado", só pra assessoria —
@@ -42,10 +59,19 @@ function ResumoDestinacao({ captacao: c, eventos, entregasLigadas, parlamentares
   const ministerial = c.origem === 'Ministerial';
   const linkParlamentar = linkParlamentarDaCaptacao(esfera, parlamentares, c);
 
-  const quando = useMemo(
-    () => primeiroAndamentoDoTipo(eventosDaCaptacao, 'Indicação do parlamentar') || primeiroAndamentoDoTipo(eventosDaCaptacao, 'Empenho federal'),
-    [eventosDaCaptacao]
-  );
+  // "Em articulação"/"Confirmado verbalmente" e destinação arquivada ainda não são destinação
+  // de verdade — é só um pedido (ver item 2 da correção do Resumo): troca os rótulos e a fonte
+  // do "Quando" muda pra quando o PEDIDO foi feito, não quando foi indicado/empenhado.
+  const ehPedido = c.status === 'Em articulação' || c.status === 'Confirmado verbalmente' || c.status === ETAPA_ARQUIVADO;
+
+  const quando = useMemo(() => {
+    if (ehPedido) {
+      return primeiroAndamentoDoTipo(eventosDaCaptacao, 'Pedido oficial do CBMGO')
+        || primeiroAndamentoComTrecho(eventosDaCaptacao, 'Ofício entregue')
+        || primeiroAndamento(eventosDaCaptacao);
+    }
+    return primeiroAndamentoDoTipo(eventosDaCaptacao, 'Indicação do parlamentar') || primeiroAndamentoDoTipo(eventosDaCaptacao, 'Empenho federal');
+  }, [eventosDaCaptacao, ehPedido]);
   const onde = useMemo(() => ondeEstaAgora(c, eventosDaCaptacao, entregasLigadas), [c, eventosDaCaptacao, entregasLigadas]);
   const quem = useMemo(() => quemProcurarDestinacao(c, stakeholders, assessores), [c, stakeholders, assessores]);
 
@@ -78,17 +104,17 @@ function ResumoDestinacao({ captacao: c, eventos, entregasLigadas, parlamentares
     <div className={`mb-3 rounded-xl p-3 ${claro ? 'bg-white/10' : 'bg-slate-50 dark:bg-slate-800/60'}`}>
       <p className={`text-[11px] font-semibold uppercase tracking-wide ${claro ? 'text-blue-200' : 'text-slate-400'}`}>Resumo</p>
       <div className={`divide-y ${claro ? 'divide-white/10' : 'divide-slate-200 dark:divide-slate-700'}`}>
-        <LinhaResumo label="Quem destinou" claro={claro}>
+        <LinhaResumo label={ehPedido ? 'Pedido feito a' : 'Quem destinou'} claro={claro}>
           {ministerial
             ? (c.orgao || naoInformado)
             : linkParlamentar
               ? <Link to={linkParlamentar} className={`font-medium hover:underline ${corLink}`}>{c.parlamentarNome}</Link>
               : (c.parlamentarNome || naoInformado)}
         </LinhaResumo>
-        <LinhaResumo label="Quando" claro={claro}>
+        <LinhaResumo label={ehPedido ? 'Pedido em' : 'Quando'} claro={claro}>
           {quando ? `${fmtDataBR(quando.data)} · Fonte: ${quando.fonte || 'registro da ASPAR'}` : 'Data não informada'}
         </LinhaResumo>
-        <LinhaResumo label="Quanto" claro={claro}>
+        <LinhaResumo label={ehPedido ? 'Valor pedido' : 'Quanto'} claro={claro}>
           {c.valorPrevisto ? fmtR(c.valorPrevisto) : (naoInformado || 'Valor a confirmar')}
         </LinhaResumo>
         <LinhaResumo label="Para onde" claro={claro}>
@@ -130,15 +156,14 @@ function ResumoDestinacao({ captacao: c, eventos, entregasLigadas, parlamentares
         </LinhaResumo>
         <LinhaResumo label="Quem procurar" claro={claro}>
           {quem ? (
-            <span className="flex flex-wrap items-center gap-2">
-              <span>{quem.nome}{quem.cargo ? ` · ${quem.cargo}` : ''}</span>
-              {quem.telefone && (
-                <span className="flex items-center gap-1 text-xs">
-                  {formatarTelefone(quem.telefone)}
-                  <BotoesTelefone telefone={quem.telefone} />
-                </span>
+            <div className="flex flex-col gap-1.5">
+              {quem.principais.map((contato, i) => <ContatoLinha key={`${contato.nome}-${i}`} contato={contato} />)}
+              {quem.gabinete && (
+                <div className={`text-xs ${claro ? 'text-blue-200' : 'text-slate-400'}`}>
+                  <span className="font-medium">No gabinete:</span> <ContatoLinha contato={quem.gabinete} />
+                </div>
               )}
-            </span>
+            </div>
           ) : naoInformado}
         </LinhaResumo>
       </div>
@@ -230,7 +255,7 @@ export default function CaptacaoCard({
             {juntarPartes([mostrarParlamentar ? quemOuOrgao : null, valorLabel(c)])}
           </p>
           {ondeAgoraFechado && (
-            <p className={`mt-0.5 truncate text-xs ${ministerial ? 'text-blue-300' : 'text-slate-400'}`}>
+            <p className={`mt-0.5 break-words text-xs ${ministerial ? 'text-blue-300' : 'text-slate-400'}`}>
               Onde está agora: {[ondeAgoraFechado.texto, ondeAgoraFechado.dataLabel].filter(Boolean).join(' · ')}
             </p>
           )}
@@ -324,9 +349,10 @@ export default function CaptacaoCard({
             />
           ) : (
             <>
+              {/* "Stakeholder / contato-chave" não repete aqui — já aparece em "Quem procurar",
+                  no Resumo lá em cima (ver item 1 da correção). */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {c.responsavel && <InfoMini label="Responsável" value={c.responsavel} claro={ministerial} />}
-                {c.stakeholder && <InfoMini label="Stakeholder / contato-chave" value={c.stakeholder} claro={ministerial} />}
               </div>
               {/* Texto inteiro, com as quebras de linha preservadas (ver item 15 do pedido) —
                   nunca resumido ou cortado. O título só vira "De onde veio o recurso" quando já
