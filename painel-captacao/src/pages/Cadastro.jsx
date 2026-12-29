@@ -71,7 +71,7 @@ export default function Cadastro() {
 
       <ScrollReveal delay={0.06} className="mt-5">
         <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:grid-cols-2 dark:border-slate-800 dark:bg-slate-900">
-          <CamposCaptacao valores={f} onChange={(k, v) => setF((prev) => ({ ...prev, [k]: v }))} quarteis={quarteis} militares={militares} parlamentares={parlamentares} stakeholders={stakeholders} captacoes={captacoes} addStakeholder={addStakeholder} quartelFixoId={tipo === 'militar' ? quartelId : null} />
+          <CamposCaptacao valores={f} onChange={(k, v) => setF((prev) => ({ ...prev, [k]: v }))} quarteis={quarteis} militares={militares} parlamentares={parlamentares} stakeholders={stakeholders} captacoes={captacoes} addStakeholder={addStakeholder} quartelFixoId={tipo === 'militar' ? quartelId : null} statusFixo={tipo === 'militar' ? 'Em articulação' : null} />
           <div>
             <p className={labelClass}>Data do primeiro contato *</p>
             <input type="date" className={inputClass} value={dataInicio} onChange={(e) => setDataInicio(e.target.value)} />

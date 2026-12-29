@@ -111,6 +111,11 @@ export default function Gerenciamento() {
   const [editandoMilitar, setEditandoMilitar] = useState(undefined);
   const [erro, setErro] = useState(null);
 
+  // "Aguardando aprovação" primeiro (nome, e-mail, quartel, Aprovar/Recusar — ver item 7 do
+  // pedido); quem já está liberado continua numa lista normal, sem botão em destaque.
+  const pendentes = useMemo(() => usuarios.filter((u) => !u.aprovado), [usuarios]);
+  const liberados = useMemo(() => usuarios.filter((u) => u.aprovado), [usuarios]);
+
   const quarteisFiltrados = useMemo(() => {
     const term = normalizarBusca(busca);
     return quarteis.filter((q) => !term || normalizarBusca(`${q.nome} ${q.municipio}`).includes(term));
@@ -231,7 +236,7 @@ export default function Gerenciamento() {
           Militares ({militares.length})
         </button>
         <button onClick={() => setAba('acessos')} className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${aba === 'acessos' ? 'bg-red-600 text-white' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>
-          Acessos ({usuarios.filter((u) => !u.aprovado).length ? `${usuarios.filter((u) => !u.aprovado).length} revogado(s)` : usuarios.length})
+          Acessos {pendentes.length > 0 ? `(${pendentes.length} aguardando)` : `(${usuarios.length})`}
         </button>
         {aba !== 'acessos' && (
           <input className={`${inputClass} ml-auto max-w-xs`} placeholder="Buscar por nome..." value={busca} onChange={(e) => setBusca(e.target.value)} />
@@ -311,34 +316,53 @@ export default function Gerenciamento() {
       )}
 
       {aba === 'acessos' && (
-        <Section title="Acessos">
-          <p className="mt-1 text-xs text-slate-400">Toda conta nova (militar) já entra liberada na hora. Aqui dá pra tirar o acesso de alguém, botão "Revogar" — e liberar de novo depois, se precisar.</p>
+        <Section title={`Aguardando aprovação (${pendentes.length})`}>
+          <p className="mt-1 text-xs text-slate-400">Conta nova de militar nasce sem acesso. Aprove (ou recuse) aqui antes de ela poder ver qualquer coisa.</p>
           <div className="mt-3 flex flex-col gap-2">
-            {usuarios.map((u) => (
+            {pendentes.map((u) => (
+              <div key={u.user_id} className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/40 p-3 dark:border-amber-900 dark:bg-amber-500/5">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                    {u.nome || 'Sem nome informado'}{u.user_id === userId && <span className="ml-1.5 text-xs font-normal text-slate-400">(você)</span>}
+                  </p>
+                  <p className="truncate text-xs text-slate-500">{u.email}</p>
+                  <span className="mt-1 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                    {u.tipo === 'assessoria' ? 'Assessoria parlamentar' : `Militar · ${nomeQuartel(u.quartel_id)}`}
+                  </span>
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  <button className={btnDanger} onClick={() => alternarAprovacao(u, false)}><LuX className="mr-1 inline h-3 w-3" />Recusar</button>
+                  <button className={btnPrimary} onClick={() => alternarAprovacao(u, true)}><LuCheck className="mr-1 inline h-3 w-3" />Aprovar</button>
+                </div>
+              </div>
+            ))}
+            {pendentes.length === 0 && <p className="py-4 text-center text-sm text-slate-400">Ninguém esperando aprovação no momento.</p>}
+          </div>
+        </Section>
+      )}
+
+      {aba === 'acessos' && (
+        <Section title={`Já aprovados (${liberados.length})`}>
+          <div className="mt-3 flex flex-col gap-2">
+            {liberados.map((u) => (
               <div key={u.user_id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 p-3 dark:border-slate-800">
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
                     {u.nome ? `${u.nome} · ` : ''}{u.email}{u.user_id === userId && <span className="ml-1.5 text-xs font-normal text-slate-400">(você)</span>}
                   </p>
                   <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                    <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${u.aprovado ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300'}`}>
-                      {u.aprovado ? 'Liberado' : 'Revogado'}
-                    </span>
+                    <span className="inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">Liberado</span>
                     <span className="inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                       {u.tipo === 'assessoria' ? 'Assessoria parlamentar' : `Militar · ${nomeQuartel(u.quartel_id)}`}
                     </span>
                   </div>
                 </div>
                 <div className="flex shrink-0 gap-2">
-                  {u.aprovado ? (
-                    <button className={btnDanger} onClick={() => alternarAprovacao(u, false)}><LuX className="mr-1 inline h-3 w-3" />Revogar</button>
-                  ) : (
-                    <button className={btnPrimary} onClick={() => alternarAprovacao(u, true)}><LuCheck className="mr-1 inline h-3 w-3" />Liberar de novo</button>
-                  )}
+                  <button className={btnDanger} onClick={() => alternarAprovacao(u, false)}><LuX className="mr-1 inline h-3 w-3" />Revogar</button>
                 </div>
               </div>
             ))}
-            {usuarios.length === 0 && <p className="py-4 text-center text-sm text-slate-400">Ninguém entrou ainda.</p>}
+            {liberados.length === 0 && <p className="py-4 text-center text-sm text-slate-400">Ninguém liberado ainda.</p>}
           </div>
         </Section>
       )}

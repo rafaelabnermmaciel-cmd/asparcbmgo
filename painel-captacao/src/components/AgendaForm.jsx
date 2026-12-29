@@ -4,7 +4,7 @@ import { inputClass, labelClass, btnPrimary, btnGhost } from './CaptacaoForm.jsx
 import Modal from './Modal.jsx';
 import { mostrarToast } from './Toast.jsx';
 import { confirmar } from './ConfirmDialog.jsx';
-import { TIPOS_AGENDA, TEMAS_SUGERIDOS_AGENDA, normalizarBusca } from '../lib/data.js';
+import { TIPOS_AGENDA, TEMAS_SUGERIDOS_AGENDA, normalizarBusca, rotuloTipoAgenda } from '../lib/data.js';
 
 // Letra de 16px no celular (senão o iPhone dá zoom sozinho ao focar o campo — ver item 15),
 // voltando a 14px a partir do breakpoint sm (computador).
@@ -232,7 +232,7 @@ export function CamposAgenda({ valores, onChange, parlamentares, captacoes }) {
         <p className={labelClass}>Tipo</p>
         <select className={inputClassAgenda} value={valores.tipo} onChange={(e) => onChange('tipo', e.target.value)}>
           <option value="">Selecione...</option>
-          {TIPOS_AGENDA.map((t) => <option key={t} value={t}>{t}</option>)}
+          {TIPOS_AGENDA.map((t) => <option key={t} value={t}>{rotuloTipoAgenda(t)}</option>)}
         </select>
       </div>
       <div>

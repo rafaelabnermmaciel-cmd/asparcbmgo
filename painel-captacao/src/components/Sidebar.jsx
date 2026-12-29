@@ -1,7 +1,8 @@
 import { NavLink, Link } from 'react-router-dom';
 import { LuHouse, LuLandmark, LuUsers, LuClipboardPlus, LuClock, LuTruck, LuSettings, LuArrowLeftRight, LuLogOut, LuBanknote, LuCalendarDays } from 'react-icons/lu';
 import { useAuthContext } from '../lib/auth.js';
-import { useQuarteis } from '../lib/data.js';
+import { useQuarteis, useUsuariosAprovados } from '../lib/data.js';
+import { limparFiltrosDoMenu } from '../lib/persistencia.js';
 import ThemeToggle from './ThemeToggle.jsx';
 import brasaoCbmgo from '../assets/brasao-aspar.png';
 
@@ -15,7 +16,7 @@ const TITULO_ESFERA = {
 // protege, ver Gerenciamento.jsx, caso alguém digite a URL direto).
 // Ordem pedida: Dashboard, Agenda (só assessoria), Parlamentares, Destinações, Entregas,
 // Stakeholders, Cadastrar primeiro contato, Adicionar andamento, Acesso restrito.
-export function buildNav(esfera, tipo) {
+export function buildNav(esfera, tipo, pendentes = 0) {
   const base = `/${esfera}`;
   const itens = [
     { to: base, label: 'Dashboard', icon: LuHouse, end: true },
@@ -23,21 +24,26 @@ export function buildNav(esfera, tipo) {
   if (tipo === 'assessoria') itens.push({ to: `${base}/agenda`, label: 'Agenda', icon: LuCalendarDays });
   itens.push(
     { to: `${base}/parlamentares`, label: 'Parlamentares', mobileLabel: 'Parlamento', icon: LuLandmark },
-    { to: `${base}/destinacoes`, label: 'Destinações', icon: LuBanknote },
-    { to: `${base}/entregas`, label: 'Entregas', icon: LuTruck },
+    { to: `${base}/destinacoes`, label: 'Destinações', icon: LuBanknote, onClick: () => limparFiltrosDoMenu(`filtros:destinacoes:${esfera}`) },
+  );
+  // Entregas, assessores e comissões (dentro da ficha do parlamentar) são só da assessoria
+  // parlamentar — o militar não vê (ver item 6 do pedido).
+  if (tipo === 'assessoria') itens.push({ to: `${base}/entregas`, label: 'Entregas', icon: LuTruck });
+  itens.push(
     { to: `${base}/stakeholders`, label: 'Stakeholders', icon: LuUsers },
     { to: `${base}/cadastro`, label: 'Cadastrar primeiro contato', mobileLabel: 'Cadastrar', icon: LuClipboardPlus },
     { to: `${base}/andamentos`, label: 'Adicionar andamento', mobileLabel: 'Andamento', icon: LuClock },
   );
-  if (tipo === 'assessoria') itens.push({ to: `${base}/gerenciamento`, label: 'Acesso restrito', icon: LuSettings });
+  if (tipo === 'assessoria') itens.push({ to: `${base}/gerenciamento`, label: 'Acesso restrito', icon: LuSettings, badge: pendentes > 0 ? pendentes : null });
   return itens;
 }
 
-function NavItem({ to, label, icon: Icon, end }) {
+function NavItem({ to, label, icon: Icon, end, onClick, badge }) {
   return (
     <NavLink
       to={to}
       end={end}
+      onClick={onClick}
       className={({ isActive }) =>
         `flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
           isActive
@@ -47,7 +53,8 @@ function NavItem({ to, label, icon: Icon, end }) {
       }
     >
       <Icon className="h-[18px] w-[18px] shrink-0" />
-      {label}
+      <span className="flex-1">{label}</span>
+      {badge > 0 && <span className="flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-amber-500 px-1 text-[11px] font-semibold text-white">{badge}</span>}
     </NavLink>
   );
 }
@@ -55,6 +62,10 @@ function NavItem({ to, label, icon: Icon, end }) {
 export default function Sidebar({ esfera }) {
   const { email, nome, tipo, quartelId, sair } = useAuthContext();
   const { quarteis } = useQuarteis();
+  // Quantas contas esperam aprovação — mostrado como bolinha no "Acesso restrito" (ver item 7
+  // do pedido). Só a assessoria vê o link, então só ela precisa desse número.
+  const { usuarios } = useUsuariosAprovados();
+  const pendentes = tipo === 'assessoria' ? usuarios.filter((u) => !u.aprovado).length : 0;
   const quartel = quarteis.find((q) => q.id === quartelId);
 
   return (
@@ -72,7 +83,7 @@ export default function Sidebar({ esfera }) {
         <LuArrowLeftRight className="h-3.5 w-3.5" /> Trocar esfera
       </Link>
       <nav className="flex flex-1 flex-col gap-1">
-        {buildNav(esfera, tipo).map((item) => (
+        {buildNav(esfera, tipo, pendentes).map((item) => (
           <NavItem key={item.to} {...item} />
         ))}
       </nav>

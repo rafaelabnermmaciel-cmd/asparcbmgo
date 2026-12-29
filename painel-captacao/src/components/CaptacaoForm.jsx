@@ -56,12 +56,15 @@ export function CopyButton({ value, claro }) {
 }
 
 // "SEI nº ..." com botão de copiar — usado no cartão de captação e no de entrega. Não aparece
-// quando vazio.
-export function SeiBadge({ processoSei, claro }) {
-  if (!processoSei) return null;
+// quando vazio. Na lista fechada da destinação, se não tiver SEI, mostra o contrato (ver item 5
+// do pedido).
+export function SeiBadge({ processoSei, contrato, claro }) {
+  if (!processoSei && !contrato) return null;
+  const rotulo = processoSei ? `SEI nº ${processoSei}` : `Contrato nº ${contrato}`;
+  const valor = processoSei || contrato;
   return (
     <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${claro ? 'border-blue-300/60 text-blue-100' : 'border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400'}`}>
-      SEI nº {processoSei}<CopyButton value={processoSei} claro={claro} />
+      {rotulo}<CopyButton value={valor} claro={claro} />
     </span>
   );
 }
@@ -117,6 +120,9 @@ export const VAZIO_CAPTACAO = {
   objeto: '',
   valorPrevisto: '',
   processoSei: '',
+  contrato: '',
+  pncp: '',
+  documentoValor: '',
   contingenciado: false,
   observacoes: '', // "Descrição" no formulário (nome do campo mantido por compatibilidade)
 };
@@ -178,7 +184,7 @@ function ComboboxTexto({ valor, onChange, opcoes, placeholder }) {
 // `quartelFixoId`: quando quem está cadastrando é militar, o quartel já vem travado no dele —
 // o campo aparece preenchido e desabilitado em vez de uma lista pra escolher (a RLS também
 // rejeitaria um quartel diferente do dele, ver supabase/schema.sql).
-export function CamposCaptacao({ valores, onChange, quarteis, militares, parlamentares, stakeholders, captacoes, addStakeholder, quartelFixoId }) {
+export function CamposCaptacao({ valores, onChange, quarteis, militares, parlamentares, stakeholders, captacoes, addStakeholder, quartelFixoId, statusFixo }) {
   // Rótulo com cargo/casa quando dois parlamentares dividem o mesmo nome (ex: Gustavo Gayer
   // deputado e senador) — pra nunca gravar pelo nome sozinho, sempre pela chave certa.
   const opcoesParlamentares = useMemo(() => {
@@ -290,12 +296,21 @@ export function CamposCaptacao({ valores, onChange, quarteis, militares, parlame
           {anos.map((a) => <option key={a} value={a}>{a}</option>)}
         </select>
       </div>
-      <div>
-        <p className={labelClass}>Etapa</p>
-        <select className={inputClass} value={valores.status} onChange={(e) => onChange('status', e.target.value)}>
-          {[...ETAPAS_CAPTACAO.map((e2) => e2.valor), ETAPA_ARQUIVADO].map((v) => <option key={v} value={v}>{v}</option>)}
-        </select>
-      </div>
+      {statusFixo ? (
+        // Militar cadastra o primeiro contato sempre como "Em articulação" — quem muda a
+        // etapa depois é a assessoria, em "Mudar etapa" (ver item 6 do pedido).
+        <div>
+          <p className={labelClass}>Etapa</p>
+          <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-400">{statusFixo}</p>
+        </div>
+      ) : (
+        <div>
+          <p className={labelClass}>Etapa</p>
+          <select className={inputClass} value={valores.status} onChange={(e) => onChange('status', e.target.value)}>
+            {[...ETAPAS_CAPTACAO.map((e2) => e2.valor), ETAPA_ARQUIVADO].map((v) => <option key={v} value={v}>{v}</option>)}
+          </select>
+        </div>
+      )}
       {valores.origem === 'Ministerial' ? (
         <div className="sm:col-span-2">
           <p className={labelClass}>Órgão *</p>
@@ -380,12 +395,24 @@ export function CamposCaptacao({ valores, onChange, quarteis, militares, parlame
         <input className={inputClass} value={valores.objeto} onChange={(e) => onChange('objeto', e.target.value)} placeholder="Ex: viatura, equipamentos, reforma do quartel..." />
       </div>
       <div>
-        <p className={labelClass}>Valor previsto (R$)</p>
+        <p className={labelClass}>Valor destinado pelo parlamentar (R$)</p>
         <input type="number" min="0" step="0.01" className={inputClass} value={valores.valorPrevisto} onChange={(e) => onChange('valorPrevisto', e.target.value)} placeholder="0" />
       </div>
       <div>
         <p className={labelClass}>Nº do processo SEI</p>
         <input className={inputClass} value={valores.processoSei} onChange={(e) => onChange('processoSei', e.target.value)} placeholder="Ex: 202600012345678" />
+      </div>
+      <div>
+        <p className={labelClass}>Nº do contrato</p>
+        <input className={inputClass} value={valores.contrato} onChange={(e) => onChange('contrato', e.target.value)} placeholder="Ex: 123/2026" />
+      </div>
+      <div>
+        <p className={labelClass}>Link no PNCP</p>
+        <input className={inputClass} value={valores.pncp} onChange={(e) => onChange('pncp', e.target.value)} placeholder="https://pncp.gov.br/..." />
+      </div>
+      <div className="sm:col-span-2">
+        <p className={labelClass}>Documento do valor</p>
+        <input className={inputClass} value={valores.documentoValor} onChange={(e) => onChange('documentoValor', e.target.value)} placeholder="Ex: Ofício nº 123/2026, portaria, termo de convênio..." />
       </div>
       <div className="flex items-center gap-2">
         <input type="checkbox" id="captacao-contingenciado" checked={valores.contingenciado} onChange={(e) => onChange('contingenciado', e.target.checked)} />
@@ -428,6 +455,9 @@ export function paraPayloadCaptacao(f, quarteis) {
     objeto: f.objeto.trim(),
     valorPrevisto: f.valorPrevisto ? parseFloat(f.valorPrevisto) : 0,
     processoSei: f.processoSei.trim(),
+    contrato: f.contrato.trim(),
+    pncp: f.pncp.trim(),
+    documentoValor: f.documentoValor.trim(),
     contingenciado: !!f.contingenciado,
     observacoes: f.observacoes.trim(),
   };
@@ -451,6 +481,9 @@ export function EdicaoCaptacao({ captacao, quarteis, militares, parlamentares, s
     objeto: captacao.objeto,
     valorPrevisto: captacao.valorPrevisto || '',
     processoSei: captacao.processoSei || '',
+    contrato: captacao.contrato || '',
+    pncp: captacao.pncp || '',
+    documentoValor: captacao.documentoValor || '',
     contingenciado: captacao.contingenciado || false,
     observacoes: captacao.observacoes || '',
   });

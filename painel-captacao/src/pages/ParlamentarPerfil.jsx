@@ -3,7 +3,7 @@ import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { LuBanknote, LuUserRound, LuPencil, LuTrash2, LuInstagram, LuTriangleAlert, LuArrowUpRight, LuLandmark, LuCalendarDays, LuPlus, LuCake } from 'react-icons/lu';
 import {
   useParlamentaresGO, useResultadosEleitorais, useComissoesGO, useStakeholders, useAssessores, useQuarteis, useMilitares, useCaptacoes, useEventos, useEntregas, useAgenda,
-  compromissosUnificados, separarProximosEAnteriores, aniversarioDoParlamentar, diaEMesPorExtenso, diasAteProximoAniversario, chaveDiaSP, tituloEntrega, initials, esferaDoCasa, STATUS_CAPTACAO,
+  compromissosUnificados, separarProximosEAnteriores, aniversarioDoParlamentar, useAniversariosParlamentares, aniversarioViaRpc, diaEMesPorExtenso, diasAteProximoAniversario, chaveDiaSP, tituloEntrega, initials, esferaDoCasa, STATUS_CAPTACAO,
 } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
 import ScrollReveal from '../components/ScrollReveal.jsx';
@@ -331,7 +331,13 @@ export default function ParlamentarPerfil() {
     () => separarProximosEAnteriores(compromissosDoParlamentar),
     [compromissosDoParlamentar]
   );
-  const aniversario = useMemo(() => aniversarioDoParlamentar(agendaDaEsfera, parlamentarKey), [agendaDaEsfera, parlamentarKey]);
+  // Militar não tem acesso à Agenda — o aniversário dele vem pela função
+  // aniversarios_parlamentares() (só dia/mês, ver item 6 do pedido).
+  const aniversariosRpc = useAniversariosParlamentares();
+  const aniversario = useMemo(
+    () => (ehAssessoria ? aniversarioDoParlamentar(agendaDaEsfera, parlamentarKey) : aniversarioViaRpc(aniversariosRpc, parlamentarKey)),
+    [ehAssessoria, agendaDaEsfera, aniversariosRpc, parlamentarKey]
+  );
   const [mostrarNovoCompromisso, setMostrarNovoCompromisso] = useState(false);
   const [mostrarAnteriores, setMostrarAnteriores] = useState(false);
 
@@ -436,7 +442,7 @@ export default function ParlamentarPerfil() {
               da rota do HashRouter e jogaria pra tela de escolher esfera — ver item 1 "quebrou"). */}
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" onClick={() => rolarAte('destinacoes')} className="min-h-[32px] rounded-full border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-300">Destinações</button>
-            {entregasDoParlamentar.length > 0 && (
+            {ehAssessoria && entregasDoParlamentar.length > 0 && (
               <button type="button" onClick={() => rolarAte('entregas')} className="min-h-[32px] rounded-full border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-300">Entregas</button>
             )}
             {ehAssessoria && (
@@ -449,29 +455,29 @@ export default function ParlamentarPerfil() {
         </div>
       </ScrollReveal>
 
-      {ehAssessoria && (
-        <ScrollReveal delay={0.05} className="mt-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <p className="text-sm font-semibold text-slate-900 dark:text-white">Contato e localização do gabinete</p>
-          <div className="mt-4 flex flex-col gap-5">
-            <InfoRow label="E-mail" value={p.email} copyable />
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
-              <InfoRow label="Telefone" value={p.telefone} copyable />
-              {formatGabinete(p.gabinete) && <InfoRow label="Gabinete" value={formatGabinete(p.gabinete)} />}
-              <InfoRow label="Situação" value={p.situacao} />
-            </div>
+      {/* Gabinete é algo que o militar também precisa ver (ver item 6 do pedido) — não gated
+          por ehAssessoria. */}
+      <ScrollReveal delay={0.05} className="mt-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <p className="text-sm font-semibold text-slate-900 dark:text-white">Contato e localização do gabinete</p>
+        <div className="mt-4 flex flex-col gap-5">
+          <InfoRow label="E-mail" value={p.email} copyable />
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
+            <InfoRow label="Telefone" value={p.telefone} copyable />
+            {formatGabinete(p.gabinete) && <InfoRow label="Gabinete" value={formatGabinete(p.gabinete)} />}
+            <InfoRow label="Situação" value={p.situacao} />
           </div>
-          {formatGabinete(p.proximoGabinete) && (
-            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-500/5">
-              <p className="text-xs font-semibold text-amber-800 dark:text-amber-400">
-                Novo gabinete a partir de 01/02/2027: {formatGabinete(p.proximoGabinete)}
-              </p>
-              <p className="mt-1 text-xs text-amber-700/80 dark:text-amber-400/70">
-                Telefone e e-mail ainda não divulgados — a Câmara/Senado só publica depois da posse.
-              </p>
-            </div>
-          )}
-        </ScrollReveal>
-      )}
+        </div>
+        {formatGabinete(p.proximoGabinete) && (
+          <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-500/5">
+            <p className="text-xs font-semibold text-amber-800 dark:text-amber-400">
+              Novo gabinete a partir de 01/02/2027: {formatGabinete(p.proximoGabinete)}
+            </p>
+            <p className="mt-1 text-xs text-amber-700/80 dark:text-amber-400/70">
+              Telefone e e-mail ainda não divulgados — a Câmara/Senado só publica depois da posse.
+            </p>
+          </div>
+        )}
+      </ScrollReveal>
 
       <ScrollReveal id="destinacoes" delay={0.08} className="mt-4 scroll-mt-20 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <div className="flex items-center justify-between gap-3">
@@ -514,7 +520,7 @@ export default function ParlamentarPerfil() {
         )}
       </ScrollReveal>
 
-      {entregasDoParlamentar.length > 0 && (
+      {ehAssessoria && entregasDoParlamentar.length > 0 && (
         <ScrollReveal id="entregas" delay={0.1} className="mt-4 scroll-mt-20 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
             <LuLandmark className="h-4 w-4 text-red-500" /> Entregas

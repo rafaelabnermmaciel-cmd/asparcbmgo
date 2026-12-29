@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, LabelList } from 'recharts';
-import { LuBanknote, LuHandshake, LuTriangleAlert, LuCalendarCheck, LuRotateCw, LuCalendarDays, LuPlus, LuClock } from 'react-icons/lu';
+import { LuBanknote, LuHandshake, LuLandmark, LuTriangleAlert, LuCalendarCheck, LuRotateCw, LuCalendarDays, LuPlus, LuClock } from 'react-icons/lu';
 import { useCaptacoes, useQuarteis, useEventos, useParlamentaresGO, useEntregas, useAgenda, compromissosUnificados, separarProximosEAnteriores, filtrarCaptacoesPorEsfera, linkParlamentarDaCaptacao, juntarPartes, anosLoaDisponiveis, totaisPorEtapaCaptacoes } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
-import { computeQuartelRanking, rankPorCaptacao, rankPorArticulacao } from '../lib/ranking.js';
+import { computeQuartelRanking, rankPorCaptacao, rankPorDestinacoes, rankPorArticulacao } from '../lib/ranking.js';
 import { useTheme } from '../lib/theme.jsx';
 import { CATEGORICO } from '../lib/palette.js';
 import { fmtRCompact, fmtRCompact2, btnPrimary } from '../components/CaptacaoForm.jsx';
@@ -89,27 +89,128 @@ function dataCurta(iso) {
 }
 
 // Linha "Precisam de atenção": objeto, quartel/cidade, parlamentar, etapa, dias parado e o
-// último andamento (data + texto) — usada tanto nos 3 primeiros do cartão quanto na lista
-// completa do "Ver todos" (ver item 9 do pedido).
-function LinhaEsfriando({ captacao: c, dias, esfera, parlamentares, eventos, onClicar }) {
+// último andamento (data + texto) — usada na lista completa do "Ver todos" (ver item 9 do
+// pedido). No cartão compacto do Resumo, `compacta` tira o último andamento e aperta o
+// espaçamento, pra sobrar altura pro cartão dos quartéis do lado (ver item 3 do pedido).
+function LinhaEsfriando({ captacao: c, dias, esfera, parlamentares, eventos, onClicar, compacta = false }) {
   const linkTo = linkParlamentarDaCaptacao(esfera, parlamentares, c);
   const quemOuOrgao = c.origem === 'Ministerial' ? c.orgao : c.parlamentarNome;
-  const ultimo = ultimoAndamento(c, eventos);
+  const ultimo = !compacta ? ultimoAndamento(c, eventos) : null;
   const conteudo = (
     <div className="min-w-0 flex-1">
       <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">{c.objeto}</p>
       <p className="truncate text-xs text-slate-500">{juntarPartes([c.quartelNome || c.municipio, quemOuOrgao])}</p>
-      <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">{c.status} · {dias} dia{dias === 1 ? '' : 's'} sem novidade</p>
+      <p className={`${compacta ? '' : 'mt-1'} text-xs text-amber-700 dark:text-amber-400`}>{c.status} · {dias} dia{dias === 1 ? '' : 's'} sem novidade</p>
       {ultimo && (
         <p className="mt-1 truncate text-xs text-slate-400">Último andamento ({new Date(`${ultimo.data}T00:00:00`).toLocaleDateString('pt-BR')}): {ultimo.descricao || '—'}</p>
       )}
     </div>
   );
-  const cls = 'flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/40 p-3 transition dark:border-amber-900 dark:bg-amber-500/5';
+  const cls = `flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/40 transition dark:border-amber-900 dark:bg-amber-500/5 ${compacta ? 'p-2' : 'p-3'}`;
   return linkTo ? (
     <Link to={linkTo} onClick={onClicar} className={`${cls} hover:border-red-300 dark:hover:border-red-900`}>{conteudo}</Link>
   ) : (
     <div className={cls}>{conteudo}</div>
+  );
+}
+
+// Uma linha de ranking de quartel (nome + valor/contagem + barrinha), clicável pra abrir a
+// janela do item 2. Reaproveitada nas 3 listas do cartão e nos "Ver todos".
+function LinhaQuartel({ nome, valorFmt, valorNum, max, cor, onClicar }) {
+  const pct = max > 0 ? Math.max(6, (valorNum / max) * 100) : 6;
+  return (
+    <button type="button" onClick={onClicar} className="w-full min-w-0 text-left">
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="min-w-0 truncate text-slate-600 hover:text-red-600 dark:text-slate-300 dark:hover:text-red-400">{nome}</span>
+        <span className="shrink-0 font-medium text-slate-500 dark:text-slate-400">{valorFmt}</span>
+      </div>
+      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+        <div className="h-full rounded-full" style={{ width: `${pct}%`, background: cor }} />
+      </div>
+    </button>
+  );
+}
+
+function situacaoEntregaDe(c, entregas) {
+  const ligadas = entregas.filter((e) => e.captacao_id === c.id);
+  if (ligadas.length === 0) return null;
+  return [...new Set(ligadas.map((e) => e.situacao))].join(', ');
+}
+
+// Janela do item 2: "O que ganhou" (captadas), "Em andamento" (o resto, com a etapa) e "Com
+// quem articulou" (reuniões deduplicadas, mesma contagem do item 1), tudo clicável pra
+// destinação ou ficha do parlamentar.
+function QuartelDetalhe({ quartel: q, esfera, parlamentares, entregas, onFechar }) {
+  function linhaCaptacao(c, extra) {
+    const linkTo = linkParlamentarDaCaptacao(esfera, parlamentares, c) || `/${esfera}/destinacoes?busca=${encodeURIComponent(c.objeto)}`;
+    const quemOuOrgao = c.origem === 'Ministerial' ? c.orgao : c.parlamentarNome;
+    const conteudo = (
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">{c.objeto}</p>
+        <p className="truncate text-xs text-slate-500">{juntarPartes([quemOuOrgao, c.anoLoa ? `LOA ${c.anoLoa}` : null])}</p>
+        <p className="mt-0.5 text-xs text-slate-400">{extra}</p>
+      </div>
+    );
+    return (
+      <Link key={c.id} to={linkTo} onClick={onFechar} className="flex items-start gap-3 rounded-xl border border-slate-100 p-3 transition hover:border-red-300 dark:border-slate-800 dark:hover:border-red-900">
+        {conteudo}
+      </Link>
+    );
+  }
+
+  function linhaArticulacao(a) {
+    const p = a.quemKey.startsWith('orgao:') ? null : parlamentares.find((x) => `${x.casa}:${x.id}` === a.quemKey);
+    const conteudo = (
+      <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
+        <span className="min-w-0 truncate text-sm font-medium text-slate-800 dark:text-slate-100">{a.nome}</span>
+        <span className="shrink-0 text-right text-xs text-slate-400">{a.qtdReunioes} reunião{a.qtdReunioes === 1 ? '' : 'ões'}<br />última {new Date(`${a.ultimaData}T00:00:00`).toLocaleDateString('pt-BR')}</span>
+      </div>
+    );
+    const cls = 'flex items-start gap-3 rounded-xl border border-slate-100 p-3 transition dark:border-slate-800';
+    return p ? (
+      <Link key={a.quemKey} to={`/${esfera}/parlamentares/${p.casa}/${p.id}`} onClick={onFechar} className={`${cls} hover:border-red-300 dark:hover:border-red-900`}>{conteudo}</Link>
+    ) : (
+      <div key={a.quemKey} className={cls}>{conteudo}</div>
+    );
+  }
+
+  return (
+    <PainelLista titulo={q.nome} onFechar={onFechar} largura="max-w-xl">
+      <div className="flex flex-col gap-5">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-emerald-600 dark:text-emerald-400">O que ganhou ({q.capturadas.length})</p>
+          <div className="mt-2 flex flex-col gap-2">
+            {q.capturadas.length > 0 ? (
+              q.capturadas.map((c) => linhaCaptacao(c, [c.valorPrevisto ? fmtRCompact(c.valorPrevisto) : 'Valor a confirmar', situacaoEntregaDe(c, entregas) || 'Sem entrega registrada'].join(' · ')))
+            ) : (
+              <p className="text-xs text-slate-400">Nada efetivamente captado ainda.</p>
+            )}
+          </div>
+        </div>
+
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Em andamento ({q.emAndamento.length})</p>
+          <div className="mt-2 flex flex-col gap-2">
+            {q.emAndamento.length > 0 ? (
+              q.emAndamento.map((c) => linhaCaptacao(c, c.status))
+            ) : (
+              <p className="text-xs text-slate-400">Nada em andamento.</p>
+            )}
+          </div>
+        </div>
+
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-orange-600 dark:text-orange-400">Com quem articulou ({q.articulacoes.length})</p>
+          <div className="mt-2 flex flex-col gap-2">
+            {q.articulacoes.length > 0 ? (
+              q.articulacoes.map(linhaArticulacao)
+            ) : (
+              <p className="text-xs text-slate-400">Nenhuma reunião registrada ainda.</p>
+            )}
+          </div>
+        </div>
+      </div>
+    </PainelLista>
   );
 }
 
@@ -135,6 +236,8 @@ export default function Dashboard() {
   const [anoSelecionado, setAnoSelecionado] = useState('todos');
   const [aba, setAba] = useState('resumo');
   const [verTodosEsfriando, setVerTodosEsfriando] = useState(false);
+  const [verTodosQuartel, setVerTodosQuartel] = useState(null); // 'recursos' | 'destinacoes' | 'articulacao' | null
+  const [quartelAberto, setQuartelAberto] = useState(null); // objeto do ranking, ou null
 
   // Ano da LOA (não a data de cadastro) — "Todos" soma todo mundo, inclusive quem ainda não
   // tem ano_loa preenchido; um ano específico só mostra quem tem exatamente esse ano. Vale
@@ -150,15 +253,17 @@ export default function Dashboard() {
     [captacoesMinisteriais, anoSelecionado]
   );
 
+  // Três rankings de quartel (ver item 1 do pedido): "recursos" soma só o Efetivamente captado,
+  // "destinações" conta Indicado + Efetivamente captado, "articulação" conta reuniões/contatos
+  // deduplicados (quartel + parlamentar + dia). Quem não tem quartel não entra aqui, mas segue
+  // nos totais gerais da tela.
   const ranking = useMemo(() => computeQuartelRanking(captacoesDoAno, quarteis, eventos), [captacoesDoAno, quarteis, eventos]);
-  const porCaptacao = useMemo(() => rankPorCaptacao(ranking).filter((q) => q.totalPrevisto > 0), [ranking]);
-  // O gráfico mostra qtdArticulacoes (não o score composto de rankPorArticulacao, que também
-  // pesa reuniões) — por isso ordena de novo aqui, pelo mesmo número que aparece na barra.
-  const porArticulacao = useMemo(
-    () => rankPorArticulacao(ranking).filter((q) => q.qtdArticulacoes > 0).sort((a, b) => b.qtdArticulacoes - a.qtdArticulacoes),
-    [ranking]
-  );
-  const maxQuartel = porCaptacao[0]?.totalPrevisto || 1;
+  const porCaptacao = useMemo(() => rankPorCaptacao(ranking).filter((q) => q.totalCaptado > 0), [ranking]);
+  const porDestinacoes = useMemo(() => rankPorDestinacoes(ranking).filter((q) => q.qtdDestinacoes > 0), [ranking]);
+  const porArticulacao = useMemo(() => rankPorArticulacao(ranking).filter((q) => q.qtdReunioes > 0), [ranking]);
+  const maxQuartelCaptado = porCaptacao[0]?.totalCaptado || 1;
+  const maxQuartelDestinacoes = porDestinacoes[0]?.qtdDestinacoes || 1;
+  const maxQuartelReunioes = porArticulacao[0]?.qtdReunioes || 1;
 
   const totaisLoa = useMemo(() => totaisPorEtapaCaptacoes(captacoesDoAno), [captacoesDoAno]);
   const totaisMinisterial = useMemo(() => totaisPorEtapaCaptacoes(ministeriaisDoAno), [ministeriaisDoAno]);
@@ -310,14 +415,14 @@ export default function Dashboard() {
   // Cartão "Precisam de atenção" (3 primeiros + "Ver todos", que abre a lista completa — ver
   // item 9 do pedido). Reaproveitado no Resumo do militar e no da assessoria.
   const cartaoPrecisamAtencao = (
-    <div className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+    <div className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
       <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
         <LuTriangleAlert className="h-4 w-4 text-amber-500" /> Precisam de atenção ({esfriando.length})
       </p>
-      <div className="mt-3 flex flex-1 flex-col gap-2">
+      <div className="mt-2 flex flex-1 flex-col gap-1.5">
         {esfriando.length > 0 ? (
           esfriando.slice(0, 3).map(({ captacao: c, dias }) => (
-            <LinhaEsfriando key={c.id} captacao={c} dias={dias} esfera={esfera} parlamentares={parlamentares} eventos={eventos} />
+            <LinhaEsfriando key={c.id} captacao={c} dias={dias} esfera={esfera} parlamentares={parlamentares} eventos={eventos} compacta />
           ))
         ) : (
           <p className="text-sm text-slate-400">Nada parado no momento.</p>
@@ -394,11 +499,11 @@ export default function Dashboard() {
           {/* Linha 2: 3 cartões de mesma altura (ver item 8) */}
           {!loadingAgenda && !loadingEntregas && (
             <ScrollReveal delay={0.1} className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-3 lg:items-stretch">
-              <div className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
                 <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
                   <LuCalendarDays className="h-4 w-4 text-red-500" /> Próximos compromissos
                 </p>
-                <div className="mt-3 flex flex-1 flex-col gap-2">
+                <div className="mt-2 flex flex-1 flex-col gap-1.5">
                   {proximosCompromissos.length > 0 ? (
                     proximosCompromissos.slice(0, 3).map((c) => (
                       <Link
@@ -424,28 +529,60 @@ export default function Dashboard() {
 
               {cartaoPrecisamAtencao}
 
-              <div className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                  <LuBanknote className="h-4 w-4 text-sky-500" /> Quartéis com mais recursos
-                </p>
-                <div className="mt-3 flex flex-1 flex-col gap-2.5">
-                  {porCaptacao.length > 0 ? (
-                    porCaptacao.slice(0, 3).map((q) => (
-                      <div key={q.quartelId} className="min-w-0">
-                        <div className="flex items-center justify-between gap-2 text-xs">
-                          <span className="min-w-0 truncate text-slate-600 dark:text-slate-300">{q.nome}</span>
-                          <span className="shrink-0 font-medium text-slate-500 dark:text-slate-400">{fmtRCompact(q.totalPrevisto)}</span>
-                        </div>
-                        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                          <div className="h-full rounded-full bg-sky-500" style={{ width: `${Math.max(6, (q.totalPrevisto / maxQuartel) * 100)}%` }} />
-                        </div>
-                      </div>
-                    ))
-                  ) : (
-                    <p className="text-sm text-slate-400">Nenhuma captação cadastrada ainda.</p>
-                  )}
+              <div className="flex min-w-0 flex-col gap-2.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                <div className="min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                      <LuBanknote className="h-4 w-4 text-sky-500" /> Mais recursos
+                    </p>
+                    {porCaptacao.length > 0 && <button type="button" onClick={() => setVerTodosQuartel('recursos')} className="shrink-0 text-xs font-medium text-red-600 hover:underline dark:text-red-400">Ver todos</button>}
+                  </div>
+                  <div className="mt-1.5 flex flex-col gap-1.5">
+                    {porCaptacao.length > 0 ? (
+                      porCaptacao.slice(0, 2).map((q) => (
+                        <LinhaQuartel key={q.quartelId} nome={q.nome} valorFmt={fmtRCompact(q.totalCaptado)} valorNum={q.totalCaptado} max={maxQuartelCaptado} cor="#0ea5e9" onClicar={() => setQuartelAberto(q)} />
+                      ))
+                    ) : (
+                      <p className="text-xs text-slate-400">Nenhuma captação ainda.</p>
+                    )}
+                  </div>
                 </div>
-                <button type="button" onClick={() => setAba('relatorios')} className="mt-3 self-start text-xs font-medium text-red-600 hover:underline dark:text-red-400">Ver relatórios →</button>
+
+                <div className="min-w-0 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                      <LuLandmark className="h-4 w-4 text-purple-500" /> Mais destinações
+                    </p>
+                    {porDestinacoes.length > 0 && <button type="button" onClick={() => setVerTodosQuartel('destinacoes')} className="shrink-0 text-xs font-medium text-red-600 hover:underline dark:text-red-400">Ver todos</button>}
+                  </div>
+                  <div className="mt-1.5 flex flex-col gap-1.5">
+                    {porDestinacoes.length > 0 ? (
+                      porDestinacoes.slice(0, 2).map((q) => (
+                        <LinhaQuartel key={q.quartelId} nome={q.nome} valorFmt={`${q.qtdDestinacoes}`} valorNum={q.qtdDestinacoes} max={maxQuartelDestinacoes} cor="#a855f7" onClicar={() => setQuartelAberto(q)} />
+                      ))
+                    ) : (
+                      <p className="text-xs text-slate-400">Nenhuma destinação ainda.</p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="min-w-0 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                      <LuHandshake className="h-4 w-4 text-orange-500" /> Mais articulações
+                    </p>
+                    {porArticulacao.length > 0 && <button type="button" onClick={() => setVerTodosQuartel('articulacao')} className="shrink-0 text-xs font-medium text-red-600 hover:underline dark:text-red-400">Ver todos</button>}
+                  </div>
+                  <div className="mt-1.5 flex flex-col gap-1.5">
+                    {porArticulacao.length > 0 ? (
+                      porArticulacao.slice(0, 2).map((q) => (
+                        <LinhaQuartel key={q.quartelId} nome={q.nome} valorFmt={`${q.qtdReunioes}`} valorNum={q.qtdReunioes} max={maxQuartelReunioes} cor="#f97316" onClicar={() => setQuartelAberto(q)} />
+                      ))
+                    ) : (
+                      <p className="text-xs text-slate-400">Nenhuma articulação ainda.</p>
+                    )}
+                  </div>
+                </div>
               </div>
             </ScrollReveal>
           )}
@@ -458,10 +595,10 @@ export default function Dashboard() {
           </ScrollReveal>
 
           <ScrollReveal delay={0.08} className="mt-4 grid gap-4 lg:grid-cols-2">
-            <ChartCard icon={LuBanknote} title="Relatório de captação" sub="Valor previsto por quartel">
+            <ChartCard icon={LuBanknote} title="Quartéis com mais recursos" sub="Valor efetivamente captado por quartel">
               {porCaptacao.length ? (
                 <BarCard
-                  data={porCaptacao.slice(0, 10).map((q) => ({ name: q.nome, value: q.totalPrevisto }))}
+                  data={porCaptacao.slice(0, 10).map((q) => ({ name: q.nome, value: q.totalCaptado }))}
                   valueFmt={fmtRCompact}
                   color={corAzul}
                   trackColor={trackColor}
@@ -473,11 +610,27 @@ export default function Dashboard() {
               )}
             </ChartCard>
 
-            <ChartCard icon={LuHandshake} title="Relatório de articulação" sub="Cadastros + reuniões por quartel">
+            <ChartCard icon={LuLandmark} title="Quartéis com mais destinações" sub="Indicado pelo parlamentar + Efetivamente captado">
+              {porDestinacoes.length ? (
+                <BarCard
+                  data={porDestinacoes.slice(0, 10).map((q) => ({ name: q.nome, value: q.qtdDestinacoes }))}
+                  valueFmt={(v) => `${v} destinaç${v === 1 ? 'ão' : 'ões'}`}
+                  color={corAqua}
+                  trackColor={trackColor}
+                  gradId="gradDestinacoes"
+                  tooltipStyle={tooltipStyle}
+                  allowDecimals={false}
+                />
+              ) : (
+                <p className="mt-6 text-center text-xs text-slate-400">Nenhuma destinação cadastrada ainda.</p>
+              )}
+            </ChartCard>
+
+            <ChartCard icon={LuHandshake} title="Quartéis com mais articulações" sub="Reuniões e contatos com parlamentar ou gabinete, sem repetir no mesmo dia">
               {porArticulacao.length ? (
                 <BarCard
-                  data={porArticulacao.slice(0, 10).map((q) => ({ name: q.nome, value: q.qtdArticulacoes }))}
-                  valueFmt={(v) => `${v} cadastro${v === 1 ? '' : 's'}`}
+                  data={porArticulacao.slice(0, 10).map((q) => ({ name: q.nome, value: q.qtdReunioes }))}
+                  valueFmt={(v) => `${v} reunião${v === 1 ? '' : 'ões'}`}
                   color={corAqua}
                   trackColor={trackColor}
                   gradId="gradArticulacao"
@@ -485,7 +638,7 @@ export default function Dashboard() {
                   allowDecimals={false}
                 />
               ) : (
-                <p className="mt-6 text-center text-xs text-slate-400">Nenhuma articulação cadastrada ainda.</p>
+                <p className="mt-6 text-center text-xs text-slate-400">Nenhuma articulação registrada ainda.</p>
               )}
             </ChartCard>
           </ScrollReveal>
@@ -533,6 +686,38 @@ export default function Dashboard() {
             ))}
           </div>
         </PainelLista>
+      )}
+
+      {verTodosQuartel === 'recursos' && (
+        <PainelLista titulo={`Quartéis com mais recursos (${porCaptacao.length})`} onFechar={() => setVerTodosQuartel(null)}>
+          <div className="flex flex-col gap-3">
+            {porCaptacao.map((q) => (
+              <LinhaQuartel key={q.quartelId} nome={q.nome} valorFmt={fmtRCompact(q.totalCaptado)} valorNum={q.totalCaptado} max={maxQuartelCaptado} cor="#0ea5e9" onClicar={() => { setVerTodosQuartel(null); setQuartelAberto(q); }} />
+            ))}
+          </div>
+        </PainelLista>
+      )}
+      {verTodosQuartel === 'destinacoes' && (
+        <PainelLista titulo={`Quartéis com mais destinações (${porDestinacoes.length})`} onFechar={() => setVerTodosQuartel(null)}>
+          <div className="flex flex-col gap-3">
+            {porDestinacoes.map((q) => (
+              <LinhaQuartel key={q.quartelId} nome={q.nome} valorFmt={`${q.qtdDestinacoes}`} valorNum={q.qtdDestinacoes} max={maxQuartelDestinacoes} cor="#a855f7" onClicar={() => { setVerTodosQuartel(null); setQuartelAberto(q); }} />
+            ))}
+          </div>
+        </PainelLista>
+      )}
+      {verTodosQuartel === 'articulacao' && (
+        <PainelLista titulo={`Quartéis com mais articulações (${porArticulacao.length})`} onFechar={() => setVerTodosQuartel(null)}>
+          <div className="flex flex-col gap-3">
+            {porArticulacao.map((q) => (
+              <LinhaQuartel key={q.quartelId} nome={q.nome} valorFmt={`${q.qtdReunioes}`} valorNum={q.qtdReunioes} max={maxQuartelReunioes} cor="#f97316" onClicar={() => { setVerTodosQuartel(null); setQuartelAberto(q); }} />
+            ))}
+          </div>
+        </PainelLista>
+      )}
+
+      {quartelAberto && (
+        <QuartelDetalhe quartel={quartelAberto} esfera={esfera} parlamentares={parlamentares} entregas={entregas} onFechar={() => setQuartelAberto(null)} />
       )}
     </div>
   );

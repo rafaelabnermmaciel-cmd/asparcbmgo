@@ -43,8 +43,8 @@ export default function StatCard({ label, value, sub, accent = 'indigo', icon, v
           </span>
         )}
       </div>
-      <p className={`mt-2 truncate ${valueSize} font-semibold ${accents[accent]}`}>{value}</p>
-      {sub && <p className="mt-1 truncate text-xs text-slate-400">{sub}</p>}
+      <p className={`mt-2 break-words ${valueSize} font-semibold ${accents[accent]}`}>{value}</p>
+      {sub && <p className="mt-1 break-words text-xs text-slate-400">{sub}</p>}
     </Wrapper>
   );
 }
