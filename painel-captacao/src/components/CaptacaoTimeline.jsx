@@ -298,7 +298,7 @@ export function MudarEtapaBotao({ captacao, onMudarStatus, addEvento, compact, c
       </div>
       {popoverAberto && (
         <div className="fixed inset-0 z-50 flex items-end bg-black/40 sm:hidden" onClick={() => setTrocaEtapa(null)}>
-          <div onClick={(e) => e.stopPropagation()} className="w-full rounded-t-2xl bg-white p-4 dark:bg-slate-900">
+          <div onClick={(e) => e.stopPropagation()} className="w-full rounded-t-2xl bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] dark:bg-slate-900">
             <p className="mb-2 text-sm font-semibold text-slate-900 dark:text-white">Mudar etapa</p>
             <div className="flex flex-col gap-2">
               {opcoesEtapa.map((v) => (

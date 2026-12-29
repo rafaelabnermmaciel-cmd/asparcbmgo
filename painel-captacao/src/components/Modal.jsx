@@ -27,7 +27,7 @@ export default function Modal({ titulo, onFechar, children, rodape, largura = 'm
           </button>
         </div>
         <div className="flex-1 overflow-y-auto px-4 py-4">{children}</div>
-        {rodape && <div className="shrink-0 border-t border-slate-100 px-4 py-3 dark:border-slate-800">{rodape}</div>}
+        {rodape && <div className="shrink-0 border-t border-slate-100 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-slate-800 sm:pb-3">{rodape}</div>}
       </div>
     </div>
   );
