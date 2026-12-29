@@ -1192,8 +1192,11 @@ export function useUsuariosAprovados() {
 
   useEffect(() => { recarregar(); }, [recarregar]);
 
+  // "recusado" distingue quem ainda não foi decidido (aprovado=false, recusado=false — fila
+  // "Aguardando aprovação") de quem já foi recusado ou revogado (aprovado=false, recusado=true —
+  // ver item 1 do complemento). Aprovar sempre zera recusado; recusar/revogar sempre o liga.
   const definirAprovacao = useCallback(async (userId, aprovado) => {
-    const { error } = await supabase.from('usuarios_aprovados').update({ aprovado }).eq('user_id', userId);
+    const { error } = await supabase.from('usuarios_aprovados').update({ aprovado, recusado: !aprovado }).eq('user_id', userId);
     if (error) throw new Error(error.message);
     await recarregar();
   }, [recarregar]);

@@ -1,10 +1,11 @@
 import { chaveDiaSP } from './data.js';
 
 // Tipos de andamento que não contam como "reunião ou contato com parlamentar/gabinete" (ver
-// item 1 do pedido): "Contato com a ASPAR" é contato interno, não com o parlamentar; e
-// "Solenidade" é a cerimônia de entrega (já contada como entrega, não como articulação nova).
-const TIPO_CONTATO_ASPAR = 'Contato com a ASPAR';
-const TIPO_SOLENIDADE = 'Solenidade';
+// item 1 do pedido e item 3 do complemento): "Contato com a ASPAR" é contato interno, não com
+// o parlamentar; "Solenidade" é a cerimônia de entrega (já contada como entrega); "Indicação do
+// parlamentar" e "Andamento da obra" são registros de andamento da obra/indicação em si, não uma
+// reunião ou contato novo.
+const TIPOS_SEM_ARTICULACAO = new Set(['Contato com a ASPAR', 'Solenidade', 'Indicação do parlamentar', 'Andamento da obra']);
 
 // Evento criado sozinho pelo botão "Mudar etapa" (ver CaptacaoTimeline.jsx) nunca tem tipo e
 // sempre começa com esse texto padrão quando a pessoa não escreve nada — não é uma reunião de
@@ -85,7 +86,7 @@ export function computeQuartelRanking(captacoes, quarteis, eventos = []) {
   eventos.forEach((e) => {
     const c = captacaoPorId.get(e.captacao_id);
     if (!c) return;
-    if (e.etapa === TIPO_CONTATO_ASPAR || e.etapa === TIPO_SOLENIDADE) return;
+    if (TIPOS_SEM_ARTICULACAO.has(e.etapa)) return;
     if (ehMudancaAutomaticaDeEtapa(e.descricao)) return;
     if (!e.data || e.data > hojeStr) return;
     const quemKey = chaveQuemArticulou(c);

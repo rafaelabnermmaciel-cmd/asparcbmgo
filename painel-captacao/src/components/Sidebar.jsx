@@ -65,7 +65,7 @@ export default function Sidebar({ esfera }) {
   // Quantas contas esperam aprovação — mostrado como bolinha no "Acesso restrito" (ver item 7
   // do pedido). Só a assessoria vê o link, então só ela precisa desse número.
   const { usuarios } = useUsuariosAprovados();
-  const pendentes = tipo === 'assessoria' ? usuarios.filter((u) => !u.aprovado).length : 0;
+  const pendentes = tipo === 'assessoria' ? usuarios.filter((u) => !u.aprovado && !u.recusado).length : 0;
   const quartel = quarteis.find((q) => q.id === quartelId);
 
   return (

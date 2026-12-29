@@ -113,8 +113,11 @@ export default function Gerenciamento() {
 
   // "Aguardando aprovação" primeiro (nome, e-mail, quartel, Aprovar/Recusar — ver item 7 do
   // pedido); quem já está liberado continua numa lista normal, sem botão em destaque.
-  const pendentes = useMemo(() => usuarios.filter((u) => !u.aprovado), [usuarios]);
+  // "recusado" separa quem ainda não foi decidido (aguardando) de quem já foi recusado ou teve
+  // o acesso revogado (ver item 1 do complemento) — nunca os dois juntos (aprovado && recusado).
+  const pendentes = useMemo(() => usuarios.filter((u) => !u.aprovado && !u.recusado), [usuarios]);
   const liberados = useMemo(() => usuarios.filter((u) => u.aprovado), [usuarios]);
+  const recusadas = useMemo(() => usuarios.filter((u) => !u.aprovado && u.recusado), [usuarios]);
 
   const quarteisFiltrados = useMemo(() => {
     const term = normalizarBusca(busca);
@@ -178,6 +181,16 @@ export default function Gerenciamento() {
     if (aprovar === false && usuario.user_id === userId) {
       mostrarToast('Você não pode revogar o próprio acesso por aqui — peça pra outra pessoa aprovada fazer isso.', 'erro');
       return;
+    }
+    // Liberar conta da assessoria (acesso completo, a todos os quartéis) pede confirmação à
+    // parte — ver item 1 do complemento.
+    if (aprovar === true && usuario.tipo === 'assessoria') {
+      const ok = await confirmar({
+        titulo: 'Liberar conta da assessoria',
+        mensagem: `Liberar "${usuario.nome || usuario.email}" com acesso completo da assessoria parlamentar, a todos os quartéis?`,
+        textoConfirmar: 'Liberar',
+      });
+      if (!ok) return;
     }
     try {
       await definirAprovacao(usuario.user_id, aprovar);
@@ -389,6 +402,32 @@ export default function Gerenciamento() {
               </div>
             ))}
             {solicitacoesSenha.length === 0 && <p className="py-4 text-center text-sm text-slate-400">Nenhum pedido de redefinição de senha.</p>}
+          </div>
+        </Section>
+      )}
+
+      {aba === 'acessos' && (
+        <Section title={`Recusadas ou revogadas (${recusadas.length})`}>
+          <div className="mt-3 flex flex-col gap-2">
+            {recusadas.map((u) => (
+              <div key={u.user_id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 p-3 dark:border-slate-800">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                    {u.nome ? `${u.nome} · ` : ''}{u.email}
+                  </p>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                    <span className="inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">Recusada ou revogada</span>
+                    <span className="inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                      {u.tipo === 'assessoria' ? 'Assessoria parlamentar' : `Militar · ${nomeQuartel(u.quartel_id)}`}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  <button className={btnPrimary} onClick={() => alternarAprovacao(u, true)}><LuCheck className="mr-1 inline h-3 w-3" />Liberar de novo</button>
+                </div>
+              </div>
+            ))}
+            {recusadas.length === 0 && <p className="py-4 text-center text-sm text-slate-400">Nenhuma conta recusada ou revogada.</p>}
           </div>
         </Section>
       )}
