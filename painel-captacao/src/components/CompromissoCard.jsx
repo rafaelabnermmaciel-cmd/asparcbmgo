@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { LuPencil, LuTrash2, LuSmartphone, LuTruck, LuClock } from 'react-icons/lu';
-import { nomesCompromisso, captacoesDoCompromisso, instanteFimDoCompromisso, TIPOS_ANDAMENTO, rotuloTipoAgenda } from '../lib/data.js';
+import { nomesCompromisso, captacoesDoCompromisso, instanteFimDoCompromisso, TIPOS_ANDAMENTO, rotuloTipoAgenda, chaveDiaSP } from '../lib/data.js';
 import { inputClass, labelClass, btnPrimary, btnGhost, btnDanger } from './CaptacaoForm.jsx';
 import { ModalCompromisso, formDeCompromisso, paraCampoData } from './AgendaForm.jsx';
 import { TextoComCopiarSei, mostrarFonteSemNumero } from './CaptacaoTimeline.jsx';
@@ -13,16 +13,20 @@ import { mostrarToast } from './Toast.jsx';
 // item 4 do pedido original).
 export function corTipoAgenda(c) {
   if (c.origem === 'entrega') return 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300';
-  if (c.origem === 'andamento') return 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300';
+  // Andamento do tipo "Solenidade" aparece com o nome e a cor de "Cerimônia" (ver item 3 da
+  // correção) — cai no mesmo indigo dos outros compromissos, não no azul de "Andamento".
+  if (c.origem === 'andamento' && c.tipo !== 'Cerimônia') return 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300';
   if (c.importante) return 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300';
   return 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300';
 }
 
 // Separa claramente o que ainda vai acontecer ("Compromisso") do que já aconteceu ("Registro"),
-// com cor e nome própria (ver item 4 do complemento) — andamento é sempre registro, porque é um
-// andamento já gravado na linha do tempo; agenda e entrega dependem só da data já ter passado.
+// com cor e nome própria. Andamento usa o dia dele mesmo (hoje ou passado já é Registro — nunca
+// espera virar meia-noite como o jaPassou genérico); agenda e entrega continuam pelo jaPassou
+// de sempre (ver correção da Agenda, item 4).
 export function ehRegistroPassado(c, jaPassou) {
-  return c.origem === 'andamento' || jaPassou;
+  if (c.origem === 'andamento') return chaveDiaSP(c.inicio) <= chaveDiaSP(new Date().toISOString());
+  return jaPassou;
 }
 export function corCompromissoOuRegistro(ehRegistro) {
   return ehRegistro
@@ -122,7 +126,7 @@ export default function CompromissoCard({
         <div className="min-w-0 flex-1 cursor-pointer" onClick={aoClicarTitulo}>
           <p className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-slate-800 dark:text-slate-100">
             {ehEntrega && <LuTruck className="h-3.5 w-3.5 shrink-0 text-amber-500" />}
-            {ehAndamento && <LuClock className="h-3.5 w-3.5 shrink-0 text-blue-500" />}
+            {ehAndamento && c.tipo !== 'Cerimônia' && <LuClock className="h-3.5 w-3.5 shrink-0 text-blue-500" />}
             {c.titulo}
             <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${corTipoAgenda(c)}`}>{rotuloTipoAgenda(c.tipo) || (ehEntrega ? 'Entrega' : 'Compromisso')}</span>
             <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${corCompromissoOuRegistro(ehRegistro)}`}>{ehRegistro ? 'Registro' : 'Compromisso'}</span>

@@ -506,11 +506,10 @@ export function compromissosUnificados(agenda, entregas, eventos = [], captacoes
       .map((e) => {
         const c = captacoesPorId.get(e.captacao_id);
         if (!c) return null;
-        // Regra d (item 4 do complemento): só reunião/contato entra na Agenda — os tipos novos
-        // de documento (Indicação do parlamentar, Pedido oficial do CBMGO, Empenho federal,
-        // Andamento da compra, Andamento da obra) e a mudança de etapa (sem tipo) ficam só na
-        // linha do tempo da destinação.
-        if (!ehAndamentoDeContato(e.etapa)) return null;
+        // Regra d (correção: a Agenda tem sua própria regra, separada da contagem de
+        // articulações) — fora os tipos novos de documento e as mudanças de etapa, todo
+        // andamento entra, inclusive sem tipo nenhum.
+        if (!apareceNaAgenda(e.etapa)) return null;
         const dia = e.data;
         // Regra b: entrega e andamento da mesma destinação no mesmo dia — só a entrega.
         if (diasComEntregaPorCaptacao.has(`${c.id}|${dia}`)) return null;
@@ -569,12 +568,16 @@ export function compromissosUnificados(agenda, entregas, eventos = [], captacoes
       const observacoes = todosOsItens.length === 1
         ? todosOsItens[0].descricao
         : todosOsItens.map((it) => `${it.tipo || 'Andamento'}: ${it.descricao}`).join('\n');
+      // Andamento do tipo "Solenidade" aparece na Agenda com o nome e a cor de "Cerimônia" (ver
+      // item 3 da correção) — só quando o cartão é um andamento só desse tipo, nunca quando
+      // juntou vários andamentos diferentes no mesmo dia.
+      const ehSolenidade = todosOsItens.length === 1 && normalizarTipoAndamento(todosOsItens[0].tipo) === normalizarBusca('Solenidade');
       return {
         origem: 'andamento',
         id: todosOsItens[0].idEvento,
         linkId: `andamento-${todosOsItens[0].idEvento}`,
         titulo,
-        tipo: 'Andamento',
+        tipo: ehSolenidade ? 'Cerimônia' : 'Andamento',
         tema: '',
         inicio: `${g.dia}T11:00:00-03:00`, // dia inteiro — antes das entregas (meio-dia) no mesmo dia
         fim: null,
@@ -1205,13 +1208,12 @@ export function normalizarTipoAndamento(etapa) {
   return normalizarBusca((etapa || '').replace(/^\s*\d+[.)]\s*/, ''));
 }
 
-// O que é "reunião ou contato com parlamentar/gabinete" (ver item 7 do complemento, e item 4
-// sobre a Agenda): uma lista positiva, não uma de exclusão — dado antigo vem com número na
-// frente ("1. Contato com a ASPAR"), por isso comparar o texto exato nunca bastava. Usado tanto
-// pra contar articulação do quartel (ranking.js) quanto pra decidir o que entra na Agenda — os
-// tipos novos de documento (Indicação do parlamentar, Pedido oficial do CBMGO, Empenho federal,
-// Andamento da compra, Andamento da obra) e "Efetivamente captado" ficam de fora dos dois,
-// porque são documento, não reunião/contato novo.
+// O que conta como articulação/reunião pra gamificação do quartel (ver item 7 do complemento
+// anterior): uma lista positiva, não uma de exclusão — dado antigo vem com número na frente
+// ("1. Contato com a ASPAR"), por isso comparar o texto exato nunca bastava. Usado SÓ pra
+// contar articulação do quartel (ranking.js) — a Agenda tem a própria regra, separada, em
+// apareceNaAgenda (ver correção: "a Agenda estava usando a mesma regra da contagem de
+// articulações, e por isso alguns andamentos sumiram dela").
 const TIPOS_ARTICULACAO_EXATOS = ['Tratativa com o gabinete', 'Tratativa com o parlamentar', 'Resposta do parlamentar'].map(normalizarBusca);
 const PREFIXO_ARTICULACAO_COMANDANTE = normalizarBusca('Articulação do comandante');
 const TRECHO_OFICIO_ENTREGUE = normalizarBusca('Ofício entregue');
@@ -1222,6 +1224,29 @@ export function ehAndamentoDeContato(etapaBruta) {
   if (t.startsWith(PREFIXO_ARTICULACAO_COMANDANTE)) return true;
   if (t.includes(TRECHO_OFICIO_ENTREGUE)) return true;
   return false;
+}
+
+// O que ENTRA na Agenda: todo andamento, menos os 5 tipos de documento novos e as mudanças de
+// etapa (que o botão "Mudar etapa" tagueia com o nome da etapa alvo — ver MudarEtapaBotao).
+// Lista de exclusão, não de inclusão (ao contrário de ehAndamentoDeContato) — ignora o número
+// na frente do tipo e os acentos/maiúsculas, igual ao resto do app. Andamento sem tipo nenhum
+// (texto livre, sem selecionar um tipo no formulário) sempre entra.
+const TIPOS_FORA_DA_AGENDA = [
+  'Indicação do parlamentar',
+  'Pedido oficial do CBMGO',
+  'Empenho federal',
+  'Andamento da compra',
+  'Andamento da obra',
+  'Em articulação',
+  'Confirmado verbalmente',
+  'Indicado pelo parlamentar',
+  'Efetivamente captado',
+  'Arquivado',
+].map(normalizarBusca);
+export function apareceNaAgenda(etapaBruta) {
+  const t = normalizarTipoAndamento(etapaBruta);
+  if (!t) return true;
+  return !TIPOS_FORA_DA_AGENDA.includes(t);
 }
 
 // Data no formato dd/mm/aaaa a partir de uma chave "YYYY-MM-DD" (sem depender de fuso —

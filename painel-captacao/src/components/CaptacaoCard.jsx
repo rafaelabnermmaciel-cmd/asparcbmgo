@@ -362,6 +362,7 @@ export default function CaptacaoCard({
                 addStakeholder={addStakeholder}
                 claro={ministerial}
                 entregasLigadas={entregasLigadas}
+                esfera={esfera}
               />
             </>
           )}

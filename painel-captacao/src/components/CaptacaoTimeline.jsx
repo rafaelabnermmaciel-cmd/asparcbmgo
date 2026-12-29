@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { LuClock, LuPlus, LuTrash2, LuTriangleAlert, LuFileText, LuImage, LuArrowRightLeft, LuPencil } from 'react-icons/lu';
-import { STATUS_TERMINAL, ETAPAS_CAPTACAO, ETAPA_ARQUIVADO, TIPOS_ANDAMENTO, chaveDiaSP, normalizarTipoAndamento, normalizarBusca } from '../lib/data.js';
+import { STATUS_TERMINAL, ETAPAS_CAPTACAO, ETAPA_ARQUIVADO, TIPOS_ANDAMENTO, chaveDiaSP, normalizarTipoAndamento, normalizarBusca, apareceNaAgenda } from '../lib/data.js';
 import { inputClass, labelClass, btnGhost, statusBadgeClass, CopyButton } from './CaptacaoForm.jsx';
 import { CriarStakeholderInline } from './StakeholderForm.jsx';
 import FileField from './FileField.jsx';
-import { mostrarToast } from './Toast.jsx';
+import { mostrarToast, avisoSalvoNaAgenda } from './Toast.jsx';
 import { confirmar } from './ConfirmDialog.jsx';
 import { useAuthContext } from '../lib/auth.js';
 
@@ -212,7 +212,10 @@ export function MudarEtapaBotao({ captacao, onMudarStatus, addEvento, compact, c
       return;
     }
     try {
-      await addEvento({ captacao_id: captacao.id, data: trocaEtapa.data, descricao: trocaEtapa.descricao.trim() || `Mudou para "${trocaEtapa.etapa}".`, presentes: '', anexos: [] });
+      // Tagueia o andamento com o nome da etapa alvo — é assim que a Agenda reconhece e exclui
+      // mudança de etapa (ver item 2 da correção da Agenda: "Em articulação", "Confirmado
+      // verbalmente", "Indicado pelo parlamentar", "Efetivamente captado", "Arquivado").
+      await addEvento({ captacao_id: captacao.id, data: trocaEtapa.data, descricao: trocaEtapa.descricao.trim() || `Mudou para "${trocaEtapa.etapa}".`, etapa: trocaEtapa.etapa, presentes: '', anexos: [] });
       mostrarToast('Salvo');
     } catch (err) {
       mostrarToast(`A etapa foi mudada, mas não deu pra registrar isso na linha do tempo: ${err.message || 'tente adicionar um andamento manualmente.'}`, 'erro');
@@ -321,7 +324,7 @@ export function MudarEtapaBotao({ captacao, onMudarStatus, addEvento, compact, c
 // registrar um novo, e "Mudar etapa" pra avançar (ou voltar) na régua — as duas coisas são
 // independentes: lançar um andamento nunca muda a etapa sozinho, e mudar de etapa sempre
 // lança um andamento registrando isso. Toda captação nasce "Em articulação".
-export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, removeEvento, onMudarStatus, parlamentares, addStakeholder, claro, entregasLigadas }) {
+export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, removeEvento, onMudarStatus, parlamentares, addStakeholder, claro, entregasLigadas, esfera }) {
   const { tipo } = useAuthContext();
   const ehAssessoria = tipo === 'assessoria';
   const doCaptacao = useMemo(() => {
@@ -393,6 +396,11 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, remov
         return;
       }
     }
+    // Ver item 5 da correção da Agenda: avisa que já está na Agenda (com link pro dia, tempo
+    // maior na tela pra dar de clicar) quando o tipo escolhido entra lá; senão, só "Salvo" —
+    // nunca promete um link que não existe.
+    const entrouNaAgenda = apareceNaAgenda(novo.tipo);
+    mostrarToast(entrouNaAgenda ? avisoSalvoNaAgenda(esfera, novo.data) : 'Salvo', 'sucesso', entrouNaAgenda ? 5000 : 3200);
     setNovo({ ...ANDAMENTO_VAZIO, data: hoje() });
     setAnexos([]);
     setEtapaJunto('');
@@ -417,9 +425,11 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, remov
   async function salvarEdicao() {
     try {
       await updateEvento(editandoId, { data: edicao.data, descricao: edicao.descricao.trim(), presentes: edicao.presentes.trim(), etapa: edicao.tipo, fonte: edicao.fonte.trim(), anexos: edicao.anexos });
+      const { data: dataSalva, tipo: tipoSalvo } = edicao;
       setEditandoId(null);
       setEdicao(null);
-      mostrarToast('Salvo');
+      const entrouNaAgenda = apareceNaAgenda(tipoSalvo);
+      mostrarToast(entrouNaAgenda ? avisoSalvoNaAgenda(esfera, dataSalva) : 'Salvo', 'sucesso', entrouNaAgenda ? 5000 : 3200);
     } catch (err) {
       mostrarToast(err.message || 'Falha ao salvar a edição. Tente novamente.', 'erro');
     }
