@@ -6,6 +6,11 @@
   "observacao": "Importado integralmente do PDF fornecido — número, status, órgão e tramitação exatamente como constam no arquivo. Nenhuma proposição foi inventada. O relatório não identifica um parlamentar autor/relator específico para cada item, por isso o campo \"parlamentar\" fica null (evitar vínculo forçado/inventado); onde o relatório cita nomes (relator, autor), eles aparecem no texto de situação/pontoAtencao.",
   "atualizacoesRecentes": [
     {
+      "proposicao": "PL 3.268/2020",
+      "data": "2026-12-22",
+      "fato": "ARQUIVADA AO FINAL DA LEGISLATURA"
+    },
+    {
       "proposicao": "PL 3.846/2025",
       "data": "2026-12-15",
       "fato": "APROVADO PARECER NA COMISSÃO"
@@ -99,11 +104,6 @@
       "proposicao": "PEC 18/2025",
       "data": "2026-08-25",
       "fato": "PRONTA PARA A PAUTA NA COMISSÃO"
-    },
-    {
-      "proposicao": "PL 1.146/2023",
-      "data": "2026-05-06",
-      "fato": "AGUARDANDO DESIGNAÇÃO DO RELATOR"
     }
   ],
   "proposicoes": [
@@ -328,10 +328,10 @@
       "parlamentar": null,
       "casaAtual": "Senado Federal",
       "assunto": "Isenta do pagamento de tarifas aeroportuárias as aeronaves públicas federais, estaduais, municipais e distritais — corresponde, no Senado, ao PL 1.958/2023 da Câmara.",
-      "situacao": "PRONTA PARA A PAUTA NA COMISSÃO",
+      "situacao": "ARQUIVADA AO FINAL DA LEGISLATURA",
       "ultimaMovimentacao": {
-        "data": "2025-04-01",
-        "descricao": "PRONTA PARA A PAUTA NA COMISSÃO"
+        "data": "2026-12-22",
+        "descricao": "ARQUIVADA AO FINAL DA LEGISLATURA"
       },
       "proximosPassos": "Decisão terminativa: após a CAE, segue à Comissão de Constituição, Justiça e Cidadania (CI).",
       "pontoAtencao": "Parado há mais de um ano — articular reinclusão em pauta junto ao gabinete do Sen. Weverton, em conjunto com o PL 3.846/2025.",
@@ -466,5 +466,5 @@
       "idSenado": "174153"
     }
   ],
-  "ultimaVerificacaoEm": "2026-12-29T03:36:43.280Z"
+  "ultimaVerificacaoEm": "2026-12-29T21:47:16.264Z"
 }
