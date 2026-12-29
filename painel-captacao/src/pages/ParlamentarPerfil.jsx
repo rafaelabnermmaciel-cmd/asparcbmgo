@@ -3,7 +3,7 @@ import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { LuBanknote, LuUserRound, LuPencil, LuTrash2, LuInstagram, LuTriangleAlert, LuArrowUpRight, LuLandmark, LuCalendarDays, LuPlus, LuCake } from 'react-icons/lu';
 import {
   useParlamentaresGO, useResultadosEleitorais, useComissoesGO, useStakeholders, useAssessores, useQuarteis, useMilitares, useCaptacoes, useEventos, useEntregas, useAgenda,
-  compromissosUnificados, separarProximosEAnteriores, aniversarioDoParlamentar, useAniversariosParlamentares, aniversarioViaRpc, diaEMesPorExtenso, diasAteProximoAniversario, chaveDiaSP, tituloEntrega, initials, esferaDoCasa, STATUS_CAPTACAO,
+  compromissosUnificados, separarProximosEAnteriores, aniversarioDoParlamentar, useAniversariosParlamentares, aniversarioViaRpc, diaEMesPorExtenso, diasAteProximoAniversario, chaveDiaSP, tituloEntrega, initials, esferaDoCasa, STATUS_CAPTACAO, ehAssessorDeGoiania,
 } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
 import ScrollReveal from '../components/ScrollReveal.jsx';
@@ -190,9 +190,80 @@ function FormularioAssessor({ inicial, onSalvar, onCancelar, textoBotao = 'Salva
 // Nome/cargo/telefone de quem trabalha no gabinete do parlamentar — só assessoria parlamentar
 // vê (RLS bloqueia militar até de ler, ver supabase/schema.sql); não vem de nenhuma fonte
 // oficial, é digitado/importado manualmente aqui mesmo.
+// Um cartão de assessor (visualização ou edição) — reaproveitado nos dois grupos (ver item 3
+// da correção: "Gabinete em Brasília" e "Escritório em Goiânia"). Nunca muda o cargo de
+// ninguém: o agrupamento é só de exibição, lido direto do cargo que já está gravado.
+function CartaoAssessor({ a, editando, onComecarEdicao, onSalvarEdicao, onCancelarEdicao, onExcluir }) {
+  if (editando) {
+    return (
+      <div className="rounded-xl border border-slate-100 p-3 dark:border-slate-800">
+        <FormularioAssessor
+          inicial={{ nome: a.nome, cargo: a.cargo, telefone: a.telefone, observacoes: a.observacoes }}
+          onCancelar={onCancelarEdicao}
+          onSalvar={onSalvarEdicao}
+        />
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-xl border border-slate-100 p-3 dark:border-slate-800">
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:gap-6">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">{a.nome}</p>
+            {a.cargo && <p className="text-xs text-slate-400">{a.cargo}</p>}
+          </div>
+          {a.telefone && (
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-slate-600 dark:text-slate-300">{formatarTelefone(a.telefone)}</span>
+              <BotoesTelefone telefone={a.telefone} />
+            </div>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <button type="button" onClick={onComecarEdicao} title="Editar" aria-label="Editar" className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-red-600 dark:hover:bg-slate-800">
+            <LuPencil className="h-4 w-4" />
+          </button>
+          <button type="button" onClick={onExcluir} title="Excluir" aria-label="Excluir" className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30">
+            <LuTrash2 className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+      {a.observacoes && <p className="mt-2 text-xs text-slate-400">{a.observacoes}</p>}
+    </div>
+  );
+}
+
 function Assessores({ lista, onAdicionar, onEditar, onExcluir, id }) {
   const [criando, setCriando] = useState(false);
   const [editandoId, setEditandoId] = useState(null);
+
+  // Todo assessor é do gabinete em Brasília — só vira "Escritório em Goiânia" quando o cargo
+  // cita Goiânia/Goiás como lugar de trabalho (ver REGRA da correção). Título do grupo só
+  // aparece quando os dois grupos têm gente — um grupo só não precisa de título.
+  const gabinete = lista.filter((a) => !ehAssessorDeGoiania(a.cargo));
+  const goiania = lista.filter((a) => ehAssessorDeGoiania(a.cargo));
+  const osDoisGrupos = gabinete.length > 0 && goiania.length > 0;
+
+  function grupo(titulo, assessoresDoGrupo) {
+    if (!assessoresDoGrupo.length) return null;
+    return (
+      <div className="flex flex-col gap-2">
+        {osDoisGrupos && <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{titulo}</p>}
+        {assessoresDoGrupo.map((a) => (
+          <CartaoAssessor
+            key={a.id}
+            a={a}
+            editando={editandoId === a.id}
+            onComecarEdicao={() => setEditandoId(a.id)}
+            onCancelarEdicao={() => setEditandoId(null)}
+            onSalvarEdicao={async (payload) => { await onEditar(a.id, payload); setEditandoId(null); }}
+            onExcluir={() => onExcluir(a)}
+          />
+        ))}
+      </div>
+    );
+  }
 
   return (
     <ScrollReveal id={id} delay={0.06} className="mt-4 scroll-mt-20 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -211,44 +282,9 @@ function Assessores({ lista, onAdicionar, onEditar, onExcluir, id }) {
         </div>
       )}
 
-      <div className="mt-3 flex flex-col gap-2">
-        {lista.map((a) =>
-          editandoId === a.id ? (
-            <div key={a.id} className="rounded-xl border border-slate-100 p-3 dark:border-slate-800">
-              <FormularioAssessor
-                inicial={{ nome: a.nome, cargo: a.cargo, telefone: a.telefone, observacoes: a.observacoes }}
-                onCancelar={() => setEditandoId(null)}
-                onSalvar={async (payload) => { await onEditar(a.id, payload); setEditandoId(null); }}
-              />
-            </div>
-          ) : (
-            <div key={a.id} className="rounded-xl border border-slate-100 p-3 dark:border-slate-800">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:gap-6">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">{a.nome}</p>
-                    {a.cargo && <p className="text-xs text-slate-400">{a.cargo}</p>}
-                  </div>
-                  {a.telefone && (
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm text-slate-600 dark:text-slate-300">{formatarTelefone(a.telefone)}</span>
-                      <BotoesTelefone telefone={a.telefone} />
-                    </div>
-                  )}
-                </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  <button type="button" onClick={() => setEditandoId(a.id)} title="Editar" aria-label="Editar" className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-red-600 dark:hover:bg-slate-800">
-                    <LuPencil className="h-4 w-4" />
-                  </button>
-                  <button type="button" onClick={() => onExcluir(a)} title="Excluir" aria-label="Excluir" className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30">
-                    <LuTrash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-              {a.observacoes && <p className="mt-2 text-xs text-slate-400">{a.observacoes}</p>}
-            </div>
-          )
-        )}
+      <div className="mt-3 flex flex-col gap-3">
+        {grupo('Gabinete em Brasília', gabinete)}
+        {grupo('Escritório em Goiânia', goiania)}
         {lista.length === 0 && !criando && (
           <p className="text-xs text-slate-400">Nenhum assessor cadastrado pra este parlamentar ainda.</p>
         )}
