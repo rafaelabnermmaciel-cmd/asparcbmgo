@@ -1,18 +1,4 @@
-import { chaveDiaSP } from './data.js';
-
-// Tipos de andamento que não contam como "reunião ou contato com parlamentar/gabinete" (ver
-// item 1 do pedido e item 3 do complemento): "Contato com a ASPAR" é contato interno, não com
-// o parlamentar; "Solenidade" é a cerimônia de entrega (já contada como entrega); "Indicação do
-// parlamentar" e "Andamento da obra" são registros de andamento da obra/indicação em si, não uma
-// reunião ou contato novo.
-const TIPOS_SEM_ARTICULACAO = new Set(['Contato com a ASPAR', 'Solenidade', 'Indicação do parlamentar', 'Andamento da obra']);
-
-// Evento criado sozinho pelo botão "Mudar etapa" (ver CaptacaoTimeline.jsx) nunca tem tipo e
-// sempre começa com esse texto padrão quando a pessoa não escreve nada — não é uma reunião de
-// verdade, é só o registro da troca de etapa.
-function ehMudancaAutomaticaDeEtapa(descricao) {
-  return (descricao || '').trim().startsWith('Mudou para "');
-}
+import { chaveDiaSP, ehAndamentoDeContato } from './data.js';
 
 function chaveQuemArticulou(c) {
   if (c.parlamentarKey) return c.parlamentarKey;
@@ -29,8 +15,7 @@ function chaveQuemArticulou(c) {
 // - totalCaptado: soma só do que está "Efetivamente captado" (não soma as outras etapas);
 // - qtdDestinacoes: quantidade em "Indicado pelo parlamentar" + "Efetivamente captado";
 // - qtdReunioes: reuniões/contatos com parlamentar ou gabinete, deduplicados por quartel +
-//   parlamentar (ou órgão) + dia, excluindo "Contato com a ASPAR", solenidade (entrega), mudança
-//   automática de etapa e datas futuras.
+//   parlamentar (ou órgão) + dia — só os tipos de ehAndamentoDeContato, e nunca data futura.
 // Também guarda, por quartel, as listas prontas pra janela do item 2 ("O que ganhou"/"Em
 // andamento"/"Com quem articulou").
 export function computeQuartelRanking(captacoes, quarteis, eventos = []) {
@@ -86,8 +71,7 @@ export function computeQuartelRanking(captacoes, quarteis, eventos = []) {
   eventos.forEach((e) => {
     const c = captacaoPorId.get(e.captacao_id);
     if (!c) return;
-    if (TIPOS_SEM_ARTICULACAO.has(e.etapa)) return;
-    if (ehMudancaAutomaticaDeEtapa(e.descricao)) return;
+    if (!ehAndamentoDeContato(e.etapa)) return;
     if (!e.data || e.data > hojeStr) return;
     const quemKey = chaveQuemArticulou(c);
     if (!quemKey) return;

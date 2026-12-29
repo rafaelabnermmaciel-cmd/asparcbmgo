@@ -4,7 +4,7 @@ import { LuTruck, LuPlus, LuTrash2, LuPencil, LuX, LuLock } from 'react-icons/lu
 import {
   useEntregas, useParlamentaresGO, useQuarteis, useCaptacoes,
   filtrarParlamentaresPorEsfera, fichasComEsseNome, resolverFichaPorAno, pessoasPresentes, SITUACOES_ENTREGA,
-  tituloEntrega, cidadeEntrega, juntarPartes, normalizarBusca, chaveDiaSP,
+  tituloEntrega, cidadeEntrega, juntarPartes, normalizarBusca, chaveDiaSP, fmtDataBR,
 } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
 import { useFiltrosComOrigem, useRolagemPersistente } from '../lib/persistencia.js';
@@ -475,13 +475,27 @@ export default function Entregas() {
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{tituloEntrega(e)}</p>
-                    <p className="mt-0.5 text-xs text-slate-500">{juntarPartes([p?.nome || e.parlamentar_nome, q?.nome, cidadeEntrega(e, q), e.valor ? fmtR(e.valor) : null])}</p>
+                    {/* Quem destinou, quartel e valor — cada um com um "Não informado" próprio,
+                        pra o cartão sempre responder quem destinou e pra qual quartel (ver item
+                        5 do complemento), mesmo quando a entrega não está ligada a uma captação. */}
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      {juntarPartes([
+                        p?.nome || e.parlamentar_nome || captacaoLigada?.orgao || 'Quem destinou não informado',
+                        q?.nome || 'Quartel não informado',
+                        cidadeEntrega(e, q),
+                        e.valor ? fmtR(e.valor) : null,
+                      ])}
+                    </p>
                   </div>
                   <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium ${corSituacao(e.situacao)}`}>{e.situacao}</span>
                 </div>
-                {e.situacao === 'Realizada' && e.data_cerimonia && <p className="mt-1 text-xs text-slate-400">Realizada em {new Date(`${e.data_cerimonia}T00:00:00`).toLocaleDateString('pt-BR')}</p>}
-                {e.situacao === 'Realizada' && !e.data_cerimonia && <p className="mt-1 text-xs text-slate-400">Realizada — sem data informada (complete em "Editar").</p>}
-                {e.situacao === 'Planejada' && e.data_chegada && <p className="mt-1 text-xs text-slate-400">Planejada para {new Date(`${e.data_chegada}T00:00:00`).toLocaleDateString('pt-BR')}</p>}
+                {/* Data sempre aparece, mesmo sem valor — "Data não informada" pras 3 situações
+                    (ver item 5 do complemento). */}
+                <p className="mt-1 text-xs text-slate-400">
+                  {e.situacao === 'Realizada' && (e.data_cerimonia ? `Realizada em ${fmtDataBR(e.data_cerimonia)}` : 'Data não informada')}
+                  {e.situacao === 'Planejada' && (e.data_chegada ? `Planejada para ${fmtDataBR(e.data_chegada)}` : 'Data não informada')}
+                  {e.situacao === 'Pendente' && 'Data não informada'}
+                </p>
                 {presentes.length > 0 && <p className="mt-0.5 text-xs text-slate-400">Presentes: {presentes.map((pp) => pp.funcao ? `${pp.nome} (${pp.funcao})` : pp.nome).join(', ')}</p>}
                 <SeiBadge processoSei={e.processo_sei} />
                 {e.observacoes && (

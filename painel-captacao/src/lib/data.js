@@ -506,6 +506,11 @@ export function compromissosUnificados(agenda, entregas, eventos = [], captacoes
       .map((e) => {
         const c = captacoesPorId.get(e.captacao_id);
         if (!c) return null;
+        // Regra d (item 4 do complemento): só reunião/contato entra na Agenda — os tipos novos
+        // de documento (Indicação do parlamentar, Pedido oficial do CBMGO, Empenho federal,
+        // Andamento da compra, Andamento da obra) e a mudança de etapa (sem tipo) ficam só na
+        // linha do tempo da destinação.
+        if (!ehAndamentoDeContato(e.etapa)) return null;
         const dia = e.data;
         // Regra b: entrega e andamento da mesma destinação no mesmo dia — só a entrega.
         if (diasComEntregaPorCaptacao.has(`${c.id}|${dia}`)) return null;
@@ -524,7 +529,7 @@ export function compromissosUnificados(agenda, entregas, eventos = [], captacoes
       const chaveQuem = c.parlamentarKey || (c.origem === 'Ministerial' ? `orgao:${c.orgao}` : `nome:${c.parlamentarNome}`);
       const chave = `${chaveQuem}|${dia}|${c.id}`;
       if (!porDestino.has(chave)) porDestino.set(chave, { dia, chaveQuem, captacao: c, itens: [] });
-      porDestino.get(chave).itens.push({ tipo: evento.etapa || '', descricao: evento.descricao || '', idEvento: evento.id });
+      porDestino.get(chave).itens.push({ tipo: evento.etapa || '', descricao: evento.descricao || '', fonte: evento.fonte || '', idEvento: evento.id });
     }
 
     // Nível 2 — regra antiga (uma visita só que tratou de várias destinações, com o mesmo
@@ -586,6 +591,9 @@ export function compromissosUnificados(agenda, entregas, eventos = [], captacoes
         parlamentaresNomesBrutos: g.parlamentarNome ? [g.parlamentarNome] : [],
         orgao: g.orgao,
         captacoesIds: g.captacoesInfo.map((c) => c.id),
+        // Itens com fonte, pra linha "Fonte: ..." + botão copiar SEI ao abrir o cartão (ver
+        // item 4 do complemento: "ao abrir, mostre fonte... e SEI").
+        itensAndamento: todosOsItens,
         // A busca olha a destinação, o quartel e a cidade mesmo quando o título virou "N
         // destinações" (ver item 6 do complemento da Agenda).
         buscaExtra: g.captacoesInfo.map((c) => juntarPartes([c.objeto, c.quartelNome, c.municipio, c.processoSei])).join(' | '),
@@ -956,6 +964,8 @@ function rowParaCaptacao(row) {
     contrato: row.contrato || '',
     pncp: row.pncp || '',
     documentoValor: row.documento_valor || '',
+    situacaoAtual: row.situacao_atual || '',
+    situacaoEm: row.situacao_em || null,
     contingenciado: row.contingenciado || false,
     dataPrimeiroContato: row.data_primeiro_contato || null,
     anoLoa: row.ano_loa || null,
@@ -1095,6 +1105,14 @@ export function useCaptacoes() {
     if ('contrato' in patch) linha.contrato = patch.contrato;
     if ('pncp' in patch) linha.pncp = patch.pncp;
     if ('documentoValor' in patch) linha.documento_valor = patch.documentoValor;
+    // Mudar "Onde está agora" grava a data de hoje sozinho — a não ser que quem chamou já
+    // tenha mandado uma data própria pra situacao_em (ex: correção manual) — ver item inicial
+    // do complemento sobre situacao_atual/situacao_em.
+    if ('situacaoAtual' in patch) {
+      linha.situacao_atual = patch.situacaoAtual;
+      if (!('situacaoEm' in patch)) linha.situacao_em = chaveDiaSP(new Date().toISOString());
+    }
+    if ('situacaoEm' in patch) linha.situacao_em = patch.situacaoEm;
     if ('contingenciado' in patch) linha.contingenciado = patch.contingenciado;
     if ('observacoes' in patch) linha.observacoes = patch.observacoes;
 
@@ -1163,7 +1181,9 @@ export function useEventos() {
 }
 
 // Tipos possíveis de andamento (linha do tempo) — texto livre continua indo em "etapa" no
-// banco, só a lista de opções no formulário é fixa (ver CaptacaoTimeline.jsx).
+// banco, só a lista de opções no formulário é fixa (ver CaptacaoTimeline.jsx). Os 5 últimos
+// são novos (ver item 3 do complemento) — documentos da captação, por isso ficam de fora da
+// Agenda (item 4) e da contagem de articulações (item 7).
 export const TIPOS_ANDAMENTO = [
   'Contato com a ASPAR',
   'Articulação do comandante',
@@ -1171,8 +1191,83 @@ export const TIPOS_ANDAMENTO = [
   'Ofício entregue',
   'Resposta do parlamentar',
   'Pendente de confirmação',
+  'Indicação do parlamentar',
+  'Pedido oficial do CBMGO',
+  'Empenho federal',
+  'Andamento da compra',
+  'Andamento da obra',
   'Solenidade',
 ];
+
+// Dado antigo guarda o tipo com um número na frente ("1. Contato com a ASPAR") — ignora esse
+// número pra comparar o tipo de verdade (ver item 7 do complemento).
+export function normalizarTipoAndamento(etapa) {
+  return normalizarBusca((etapa || '').replace(/^\s*\d+[.)]\s*/, ''));
+}
+
+// O que é "reunião ou contato com parlamentar/gabinete" (ver item 7 do complemento, e item 4
+// sobre a Agenda): uma lista positiva, não uma de exclusão — dado antigo vem com número na
+// frente ("1. Contato com a ASPAR"), por isso comparar o texto exato nunca bastava. Usado tanto
+// pra contar articulação do quartel (ranking.js) quanto pra decidir o que entra na Agenda — os
+// tipos novos de documento (Indicação do parlamentar, Pedido oficial do CBMGO, Empenho federal,
+// Andamento da compra, Andamento da obra) e "Efetivamente captado" ficam de fora dos dois,
+// porque são documento, não reunião/contato novo.
+const TIPOS_ARTICULACAO_EXATOS = ['Tratativa com o gabinete', 'Tratativa com o parlamentar', 'Resposta do parlamentar'].map(normalizarBusca);
+const PREFIXO_ARTICULACAO_COMANDANTE = normalizarBusca('Articulação do comandante');
+const TRECHO_OFICIO_ENTREGUE = normalizarBusca('Ofício entregue');
+export function ehAndamentoDeContato(etapaBruta) {
+  const t = normalizarTipoAndamento(etapaBruta);
+  if (!t) return false;
+  if (TIPOS_ARTICULACAO_EXATOS.includes(t)) return true;
+  if (t.startsWith(PREFIXO_ARTICULACAO_COMANDANTE)) return true;
+  if (t.includes(TRECHO_OFICIO_ENTREGUE)) return true;
+  return false;
+}
+
+// Data no formato dd/mm/aaaa a partir de uma chave "YYYY-MM-DD" (sem depender de fuso —
+// ver item 1 do complemento, usado em "Conferido em"/"Entregue em"/datas da linha do tempo).
+export function fmtDataBR(dataChave) {
+  if (!dataChave) return '';
+  return new Date(`${dataChave}T00:00:00`).toLocaleDateString('pt-BR');
+}
+
+// Primeiro andamento de um tipo (ignorando o número na frente) — usado no "Quando" do resumo
+// da destinação (ver item 1 do complemento: 1º de "Indicação do parlamentar", senão 1º de
+// "Empenho federal").
+export function primeiroAndamentoDoTipo(eventosDaCaptacao, tipoAlvo) {
+  const alvo = normalizarBusca(tipoAlvo);
+  const candidatos = eventosDaCaptacao
+    .filter((e) => normalizarTipoAndamento(e.etapa) === alvo)
+    .sort((a, b) => (a.data || '').localeCompare(b.data || ''));
+  return candidatos[0] || null;
+}
+
+// "Onde está agora" do resumo (ver item 1 do complemento): situacao_atual gravado manualmente;
+// senão a entrega já realizada; senão o último andamento. Nunca mexe no banco, só escolhe o
+// que mostrar.
+export function ondeEstaAgora(c, eventosDaCaptacao, entregasLigadas) {
+  if (c.situacaoAtual) return { texto: c.situacaoAtual, dataLabel: c.situacaoEm ? `Conferido em ${fmtDataBR(c.situacaoEm)}` : null };
+  const entregue = (entregasLigadas || []).find((e) => e.situacao === 'Realizada' && e.data_cerimonia);
+  if (entregue) return { texto: null, dataLabel: `Entregue em ${fmtDataBR(entregue.data_cerimonia)}` };
+  if (eventosDaCaptacao.length) {
+    const ultimo = eventosDaCaptacao.reduce((max, e) => ((e.data || '') > (max.data || '') ? e : max), eventosDaCaptacao[0]);
+    return { texto: ultimo.descricao || normalizarTipoAndamento(ultimo.etapa) || '', dataLabel: `Último andamento em ${fmtDataBR(ultimo.data)}` };
+  }
+  return null;
+}
+
+// "Quem procurar" do resumo (ver item 1 do complemento): primeiro o stakeholder ligado ao
+// mesmo quartel (e ao mesmo parlamentar, quando há um); senão os assessores do parlamentar.
+// Ministerial não tem parlamentar — só olha o quartel.
+export function quemProcurarDestinacao(c, stakeholders, assessores) {
+  const porDestino = (stakeholders || []).find((s) => s.quartel_id === c.quartelId && (c.parlamentarKey ? (s.parlamentares_keys || []).includes(c.parlamentarKey) : true));
+  if (porDestino) return { origem: 'stakeholder', nome: porDestino.nome, cargo: porDestino.cargo, telefone: porDestino.telefone };
+  if (c.parlamentarKey) {
+    const assessor = (assessores || []).find((a) => a.parlamentar_key === c.parlamentarKey);
+    if (assessor) return { origem: 'assessor', nome: assessor.nome, cargo: assessor.cargo, telefone: assessor.telefone };
+  }
+  return null;
+}
 
 // Lista de quem já pediu acesso (aprovado ou não) — usada na aba Acesso restrito → Acessos pra
 // aprovar/revogar. RLS só deixa quem já é aprovado editar (ver supabase/schema.sql); ler a

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
-  useQuarteis, useMilitares, useCaptacoes, useEventos, useEntregas, useParlamentaresGO, useStakeholders, useAgenda,
+  useQuarteis, useMilitares, useCaptacoes, useEventos, useEntregas, useParlamentaresGO, useStakeholders, useAssessores, useAgenda,
   filtrarParlamentaresPorEsfera, filtrarCaptacoesPorEsfera, anosLoaDisponiveis, normalizarBusca,
 } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
@@ -30,11 +30,12 @@ export default function Andamentos() {
   const parlamentares = useMemo(() => filtrarParlamentaresPorEsfera(todosParlamentares, esfera), [todosParlamentares, esfera]);
   const captacoes = useMemo(() => filtrarCaptacoesPorEsfera(todasCaptacoes, todosParlamentares, esfera), [todasCaptacoes, todosParlamentares, esfera]);
   const { stakeholders, addStakeholder } = useStakeholders();
+  const { assessores } = useAssessores();
 
   // Filtros respeitam a origem da navegação (ver "quebrou" #2 do pedido): voltando de uma
   // captação mantém; pelo menu zera tudo.
   const valorInicialFiltros = useMemo(() => ({ quartel: '', ano: 'todos', busca: '', ordenacao: 'recente' }), []);
-  const [filtros, setFiltros] = useFiltrosComOrigem(`filtros:andamentos:${esfera}`, valorInicialFiltros);
+  const [filtros, setFiltros] = useFiltrosComOrigem(`filtros:andamentos:${esfera}`, valorInicialFiltros, { ano: 'ano' });
   const { quartel: filtroQuartel, ano: anoFiltro, busca, ordenacao } = filtros;
   function setFiltroQuartel(v) { setFiltros((f) => ({ ...f, quartel: v })); }
   function setAnoFiltro(v) { setFiltros((f) => ({ ...f, ano: v })); }
@@ -129,6 +130,7 @@ export default function Andamentos() {
                   esfera={esfera}
                   entregas={entregas}
                   agenda={agendaDaEsfera}
+                  assessores={assessores}
                 />
               ))}
               {cadastrosFiltrados.length > visiveis.length && (

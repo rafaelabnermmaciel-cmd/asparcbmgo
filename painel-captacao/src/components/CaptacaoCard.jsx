@@ -1,13 +1,16 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LuPencil, LuTrash2, LuChevronDown, LuChevronUp, LuTruck, LuCalendarDays } from 'react-icons/lu';
-import { fmtR, statusBadgeClass, btnDanger, SeiBadge, EdicaoCaptacao } from './CaptacaoForm.jsx';
+import { fmtR, btnPrimary, btnGhost, statusBadgeClass, btnDanger, SeiBadge, EdicaoCaptacao } from './CaptacaoForm.jsx';
 import { LinhaDoTempo, MudarEtapaBotao, AlertaParado } from './CaptacaoTimeline.jsx';
 import OndeConferir from './OndeConferir.jsx';
-import { juntarPartes, tituloEntrega } from '../lib/data.js';
+import { formatarTelefone, BotoesTelefone } from './Telefone.jsx';
 import { mostrarToast } from './Toast.jsx';
 import { confirmar } from './ConfirmDialog.jsx';
 import { useAuthContext } from '../lib/auth.js';
+import {
+  juntarPartes, tituloEntrega, linkParlamentarDaCaptacao, primeiroAndamentoDoTipo, ondeEstaAgora, quemProcurarDestinacao, fmtDataBR,
+} from '../lib/data.js';
 
 // Captada com valor zero mostra "Valor a confirmar", nunca "R$ 0,00" (ver item 5 do pedido).
 function valorLabel(c) {
@@ -19,6 +22,129 @@ function valorLabel(c) {
   if (!c.valorPrevisto) return c.status === 'Efetivamente captado' ? 'Valor a confirmar' : 'sem valor definido ainda';
   if (c.status === 'Efetivamente captado') return fmtR(c.valorPrevisto);
   return `${fmtR(c.valorPrevisto)} previsto`;
+}
+
+function LinhaResumo({ label, children, claro }) {
+  return (
+    <div className="flex flex-col gap-0.5 py-1.5">
+      <p className={`text-[11px] font-medium uppercase tracking-wide ${claro ? 'text-blue-200' : 'text-slate-400'}`}>{label}</p>
+      <div className={`break-words text-sm ${claro ? 'text-blue-50' : 'text-slate-700 dark:text-slate-200'}`}>{children}</div>
+    </div>
+  );
+}
+
+// Quadro-resumo no topo da destinação aberta: quem destinou, quando, quanto, pra onde, onde
+// está agora, quem procurar e onde conferir — pra quem abre a ficha entender sem perguntar a
+// ninguém (ver objetivo do complemento). O que faltar vira "Não informado", só pra assessoria —
+// o militar só vê o que ele já pode ver, sem o aviso de "faltando".
+function ResumoDestinacao({ captacao: c, eventos, entregasLigadas, parlamentares, stakeholders, assessores, esfera, ehAssessoria, claro, updateCaptacao }) {
+  const eventosDaCaptacao = useMemo(() => eventos.filter((e) => e.captacao_id === c.id), [eventos, c.id]);
+  const ministerial = c.origem === 'Ministerial';
+  const linkParlamentar = linkParlamentarDaCaptacao(esfera, parlamentares, c);
+
+  const quando = useMemo(
+    () => primeiroAndamentoDoTipo(eventosDaCaptacao, 'Indicação do parlamentar') || primeiroAndamentoDoTipo(eventosDaCaptacao, 'Empenho federal'),
+    [eventosDaCaptacao]
+  );
+  const onde = useMemo(() => ondeEstaAgora(c, eventosDaCaptacao, entregasLigadas), [c, eventosDaCaptacao, entregasLigadas]);
+  const quem = useMemo(() => quemProcurarDestinacao(c, stakeholders, assessores), [c, stakeholders, assessores]);
+
+  const [editandoOnde, setEditandoOnde] = useState(false);
+  const [atual, setAtual] = useState(c.situacaoAtual || '');
+  const [corrigirData, setCorrigirData] = useState(false);
+  const [dataCorrigida, setDataCorrigida] = useState(c.situacaoEm || '');
+  const [salvandoOnde, setSalvandoOnde] = useState(false);
+
+  async function salvarOnde() {
+    setSalvandoOnde(true);
+    try {
+      const patch = { situacaoAtual: atual.trim() };
+      if (corrigirData && dataCorrigida) patch.situacaoEm = dataCorrigida;
+      await updateCaptacao(c.id, patch);
+      mostrarToast('Salvo');
+      setEditandoOnde(false);
+      setCorrigirData(false);
+    } catch (err) {
+      mostrarToast(err.message || 'Falha ao salvar. Tente novamente.', 'erro');
+    } finally {
+      setSalvandoOnde(false);
+    }
+  }
+
+  const naoInformado = ehAssessoria ? 'Não informado' : '';
+  const corLink = claro ? 'text-cyan-300' : 'text-red-600';
+
+  return (
+    <div className={`mb-3 rounded-xl p-3 ${claro ? 'bg-white/10' : 'bg-slate-50 dark:bg-slate-800/60'}`}>
+      <p className={`text-[11px] font-semibold uppercase tracking-wide ${claro ? 'text-blue-200' : 'text-slate-400'}`}>Resumo</p>
+      <div className={`divide-y ${claro ? 'divide-white/10' : 'divide-slate-200 dark:divide-slate-700'}`}>
+        <LinhaResumo label="Quem destinou" claro={claro}>
+          {ministerial
+            ? (c.orgao || naoInformado)
+            : linkParlamentar
+              ? <Link to={linkParlamentar} className={`font-medium hover:underline ${corLink}`}>{c.parlamentarNome}</Link>
+              : (c.parlamentarNome || naoInformado)}
+        </LinhaResumo>
+        <LinhaResumo label="Quando" claro={claro}>
+          {quando ? `${fmtDataBR(quando.data)} · Fonte: ${quando.fonte || 'registro da ASPAR'}` : 'Data não informada'}
+        </LinhaResumo>
+        <LinhaResumo label="Quanto" claro={claro}>
+          {c.valorPrevisto ? fmtR(c.valorPrevisto) : (naoInformado || 'Valor a confirmar')}
+        </LinhaResumo>
+        <LinhaResumo label="Para onde" claro={claro}>
+          {juntarPartes([c.quartelNome, c.municipio]) || naoInformado}
+        </LinhaResumo>
+        <LinhaResumo label="Onde está agora" claro={claro}>
+          {editandoOnde ? (
+            <div className="flex flex-col gap-2">
+              <input
+                className={`w-full rounded-lg border px-2.5 py-1.5 text-sm outline-none ${claro ? 'border-blue-700 bg-white/10 text-white placeholder:text-blue-300' : 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'}`}
+                value={atual}
+                onChange={(e) => setAtual(e.target.value)}
+                placeholder="Ex: Aguardando empenho, Em licitação, Obra em execução..."
+                autoFocus
+              />
+              {!corrigirData ? (
+                <button type="button" onClick={() => setCorrigirData(true)} className={`self-start text-xs font-medium underline ${corLink}`}>Corrigir a data</button>
+              ) : (
+                <input
+                  type="date"
+                  className={`w-auto rounded-lg border px-2.5 py-1.5 text-sm outline-none ${claro ? 'border-blue-700 bg-white/10 text-white' : 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'}`}
+                  value={dataCorrigida}
+                  onChange={(e) => setDataCorrigida(e.target.value)}
+                />
+              )}
+              <div className="flex gap-2">
+                <button type="button" disabled={salvandoOnde} onClick={salvarOnde} className={btnPrimary}>{salvandoOnde ? 'Salvando...' : 'Salvar'}</button>
+                <button type="button" onClick={() => { setEditandoOnde(false); setAtual(c.situacaoAtual || ''); setCorrigirData(false); }} className={btnGhost}>Cancelar</button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <span>{onde ? [onde.texto, onde.dataLabel].filter(Boolean).join(' · ') : naoInformado}</span>
+              {ehAssessoria && (
+                <button type="button" onClick={() => setEditandoOnde(true)} className={`text-xs font-medium underline ${corLink}`}>Editar</button>
+              )}
+            </div>
+          )}
+        </LinhaResumo>
+        <LinhaResumo label="Quem procurar" claro={claro}>
+          {quem ? (
+            <span className="flex flex-wrap items-center gap-2">
+              <span>{quem.nome}{quem.cargo ? ` · ${quem.cargo}` : ''}</span>
+              {quem.telefone && (
+                <span className="flex items-center gap-1 text-xs">
+                  {formatarTelefone(quem.telefone)}
+                  <BotoesTelefone telefone={quem.telefone} />
+                </span>
+              )}
+            </span>
+          ) : naoInformado}
+        </LinhaResumo>
+      </div>
+      <OndeConferir captacao={c} claro={claro} />
+    </div>
+  );
 }
 
 function corSituacaoEntrega(s) {
@@ -45,6 +171,7 @@ export default function CaptacaoCard({
   esfera,
   entregas,
   agenda,
+  assessores,
 }) {
   const entregasLigadas = entregas?.filter((e) => e.captacao_id === c.id) || [];
   const compromissosLigados = agenda?.filter((a) => a.captacoesIds?.includes(c.id)) || [];
@@ -61,6 +188,10 @@ export default function CaptacaoCard({
   const ministerial = c.origem === 'Ministerial';
   const quemOuOrgao = ministerial ? c.orgao || 'Órgão não informado' : c.parlamentarNome;
   const local = c.quartelNome || c.municipio;
+  // "Onde está agora" também na lista fechada, abaixo do parlamentar e do valor (ver item 2 do
+  // complemento) — mesma lógica do resumo (situacao_atual, senão entrega, senão último andamento).
+  const eventosDaCaptacao = useMemo(() => eventos?.filter((e) => e.captacao_id === c.id) || [], [eventos, c.id]);
+  const ondeAgoraFechado = useMemo(() => ondeEstaAgora(c, eventosDaCaptacao, entregasLigadas), [c, eventosDaCaptacao, entregasLigadas]);
 
   async function excluir() {
     if (!(await confirmar({ titulo: 'Excluir destinação', mensagem: `Excluir a captação "${c.objeto}"? Essa ação não pode ser desfeita.`, textoConfirmar: 'Excluir', perigo: true }))) return;
@@ -98,6 +229,11 @@ export default function CaptacaoCard({
           <p className={`mt-0.5 text-xs ${ministerial ? 'text-blue-100' : 'text-slate-500'}`}>
             {juntarPartes([mostrarParlamentar ? quemOuOrgao : null, valorLabel(c)])}
           </p>
+          {ondeAgoraFechado && (
+            <p className={`mt-0.5 truncate text-xs ${ministerial ? 'text-blue-300' : 'text-slate-400'}`}>
+              Onde está agora: {[ondeAgoraFechado.texto, ondeAgoraFechado.dataLabel].filter(Boolean).join(' · ')}
+            </p>
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           {ehAssessoria && (
@@ -119,6 +255,18 @@ export default function CaptacaoCard({
 
       {aberta && (
         <div className={`border-t p-3 ${ministerial ? 'border-blue-800' : 'border-slate-100 dark:border-slate-800'}`}>
+          <ResumoDestinacao
+            captacao={c}
+            eventos={eventos}
+            entregasLigadas={entregasLigadas}
+            parlamentares={parlamentares}
+            stakeholders={stakeholders}
+            assessores={assessores}
+            esfera={esfera}
+            ehAssessoria={ehAssessoria}
+            claro={ministerial}
+            updateCaptacao={updateCaptacao}
+          />
           <div className="flex flex-wrap items-center gap-3">
             {linkFichaTo && (
               <Link to={linkFichaTo} className={`text-xs font-medium hover:underline ${ministerial ? 'text-cyan-300' : 'text-red-600'}`}>Ver na ficha do parlamentar →</Link>
@@ -189,7 +337,6 @@ export default function CaptacaoCard({
                   <p className={`mt-1 whitespace-pre-line break-words text-sm ${ministerial ? 'text-white' : 'text-slate-700 dark:text-slate-200'}`}>{c.observacoes}</p>
                 </div>
               )}
-              <OndeConferir captacao={c} claro={ministerial} />
               {ehAssessoria && (
               <div className="mt-3 flex gap-2">
                 <button
@@ -214,6 +361,7 @@ export default function CaptacaoCard({
                 parlamentares={parlamentares}
                 addStakeholder={addStakeholder}
                 claro={ministerial}
+                entregasLigadas={entregasLigadas}
               />
             </>
           )}
