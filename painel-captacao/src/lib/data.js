@@ -1312,8 +1312,21 @@ function ehCelularBasico(v) {
   return (v || '').replace(/\D/g, '').length === 11;
 }
 
-// Prioridade do assessor pro "Quem procurar" (ver item 1 da correção): chefe de gabinete
-// primeiro, depois quem cuida de orçamento, depois os outros.
+// Todo assessor cadastrado é do gabinete, em Brasília — a exceção é quando o CARGO cita
+// "Goiânia" ou "Goiás" como lugar de trabalho (entre parênteses, ex: "Assessora de Agenda
+// (Goiânia)", "Assessora (Goiás)"). Nunca confundir com "Assessora da Dep. Fulana, de Goiás"
+// (aí "de Goiás" é sobre a deputada, não sobre o escritório) — por isso só conta quando vem
+// entre parênteses (ver REGRA da correção).
+export function ehAssessorDeGoiania(cargo) {
+  const m = (cargo || '').match(/\(([^)]*)\)/);
+  if (!m) return false;
+  const dentro = normalizarBusca(m[1]);
+  return dentro.includes('goiania') || dentro.includes('goias');
+}
+
+// Prioridade do assessor pro "Quem procurar"/"No gabinete" (ver correção): chefe de gabinete
+// primeiro, depois quem cuida de orçamento, depois os outros (sempre dentro do mesmo grupo —
+// gabinete ou Goiânia).
 function prioridadeAssessor(a) {
   const cargo = normalizarBusca(a.cargo || '');
   if (cargo.includes('chefe') && cargo.includes('gabinete')) return 0;
@@ -1321,26 +1334,93 @@ function prioridadeAssessor(a) {
   return 2;
 }
 
-// Segunda linha "No gabinete" (ver item 1 da correção): o chefe de gabinete do parlamentar,
-// só quando ele ainda não apareceu entre os contatos principais.
-function gabineteSeparado(principais, assessores, parlamentarKey) {
-  if (!parlamentarKey) return null;
-  const chefes = (assessores || []).filter((a) => a.parlamentar_key === parlamentarKey && prioridadeAssessor(a) === 0);
-  if (!chefes.length) return null;
-  const chefe = chefes.slice().sort((a, b) => (ehCelularBasico(b.telefone) ? 1 : 0) - (ehCelularBasico(a.telefone) ? 1 : 0))[0];
-  const jaMostrado = principais.some((p) => normalizarBusca(p.nome) === normalizarBusca(chefe.nome));
-  if (jaMostrado) return null;
-  return { origem: 'assessor', nome: chefe.nome, cargo: chefe.cargo, telefone: chefe.telefone };
+function melhorAssessorPorCargo(lista) {
+  if (!lista.length) return null;
+  return lista.slice().sort((a, b) => {
+    const porCargo = prioridadeAssessor(a) - prioridadeAssessor(b);
+    if (porCargo !== 0) return porCargo;
+    return (ehCelularBasico(b.telefone) ? 1 : 0) - (ehCelularBasico(a.telefone) ? 1 : 0);
+  })[0];
 }
 
-// "Quem procurar" do resumo (ver item 1 da correção): a) o(s) nome(s) escrito(s) na própria
-// ficha (campo "stakeholder"), achado(s) no cadastro sem diferenciar acento nem maiúscula —
-// mesmo sem achar no cadastro, mostra o nome (só sem telefone); b) senão, o stakeholder do
-// mesmo quartel e do mesmo parlamentar, só quando a destinação tem quartel (sem quartel nunca
-// cai aqui, pra não pegar um stakeholder qualquer sem quartel); c) senão, os assessores do
-// parlamentar — chefe de gabinete primeiro, depois orçamento, depois os outros, preferindo
-// quem tem celular. Retorna { principais: [...], gabinete } ou null.
-export function quemProcurarDestinacao(c, stakeholders, assessores) {
+// Palavras do nome que valem pra comparação parcial — tira "de/da/do/das/dos/e", que não
+// ajudam a reconhecer ninguém (ver correção, item 1a: "Raquel Amaral" é "Maria Raquel Costa
+// do Amaral").
+const PARTICULAS_NOME = new Set(['de', 'da', 'do', 'das', 'dos', 'e']);
+function palavrasDoNome(nome) {
+  return normalizarBusca(nome).split(/\s+/).filter((p) => p && !PARTICULAS_NOME.has(p));
+}
+
+// Sem acento, nome parcial: considera citado quando pelo menos 2 palavras do nome completo
+// aparecem em "Presentes" (ou a única palavra, se o nome só tiver uma) — evita confundir só
+// por um sobrenome ou primeiro nome em comum.
+function citadoEmPresentes(presentes, nomeCompleto) {
+  const palavrasPresentes = new Set(normalizarBusca(presentes || '').split(/\W+/).filter(Boolean));
+  const palavrasNome = palavrasDoNome(nomeCompleto);
+  if (!palavrasNome.length) return false;
+  const achadas = palavrasNome.filter((p) => palavrasPresentes.has(p));
+  return achadas.length >= Math.min(2, palavrasNome.length);
+}
+
+// a) quem do grupo foi citado em "Presentes" do andamento mais recente da destinação que
+// cita algum assessor desse grupo (ver correção, item 1a).
+function assessorCitadoNoAndamentoMaisRecente(grupo, eventosDaCaptacao) {
+  const eventosComPresentes = (eventosDaCaptacao || [])
+    .filter((e) => e.presentes)
+    .slice()
+    .sort((a, b) => (b.data || '').localeCompare(a.data || ''));
+  for (const evento of eventosComPresentes) {
+    const achado = grupo.find((a) => citadoEmPresentes(evento.presentes, a.nome));
+    if (achado) return achado;
+  }
+  return null;
+}
+
+// Melhor contato de um grupo (gabinete ou Goiânia) de assessores: a) citado em "Presentes";
+// senão b/c/d) por cargo (chefe de gabinete > orçamento > outros, celular primeiro).
+function melhorContatoDoGrupo(grupo, eventosDaCaptacao) {
+  if (!grupo.length) return null;
+  return assessorCitadoNoAndamentoMaisRecente(grupo, eventosDaCaptacao) || melhorAssessorPorCargo(grupo);
+}
+
+// "No gabinete"/"Em Goiânia" (ver correção, itens 1 e 2): o melhor contato do gabinete; só
+// quando não há ninguém do gabinete é que olha o escritório de Goiânia, com outro rótulo.
+export function contatoDoGabineteOuGoiania(parlamentarKey, eventosDaCaptacao, assessores) {
+  if (!parlamentarKey) return null;
+  const doParlamentar = (assessores || []).filter((a) => a.parlamentar_key === parlamentarKey);
+  const gabinete = doParlamentar.filter((a) => !ehAssessorDeGoiania(a.cargo));
+  const doGabinete = melhorContatoDoGrupo(gabinete, eventosDaCaptacao);
+  if (doGabinete) return { contato: doGabinete, rotulo: 'No gabinete' };
+  const goiania = doParlamentar.filter((a) => ehAssessorDeGoiania(a.cargo));
+  const deGoiania = melhorContatoDoGrupo(goiania, eventosDaCaptacao);
+  if (deGoiania) return { contato: deGoiania, rotulo: 'Em Goiânia' };
+  return null;
+}
+
+// Segunda linha "No gabinete"/"Em Goiânia" — só quando esse contato ainda não apareceu entre
+// os contatos principais (nunca repete o mesmo nome duas vezes, ver correção item 4).
+function linhaDoGabinete(principais, parlamentarKey, eventosDaCaptacao, assessores) {
+  const resultado = contatoDoGabineteOuGoiania(parlamentarKey, eventosDaCaptacao, assessores);
+  if (!resultado) return null;
+  const jaMostrado = principais.some((p) => normalizarBusca(p.nome) === normalizarBusca(resultado.contato.nome));
+  if (jaMostrado) return null;
+  return { nome: resultado.contato.nome, cargo: resultado.contato.cargo, telefone: resultado.contato.telefone, rotulo: resultado.rotulo };
+}
+
+function temAlgumAssessor(assessores, parlamentarKey) {
+  return !!parlamentarKey && (assessores || []).some((a) => a.parlamentar_key === parlamentarKey);
+}
+
+// "Quem procurar" do resumo (ver correção): a) o(s) nome(s) escrito(s) na própria ficha
+// (campo "stakeholder"), achado(s) no cadastro sem diferenciar acento nem maiúscula — mesmo
+// sem achar no cadastro, mostra o nome (só sem telefone); b) senão, o stakeholder do mesmo
+// quartel e do mesmo parlamentar, só quando a destinação tem quartel; c) senão, o melhor
+// contato do gabinete (ou de Goiânia) do parlamentar — mesma regra da linha "No gabinete", por
+// isso aqui ela nunca repete embaixo. Retorna { principais: [...], gabinete, linkAssessores }
+// ou null.
+export function quemProcurarDestinacao(c, stakeholders, assessores, eventosDaCaptacao) {
+  const linkAssessores = temAlgumAssessor(assessores, c.parlamentarKey);
+
   const nomesFicha = nomesDoStakeholderTexto(c.stakeholder);
   if (nomesFicha.length) {
     const principais = nomesFicha.map((nome) => {
@@ -1349,27 +1429,22 @@ export function quemProcurarDestinacao(c, stakeholders, assessores) {
         ? { origem: 'stakeholder', nome: achado.nome, cargo: achado.cargo, telefone: achado.telefone }
         : { origem: 'ficha', nome, cargo: '', telefone: '' };
     });
-    return { principais, gabinete: gabineteSeparado(principais, assessores, c.parlamentarKey) };
+    return { principais, gabinete: linhaDoGabinete(principais, c.parlamentarKey, eventosDaCaptacao, assessores), linkAssessores };
   }
 
   if (c.quartelId) {
     const porDestino = (stakeholders || []).find((s) => s.quartel_id === c.quartelId && (c.parlamentarKey ? (s.parlamentares_keys || []).includes(c.parlamentarKey) : true));
     if (porDestino) {
       const principais = [{ origem: 'stakeholder', nome: porDestino.nome, cargo: porDestino.cargo, telefone: porDestino.telefone }];
-      return { principais, gabinete: gabineteSeparado(principais, assessores, c.parlamentarKey) };
+      return { principais, gabinete: linhaDoGabinete(principais, c.parlamentarKey, eventosDaCaptacao, assessores), linkAssessores };
     }
   }
 
   if (c.parlamentarKey) {
-    const doParlamentar = (assessores || []).filter((a) => a.parlamentar_key === c.parlamentarKey);
-    if (doParlamentar.length) {
-      const [primeiro] = doParlamentar.slice().sort((a, b) => {
-        const porCargo = prioridadeAssessor(a) - prioridadeAssessor(b);
-        if (porCargo !== 0) return porCargo;
-        return (ehCelularBasico(b.telefone) ? 1 : 0) - (ehCelularBasico(a.telefone) ? 1 : 0);
-      });
-      const principais = [{ origem: 'assessor', nome: primeiro.nome, cargo: primeiro.cargo, telefone: primeiro.telefone }];
-      return { principais, gabinete: gabineteSeparado(principais, assessores, c.parlamentarKey) };
+    const resultado = contatoDoGabineteOuGoiania(c.parlamentarKey, eventosDaCaptacao, assessores);
+    if (resultado) {
+      const { nome, cargo, telefone } = resultado.contato;
+      return { principais: [{ origem: 'assessor', nome, cargo, telefone }], gabinete: null, linkAssessores };
     }
   }
 
@@ -1526,6 +1601,17 @@ export function linkParlamentarDaCaptacao(esfera, parlamentares, c) {
   if (!casa || !id) return null;
   const existe = parlamentares.some((p) => p.casa === casa && String(p.id) === id);
   return existe ? `/${esfera}/parlamentares/${casa}/${id}?destinacao=cap-${c.id}` : null;
+}
+
+// Link "Ver todos os assessores" (ver correção do Resumo, item 1) — mesma ficha de cima, mas
+// rolando até a seção de assessores (id="assessores" em ParlamentarPerfil.jsx) em vez da
+// destinação.
+export function linkAssessoresDoParlamentar(esfera, parlamentares, parlamentarKey) {
+  if (!parlamentarKey) return null;
+  const [casa, id] = parlamentarKey.split(':');
+  if (!casa || !id) return null;
+  const existe = parlamentares.some((p) => p.casa === casa && String(p.id) === id);
+  return existe ? `/${esfera}/parlamentares/${casa}/${id}?destinacao=assessores` : null;
 }
 
 // Monta "Quartel — Cidade" (ou só o que existir) sem nunca deixar um "·"/"—" solto quando

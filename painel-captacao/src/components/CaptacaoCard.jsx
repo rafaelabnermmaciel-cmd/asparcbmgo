@@ -9,7 +9,7 @@ import { mostrarToast } from './Toast.jsx';
 import { confirmar } from './ConfirmDialog.jsx';
 import { useAuthContext } from '../lib/auth.js';
 import {
-  juntarPartes, tituloEntrega, linkParlamentarDaCaptacao, primeiroAndamentoDoTipo, primeiroAndamentoComTrecho, primeiroAndamento,
+  juntarPartes, tituloEntrega, linkParlamentarDaCaptacao, linkAssessoresDoParlamentar, primeiroAndamentoDoTipo, primeiroAndamentoComTrecho, primeiroAndamento,
   ondeEstaAgora, quemProcurarDestinacao, fmtDataBR, ETAPA_ARQUIVADO,
 } from '../lib/data.js';
 
@@ -73,7 +73,11 @@ function ResumoDestinacao({ captacao: c, eventos, entregasLigadas, parlamentares
     return primeiroAndamentoDoTipo(eventosDaCaptacao, 'Indicação do parlamentar') || primeiroAndamentoDoTipo(eventosDaCaptacao, 'Empenho federal');
   }, [eventosDaCaptacao, ehPedido]);
   const onde = useMemo(() => ondeEstaAgora(c, eventosDaCaptacao, entregasLigadas), [c, eventosDaCaptacao, entregasLigadas]);
-  const quem = useMemo(() => quemProcurarDestinacao(c, stakeholders, assessores), [c, stakeholders, assessores]);
+  const quem = useMemo(
+    () => quemProcurarDestinacao(c, stakeholders, assessores, eventosDaCaptacao),
+    [c, stakeholders, assessores, eventosDaCaptacao]
+  );
+  const linkAssessores = linkAssessoresDoParlamentar(esfera, parlamentares, c.parlamentarKey);
 
   const [editandoOnde, setEditandoOnde] = useState(false);
   const [atual, setAtual] = useState(c.situacaoAtual || '');
@@ -158,10 +162,17 @@ function ResumoDestinacao({ captacao: c, eventos, entregasLigadas, parlamentares
           {quem ? (
             <div className="flex flex-col gap-1.5">
               {quem.principais.map((contato, i) => <ContatoLinha key={`${contato.nome}-${i}`} contato={contato} />)}
+              {/* "No gabinete"/"Em Goiânia" — só quando esse contato ainda não apareceu em cima
+                  (ver correção, item 4); o link "Ver todos" aparece do lado dela, ou sozinho
+                  quando o contato principal já é do gabinete/Goiânia (sem repetir a linha). */}
               {quem.gabinete && (
-                <div className={`text-xs ${claro ? 'text-blue-200' : 'text-slate-400'}`}>
-                  <span className="font-medium">No gabinete:</span> <ContatoLinha contato={quem.gabinete} />
+                <div className={`flex flex-wrap items-center gap-2 text-xs ${claro ? 'text-blue-200' : 'text-slate-400'}`}>
+                  <span><span className="font-medium">{quem.gabinete.rotulo}:</span> <ContatoLinha contato={quem.gabinete} /></span>
+                  {linkAssessores && <Link to={linkAssessores} className={`font-medium underline ${corLink}`}>Ver todos os assessores</Link>}
                 </div>
+              )}
+              {!quem.gabinete && quem.linkAssessores && linkAssessores && (
+                <Link to={linkAssessores} className={`self-start text-xs font-medium underline ${corLink}`}>Ver todos os assessores</Link>
               )}
             </div>
           ) : naoInformado}
