@@ -6,8 +6,9 @@ import { EMAIL_ASSESSORIA_PADRAO } from '../lib/auth.js';
 // Tela de login — aparece pra quem abre o site sem estar logado (login é exigido pro site
 // inteiro, ver AuthGate.jsx). Primeiro escolhe o papel, depois o jeito de entrar:
 //   - "Captador da unidade" (militar de um quartel): e-mail/senha — quem ainda não tem conta
-//     usa "Primeiro acesso" ali mesmo (escolhe o quartel e já tem acesso na hora, sem esperar
-//     ninguém aprovar — o escopo por quartel já é a própria segurança).
+//     usa "Primeiro acesso" ali mesmo (escolhe o quartel). A conta nasce SEM acesso: só passa a
+//     valer depois que a assessoria aprova em Acesso restrito → Acessos (ver item 7 do pedido;
+//     regra já aplicada direto no Supabase, lidar_com_novo_usuario() em schema.sql não muda aqui).
 //   - "Assessoria parlamentar": não tem cadastro — é sempre a MESMA conta (ver
 //     EMAIL_ASSESSORIA_PADRAO), só digita a senha padrão combinada com o resto da equipe.
 // "Esqueci minha senha" (só pro captador) funciona assim: a pessoa já digita a senha nova aqui,
@@ -77,7 +78,7 @@ export function LoginGerenciamento({ entrarComSenha, criarContaComSenha, pedirRe
         await entrarComSenha(email, senha);
       } else if (modoCaptador === 'criar') {
         await criarContaComSenha(email, senha, { nome: nome.trim(), quartelId });
-        setAvisoConta('Conta criada! Se o Supabase pedir confirmação por e-mail, verifique sua caixa de entrada e clique no link antes de entrar — depois disso o acesso já é liberado na hora.');
+        setAvisoConta('Cadastro enviado. Aguarde a aprovação da assessoria parlamentar. (Se o Supabase pedir confirmação por e-mail, verifique sua caixa de entrada e clique no link primeiro.)');
       } else {
         await pedirRedefinicaoSenha(email, senha);
         setAvisoConta('Pedido enviado! Assim que alguém aprovado autorizar, é só entrar de novo com essa senha nova.');
@@ -117,7 +118,7 @@ export function LoginGerenciamento({ entrarComSenha, criarContaComSenha, pedirRe
               : modoCaptador === 'recuperar'
                 ? 'Digite seu e-mail e a senha que você quer usar daqui pra frente. Assim que alguém aprovado autorizar, ela já passa a valer — não precisa de nenhum e-mail nem link.'
                 : modoCaptador === 'criar'
-                  ? 'Escolha o seu quartel — o acesso já é liberado na hora.'
+                  ? 'Escolha o seu quartel. Depois do cadastro, aguarde a aprovação da assessoria parlamentar.'
                   : 'Entre com o e-mail e a senha da sua conta.'}
         </p>
 
@@ -211,17 +212,18 @@ export function LoginGerenciamento({ entrarComSenha, criarContaComSenha, pedirRe
   );
 }
 
-// Toda conta nova já entra liberada na hora (ver lidar_com_novo_usuario() em
-// supabase/schema.sql) — essa tela só aparece se alguém da assessoria revogou o acesso dessa
-// conta depois, pela aba Acesso restrito → Acessos (mesmo lugar onde dá pra liberar de novo).
+// Conta nova de militar nasce sem acesso (ver item 7 do pedido; a regra já foi aplicada direto
+// no Supabase, não em schema.sql) — essa tela aparece tanto logo depois do cadastro quanto
+// se alguém da assessoria revogar o acesso depois. Em Acesso restrito → Acessos, a assessoria
+// aprova (ou aprova de novo).
 export function AguardandoAprovacao({ email, sair }) {
   return (
     <div className="flex min-h-[calc(100vh-4rem)] flex-col items-center justify-center px-4 py-8 text-center lg:min-h-screen">
       <LuLock className="mx-auto h-8 w-8 text-amber-500" />
-      <h1 className="mt-3 text-lg font-semibold text-slate-900 dark:text-white">Acesso não liberado</h1>
+      <h1 className="mt-3 text-lg font-semibold text-slate-900 dark:text-white">Cadastro enviado</h1>
       <p className="mt-2 max-w-sm text-sm text-slate-500 dark:text-slate-400">
-        A conta <span className="font-medium">{email}</span> não está liberada no momento. Se isso for um engano,
-        peça pra alguém da assessoria parlamentar liberar de novo em Acesso restrito → Acessos.
+        Aguarde a aprovação da assessoria parlamentar. A conta <span className="font-medium">{email}</span> ainda não
+        tem acesso liberado. Se isso for um engano, peça pra alguém da assessoria aprovar em Acesso restrito → Acessos.
       </p>
       <button type="button" onClick={sair} className={`mt-4 inline-flex items-center gap-1.5 ${btnGhost}`}>
         <LuLogOut className="h-3.5 w-3.5" /> Sair

@@ -272,6 +272,13 @@ export function cidadeEntrega(e, quartel) {
 export const TIPOS_AGENDA = ['Cerimônia', 'Reunião', 'Visita', 'Audiência', 'Prazo', 'Aniversário', 'Outro'];
 export const TEMAS_SUGERIDOS_AGENDA = ['Emendas', 'Legislativo'];
 
+// "Prazo" continua gravado assim no banco (valor de agenda.tipo) — só o nome muda na tela, pra
+// "Data-limite" (ver item 4 do pedido). Em todo lugar que mostra o tipo pra pessoa, passe por
+// aqui antes de exibir.
+export function rotuloTipoAgenda(tipo) {
+  return tipo === 'Prazo' ? 'Data-limite' : tipo;
+}
+
 function rowParaAgenda(row) {
   return {
     id: row.id,
@@ -509,26 +516,58 @@ export function compromissosUnificados(agenda, entregas, eventos = [], captacoes
       })
       .filter(Boolean);
 
-    // Regra a: mesmo parlamentar/órgão + mesmo texto + mesmo dia (uma visita que tratou de
-    // várias destinações) — um cartão só, com a lista de destinações.
-    const grupos = new Map();
+    // Nível 1 — regra nova (item 4 do complemento): mesmo parlamentar/órgão + mesmo dia + mesma
+    // destinação é uma reunião só, mesmo com textos diferentes — um cartão, listando etapa e
+    // texto de cada andamento dela. Nunca apaga nenhum andamento do banco, só junta a exibição.
+    const porDestino = new Map();
     for (const { evento, captacao: c, dia } of brutos) {
-      const { quemOuOrgao } = tituloEDonoDoAndamento(c);
       const chaveQuem = c.parlamentarKey || (c.origem === 'Ministerial' ? `orgao:${c.orgao}` : `nome:${c.parlamentarNome}`);
-      const chave = `${chaveQuem}|${dia}|${normalizarBusca(evento.descricao || '')}`;
-      if (!grupos.has(chave)) grupos.set(chave, { dia, quemOuOrgao, descricao: evento.descricao, parlamentarKey: c.parlamentarKey, parlamentarNome: !c.parlamentarKey && c.origem !== 'Ministerial' ? c.parlamentarNome : null, orgao: c.origem === 'Ministerial' ? c.orgao : null, captacoesInfo: [], idEvento: evento.id });
-      grupos.get(chave).captacoesInfo.push(c);
+      const chave = `${chaveQuem}|${dia}|${c.id}`;
+      if (!porDestino.has(chave)) porDestino.set(chave, { dia, chaveQuem, captacao: c, itens: [] });
+      porDestino.get(chave).itens.push({ tipo: evento.etapa || '', descricao: evento.descricao || '', idEvento: evento.id });
+    }
+
+    // Nível 2 — regra antiga (uma visita só que tratou de várias destinações, com o mesmo
+    // texto em cada uma): quando a destinação do nível 1 ficou com um andamento só, ainda pode
+    // se juntar a outras destinações da mesma data/parlamentar com o texto idêntico, num cartão
+    // só com a lista de destinações (ver regra a).
+    const grupos = new Map();
+    for (const bucket of porDestino.values()) {
+      const textoUnico = bucket.itens.length === 1 ? normalizarBusca(bucket.itens[0].descricao) : null;
+      const chave = textoUnico !== null ? `${bucket.chaveQuem}|${bucket.dia}|${textoUnico}` : `so|${bucket.chaveQuem}|${bucket.dia}|${bucket.captacao.id}`;
+      if (!grupos.has(chave)) {
+        const { quemOuOrgao } = tituloEDonoDoAndamento(bucket.captacao);
+        const c = bucket.captacao;
+        grupos.set(chave, {
+          dia: bucket.dia,
+          quemOuOrgao,
+          parlamentarKey: c.parlamentarKey,
+          parlamentarNome: !c.parlamentarKey && c.origem !== 'Ministerial' ? c.parlamentarNome : null,
+          orgao: c.origem === 'Ministerial' ? c.orgao : null,
+          captacoesInfo: [],
+          baldes: [],
+        });
+      }
+      const g = grupos.get(chave);
+      g.captacoesInfo.push(bucket.captacao);
+      g.baldes.push(bucket);
     }
 
     dosAndamentos = [...grupos.values()].map((g) => {
       const unica = g.captacoesInfo.length === 1 ? g.captacoesInfo[0] : null;
+      const todosOsItens = g.baldes.flatMap((b) => b.itens);
       const titulo = unica
         ? tituloEDonoDoAndamento(unica).titulo
         : `${g.quemOuOrgao || 'Andamento'} — ${g.captacoesInfo.length} destinações`;
+      // Um andamento só: mostra o texto puro. Mais de um (mesma destinação, vários andamentos
+      // no mesmo dia): lista "Etapa: texto" de cada um, sem cortar nenhum.
+      const observacoes = todosOsItens.length === 1
+        ? todosOsItens[0].descricao
+        : todosOsItens.map((it) => `${it.tipo || 'Andamento'}: ${it.descricao}`).join('\n');
       return {
         origem: 'andamento',
-        id: g.idEvento,
-        linkId: `andamento-${g.idEvento}`,
+        id: todosOsItens[0].idEvento,
+        linkId: `andamento-${todosOsItens[0].idEvento}`,
         titulo,
         tipo: 'Andamento',
         tema: '',
@@ -539,7 +578,7 @@ export function compromissosUnificados(agenda, entregas, eventos = [], captacoes
         importante: false,
         local: '',
         convidados: '',
-        observacoes: g.descricao || '',
+        observacoes,
         comissao: '',
         proposicao: '',
         esfera: '',
@@ -696,6 +735,35 @@ export function diaEMesPorExtenso(iso) {
 // — nunca uma coluna nova nem data fixa no código, ver item 28). Null se não houver cadastrado.
 export function aniversarioDoParlamentar(agenda, parlamentarKey) {
   return agenda.find((c) => c.tipo === 'Aniversário' && c.parlamentaresKeys?.includes(parlamentarKey)) || null;
+}
+
+// Aniversário (só dia e mês, sem ano) pela função aniversarios_parlamentares() — "security
+// definer" feita pra o militar ver isso sem precisar de acesso à Agenda inteira (ver item 6 do
+// pedido). Devolve parlamentar_key, dia, mes.
+export function useAniversariosParlamentares() {
+  const [porParlamentar, setPorParlamentar] = useState(new Map());
+
+  useEffect(() => {
+    if (!supabaseConfigurado) return;
+    let cancelled = false;
+    supabase.rpc('aniversarios_parlamentares').then(({ data, error }) => {
+      if (cancelled) return;
+      if (error) { console.warn('[data] falha ao carregar aniversários:', error.message); return; }
+      setPorParlamentar(new Map((data || []).map((r) => [r.parlamentar_key, { dia: r.dia, mes: r.mes }])));
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  return porParlamentar;
+}
+
+// Monta um "compromisso" compatível com AniversarioLinha/diasAteProximoAniversario a partir só
+// de dia/mês (sem ano, sem hora de verdade) — usado por quem não tem acesso à Agenda.
+export function aniversarioViaRpc(porParlamentar, parlamentarKey) {
+  const r = porParlamentar.get(parlamentarKey);
+  if (!r) return null;
+  const inicio = `${new Date().getFullYear()}-${String(r.mes).padStart(2, '0')}-${String(r.dia).padStart(2, '0')}T12:00:00-03:00`;
+  return { tipo: 'Aniversário', inicio, parlamentaresKeys: [parlamentarKey] };
 }
 
 // Dias até a próxima vez que esse mês/dia cai, contando hoje como 0 — sempre tratado como
@@ -885,6 +953,9 @@ function rowParaCaptacao(row) {
     status: normalizarStatus(row.status),
     situacao: row.situacao || '',
     processoSei: row.processo_sei || '',
+    contrato: row.contrato || '',
+    pncp: row.pncp || '',
+    documentoValor: row.documento_valor || '',
     contingenciado: row.contingenciado || false,
     dataPrimeiroContato: row.data_primeiro_contato || null,
     anoLoa: row.ano_loa || null,
@@ -982,6 +1053,9 @@ export function useCaptacoes() {
         status: payload.status || 'Em articulação',
         ano_loa: payload.anoLoa || null,
         processo_sei: payload.processoSei || '',
+        contrato: payload.contrato || '',
+        pncp: payload.pncp || '',
+        documento_valor: payload.documentoValor || '',
         contingenciado: !!payload.contingenciado,
         observacoes: payload.observacoes || '',
         anexos: anexosGravados,
@@ -1018,6 +1092,9 @@ export function useCaptacoes() {
     if ('status' in patch) linha.status = patch.status;
     if ('anoLoa' in patch) linha.ano_loa = patch.anoLoa;
     if ('processoSei' in patch) linha.processo_sei = patch.processoSei;
+    if ('contrato' in patch) linha.contrato = patch.contrato;
+    if ('pncp' in patch) linha.pncp = patch.pncp;
+    if ('documentoValor' in patch) linha.documento_valor = patch.documentoValor;
     if ('contingenciado' in patch) linha.contingenciado = patch.contingenciado;
     if ('observacoes' in patch) linha.observacoes = patch.observacoes;
 

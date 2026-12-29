@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { LuTruck, LuPlus, LuTrash2, LuPencil, LuX } from 'react-icons/lu';
+import { LuTruck, LuPlus, LuTrash2, LuPencil, LuX, LuLock } from 'react-icons/lu';
 import {
   useEntregas, useParlamentaresGO, useQuarteis, useCaptacoes,
   filtrarParlamentaresPorEsfera, fichasComEsseNome, resolverFichaPorAno, pessoasPresentes, SITUACOES_ENTREGA,
@@ -15,6 +15,7 @@ import EmptyState from '../components/EmptyState.jsx';
 import StatCard from '../components/StatCard.jsx';
 import { mostrarToast } from '../components/Toast.jsx';
 import InfoDica from '../components/InfoDica.jsx';
+import OndeConferir from '../components/OndeConferir.jsx';
 import { confirmar } from '../components/ConfirmDialog.jsx';
 
 const OBJETOS_COMUNS = ['Viatura', 'UR', 'ABTS', 'ABTF', 'ASA', 'ACF', 'ATP', 'Equipamento', 'Obra'];
@@ -377,6 +378,17 @@ export default function Entregas() {
   }
 
   if (tipo === null) return null;
+  // Entregas é administrada só pela assessoria parlamentar — militar não vê, nem pelo menu
+  // nem digitando o endereço direto (ver item 6 do pedido).
+  if (tipo !== 'assessoria') {
+    return (
+      <div className="mx-auto flex max-w-md flex-col items-center px-4 py-16 text-center">
+        <LuLock className="h-8 w-8 text-slate-300" />
+        <h1 className="mt-3 text-lg font-semibold text-slate-900 dark:text-white">Área restrita à assessoria parlamentar</h1>
+        <p className="mt-2 text-sm text-slate-400">As entregas são administradas só pela assessoria parlamentar.</p>
+      </div>
+    );
+  }
   if (loading) return <div className="mx-auto max-w-6xl px-4 py-16 text-center text-sm text-slate-400">Carregando...</div>;
 
   return (
@@ -480,6 +492,7 @@ export default function Entregas() {
                   )
                 )}
                 {linkDestinacao && <Link to={linkDestinacao} className="mt-1 inline-block text-xs font-medium text-red-600 hover:underline">Ver destinação →</Link>}
+                {captacaoLigada && <OndeConferir captacao={captacaoLigada} />}
                 {trocaSituacao?.id === e.id ? (
                   <div className="mt-2 flex flex-col gap-2 rounded-lg bg-slate-50 p-2 dark:bg-slate-800/60">
                     <div className="flex flex-wrap items-center gap-2">

@@ -77,7 +77,7 @@ export default function Destinacoes() {
       .filter((c) => origemFiltro === 'todas' || c.origem === origemFiltro)
       .filter((c) => {
         if (!term) return true;
-        return normalizarBusca([c.parlamentarNome, c.orgao, c.objeto, c.municipio, c.quartelNome, c.processoSei].filter(Boolean).join(' ')).includes(term);
+        return normalizarBusca([c.parlamentarNome, c.orgao, c.objeto, c.municipio, c.quartelNome, c.processoSei, c.contrato].filter(Boolean).join(' ')).includes(term);
       })
       .sort((a, b) => {
         if (ordenacao === 'recente') return (b.criadoEm || '').localeCompare(a.criadoEm || '');

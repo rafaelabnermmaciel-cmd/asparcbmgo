@@ -6,6 +6,7 @@ import { CriarStakeholderInline } from './StakeholderForm.jsx';
 import FileField from './FileField.jsx';
 import { mostrarToast } from './Toast.jsx';
 import { confirmar } from './ConfirmDialog.jsx';
+import { useAuthContext } from '../lib/auth.js';
 
 // Dia de hoje no fuso de São Paulo, não em UTC — à noite (21h+ em Brasília), UTC já virou o
 // dia seguinte e a data padrão do andamento/entrega vinha errada (ver item 25 do pedido).
@@ -155,8 +156,13 @@ function AnexosEvento({ anexos }) {
 // sempre a mesma lógica: escolhe a etapa nova, confirma data/descrição, grava a etapa E um
 // andamento registrando a mudança (nunca uma sem a outra).
 export function MudarEtapaBotao({ captacao, onMudarStatus, addEvento, compact, claro, onAlternarContingenciado }) {
+  const { tipo } = useAuthContext();
   const [trocaEtapa, setTrocaEtapa] = useState(null);
   const [mudandoEtapa, setMudandoEtapa] = useState(false);
+
+  // Militar não muda etapa nem marca contingenciado/desfecho — o banco já recusa a escrita, o
+  // botão nem aparece (ver item 6 do pedido).
+  if (tipo !== 'assessoria') return null;
 
   function abrirTrocaEtapa(etapa) {
     setTrocaEtapa({ etapa, data: hoje(), descricao: `Mudou para "${etapa}".` });
@@ -283,6 +289,8 @@ export function MudarEtapaBotao({ captacao, onMudarStatus, addEvento, compact, c
 // independentes: lançar um andamento nunca muda a etapa sozinho, e mudar de etapa sempre
 // lança um andamento registrando isso. Toda captação nasce "Em articulação".
 export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, removeEvento, onMudarStatus, parlamentares, addStakeholder, claro }) {
+  const { tipo } = useAuthContext();
+  const ehAssessoria = tipo === 'assessoria';
   const doCaptacao = useMemo(
     () => eventos.filter((e) => e.captacao_id === captacao.id).slice().sort((a, b) => {
       const porData = a.data.localeCompare(b.data);
@@ -294,6 +302,18 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, remov
     }),
     [eventos, captacao.id]
   );
+  // Mesma data, mesmo parlamentar e mesma destinação é uma reunião só — agrupa os andamentos
+  // do mesmo dia num cartão só, listando a etapa e o texto de cada um (ver item 4 do
+  // complemento). Nunca apaga nada: editar/excluir continuam por andamento, dentro do grupo.
+  const gruposPorDia = useMemo(() => {
+    const grupos = [];
+    for (const e of doCaptacao) {
+      const ultimo = grupos[grupos.length - 1];
+      if (ultimo && ultimo.data === e.data) ultimo.itens.push(e);
+      else grupos.push({ data: e.data, itens: [e] });
+    }
+    return grupos;
+  }, [doCaptacao]);
   const parlamentarKey = useMemo(() => {
     const p = parlamentares?.find((x) => x.nome === captacao.parlamentarNome);
     return p ? `${p.casa}:${p.id}` : null;
@@ -372,65 +392,72 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, remov
       </p>
 
       {doCaptacao.length > 0 ? (
-        <ol className={`mt-2 flex flex-col gap-2 border-l-2 pl-3 ${claro ? 'border-blue-800' : 'border-slate-100 dark:border-slate-800'}`}>
-          {doCaptacao.map((e) => {
-            const cor = corEtapa(e.etapa);
-            if (editandoId === e.id) {
-              return (
-                <li key={e.id} className="relative rounded-lg bg-slate-50 p-2 dark:bg-slate-800/60">
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <div>
-                      <p className={labelClass}>Data</p>
-                      <input type="date" className={inputClass} value={edicao.data} onChange={(ev) => setEdicao((p) => ({ ...p, data: ev.target.value }))} />
-                    </div>
-                    <div>
-                      <p className={labelClass}>Tipo</p>
-                      <select className={inputClass} value={edicao.tipo} onChange={(ev) => setEdicao((p) => ({ ...p, tipo: ev.target.value }))}>
-                        <option value="">Sem tipo</option>
-                        {opcoesTipoCom(edicao.tipo).map((t) => <option key={t} value={t}>{t}</option>)}
-                      </select>
-                    </div>
-                    <div>
-                      <p className={labelClass}>Quem esteve presente</p>
-                      <input className={inputClass} value={edicao.presentes} onChange={(ev) => setEdicao((p) => ({ ...p, presentes: ev.target.value }))} />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <p className={labelClass}>Descrição</p>
-                      <textarea rows={2} className={inputClass} value={edicao.descricao} onChange={(ev) => setEdicao((p) => ({ ...p, descricao: ev.target.value }))} />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <p className={labelClass}>Foto ou documento</p>
-                      <div className="mt-1"><FileField anexos={edicao.anexos} onChange={(a) => setEdicao((p) => ({ ...p, anexos: a }))} /></div>
-                    </div>
-                  </div>
-                  <div className="mt-2 flex gap-2">
-                    <button type="button" onClick={salvarEdicao} className={btnGhost}>Salvar</button>
-                    <button type="button" onClick={() => { setEditandoId(null); setEdicao(null); }} className="text-xs font-medium text-slate-400 hover:text-slate-600">Cancelar</button>
-                  </div>
-                </li>
-              );
-            }
+        <ol className={`mt-2 flex flex-col gap-3 border-l-2 pl-3 ${claro ? 'border-blue-800' : 'border-slate-100 dark:border-slate-800'}`}>
+          {gruposPorDia.map((grupo) => {
+            const corPrimeiro = corEtapa(grupo.itens[0].etapa);
             return (
-              <li key={e.id} className="relative">
-                <span className={`absolute -left-[17px] top-1 h-2 w-2 rounded-full ${cor?.ponto || 'bg-red-500'}`} />
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <p className={`text-[11px] font-medium ${claro ? 'text-blue-200' : 'text-slate-400'}`}>{new Date(`${e.data}T00:00:00`).toLocaleDateString('pt-BR')}</p>
-                      {e.etapa && <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${cor.fundo} ${cor.texto}`}>{e.etapa}</span>}
-                    </div>
-                    <p className={`text-sm ${claro ? 'text-blue-50' : 'text-slate-700 dark:text-slate-200'}`}>{e.descricao}</p>
-                    {e.presentes && <p className={`mt-0.5 text-[11px] ${claro ? 'text-blue-200' : 'text-slate-400'}`}>Presentes: {e.presentes}</p>}
-                    <AnexosEvento anexos={e.anexos} />
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <button type="button" onClick={() => abrirEdicao(e)} className={claro ? 'text-blue-300 hover:text-cyan-300' : 'text-slate-300 hover:text-red-600'} aria-label="Editar andamento">
-                      <LuPencil className="h-3.5 w-3.5" />
-                    </button>
-                    <button type="button" onClick={() => excluir(e.id)} className={claro ? 'text-blue-300 hover:text-cyan-300' : 'text-slate-300 hover:text-red-600'} aria-label="Remover andamento">
-                      <LuTrash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+              <li key={grupo.data} className="relative">
+                <span className={`absolute -left-[17px] top-1 h-2 w-2 rounded-full ${corPrimeiro?.ponto || 'bg-red-500'}`} />
+                <p className={`text-[11px] font-medium ${claro ? 'text-blue-200' : 'text-slate-400'}`}>{new Date(`${grupo.data}T00:00:00`).toLocaleDateString('pt-BR')}</p>
+                <div className="mt-1 flex flex-col gap-2">
+                  {grupo.itens.map((e) => {
+                    const cor = corEtapa(e.etapa);
+                    if (editandoId === e.id) {
+                      return (
+                        <div key={e.id} className="rounded-lg bg-slate-50 p-2 dark:bg-slate-800/60">
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <div>
+                              <p className={labelClass}>Data</p>
+                              <input type="date" className={inputClass} value={edicao.data} onChange={(ev) => setEdicao((p) => ({ ...p, data: ev.target.value }))} />
+                            </div>
+                            <div>
+                              <p className={labelClass}>Tipo</p>
+                              <select className={inputClass} value={edicao.tipo} onChange={(ev) => setEdicao((p) => ({ ...p, tipo: ev.target.value }))}>
+                                <option value="">Sem tipo</option>
+                                {opcoesTipoCom(edicao.tipo).map((t) => <option key={t} value={t}>{t}</option>)}
+                              </select>
+                            </div>
+                            <div>
+                              <p className={labelClass}>Quem esteve presente</p>
+                              <input className={inputClass} value={edicao.presentes} onChange={(ev) => setEdicao((p) => ({ ...p, presentes: ev.target.value }))} />
+                            </div>
+                            <div className="sm:col-span-2">
+                              <p className={labelClass}>Descrição</p>
+                              <textarea rows={2} className={inputClass} value={edicao.descricao} onChange={(ev) => setEdicao((p) => ({ ...p, descricao: ev.target.value }))} />
+                            </div>
+                            <div className="sm:col-span-2">
+                              <p className={labelClass}>Foto ou documento</p>
+                              <div className="mt-1"><FileField anexos={edicao.anexos} onChange={(a) => setEdicao((p) => ({ ...p, anexos: a }))} /></div>
+                            </div>
+                          </div>
+                          <div className="mt-2 flex gap-2">
+                            <button type="button" onClick={salvarEdicao} className={btnGhost}>Salvar</button>
+                            <button type="button" onClick={() => { setEditandoId(null); setEdicao(null); }} className="text-xs font-medium text-slate-400 hover:text-slate-600">Cancelar</button>
+                          </div>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div key={e.id} className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          {e.etapa && <span className={`inline-block rounded-full px-1.5 py-0.5 text-[10px] font-medium ${cor.fundo} ${cor.texto}`}>{e.etapa}</span>}
+                          <p className={`text-sm ${claro ? 'text-blue-50' : 'text-slate-700 dark:text-slate-200'}`}>{e.descricao}</p>
+                          {e.presentes && <p className={`mt-0.5 text-[11px] ${claro ? 'text-blue-200' : 'text-slate-400'}`}>Presentes: {e.presentes}</p>}
+                          <AnexosEvento anexos={e.anexos} />
+                        </div>
+                        {ehAssessoria && (
+                        <div className="flex shrink-0 items-center gap-2">
+                          <button type="button" onClick={() => abrirEdicao(e)} className={claro ? 'text-blue-300 hover:text-cyan-300' : 'text-slate-300 hover:text-red-600'} aria-label="Editar andamento">
+                            <LuPencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button type="button" onClick={() => excluir(e.id)} className={claro ? 'text-blue-300 hover:text-cyan-300' : 'text-slate-300 hover:text-red-600'} aria-label="Remover andamento">
+                            <LuTrash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </li>
             );
@@ -467,6 +494,7 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, remov
                 <p className={labelClass}>Quem esteve presente</p>
                 <input className={inputClass} value={novo.presentes} onChange={(e) => setNovo((p) => ({ ...p, presentes: e.target.value }))} placeholder="Nomes de quem participou" />
               </div>
+              {ehAssessoria && (
               <div>
                 <p className={labelClass}>Mudar etapa para... (opcional)</p>
                 <select className={inputClass} value={etapaJunto} onChange={(e) => setEtapaJunto(e.target.value)}>
@@ -474,6 +502,7 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, remov
                   {[...ETAPAS_CAPTACAO.map((e) => e.valor), ETAPA_ARQUIVADO].filter((v) => v !== captacao.status).map((v) => <option key={v} value={v}>{v}</option>)}
                 </select>
               </div>
+              )}
               <div className="sm:col-span-2">
                 <p className={labelClass}>Descrição *</p>
                 <textarea rows={2} className={inputClass} value={novo.descricao} onChange={(e) => setNovo((p) => ({ ...p, descricao: e.target.value }))} placeholder="Ex: reunião marcada, visita ao gabinete, foram ao Congresso..." />

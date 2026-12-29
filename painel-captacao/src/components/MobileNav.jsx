@@ -3,6 +3,7 @@ import { NavLink, Link } from 'react-router-dom';
 import { LuEllipsis, LuArrowLeftRight, LuX } from 'react-icons/lu';
 import { buildNav } from './Sidebar.jsx';
 import { useAuthContext } from '../lib/auth.js';
+import { useUsuariosAprovados } from '../lib/data.js';
 
 // No celular o nome não pode quebrar no meio de uma palavra ("Dashboa-rd") — cada item cabe
 // numa única linha, por isso os rótulos mais longos (ver MOBILE_LABEL abaixo) ganham uma
@@ -19,19 +20,22 @@ const MOBILE_LABEL = {
   'Acesso restrito': 'Acesso',
 };
 
-function ItemNav({ to, label, icon: Icon, end, onClick }) {
+function ItemNav({ to, label, icon: Icon, end, onClick, badge }) {
   return (
     <NavLink
       to={to}
       end={end}
       onClick={onClick}
       className={({ isActive }) =>
-        `flex min-w-0 flex-1 flex-col items-center gap-0.5 px-0.5 py-2.5 text-center text-[10px] font-medium leading-tight transition ${
+        `relative flex min-w-0 flex-1 flex-col items-center gap-0.5 px-0.5 py-2.5 text-center text-[10px] font-medium leading-tight transition ${
           isActive ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-500'
         }`
       }
     >
-      <Icon className="h-5 w-5 shrink-0" />
+      <span className="relative">
+        <Icon className="h-5 w-5 shrink-0" />
+        {badge > 0 && <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-500 px-0.5 text-[9px] font-semibold text-white">{badge}</span>}
+      </span>
       <span className="w-full whitespace-nowrap text-[9.5px]">{MOBILE_LABEL[label] || label}</span>
     </NavLink>
   );
@@ -44,7 +48,9 @@ const PRINCIPAIS_NA_BARRA = 4;
 export default function MobileNav({ esfera }) {
   const { tipo } = useAuthContext();
   const [abertoMais, setAbertoMais] = useState(false);
-  const itens = buildNav(esfera, tipo);
+  const { usuarios } = useUsuariosAprovados();
+  const pendentes = tipo === 'assessoria' ? usuarios.filter((u) => !u.aprovado).length : 0;
+  const itens = buildNav(esfera, tipo, pendentes);
   // Barra: Início, Agenda, Parlamento, Destinações — o resto fica em "Mais", na mesma ordem
   // (ver item 2 do pedido). Quem não é assessoria não tem Agenda na lista, então a barra desliza
   // pros 4 seguintes sozinha.
@@ -68,12 +74,13 @@ export default function MobileNav({ esfera }) {
                 key={item.to}
                 to={item.to}
                 end={item.end}
-                onClick={() => setAbertoMais(false)}
+                onClick={() => { item.onClick?.(); setAbertoMais(false); }}
                 className={({ isActive }) =>
                   `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium ${isActive ? 'bg-red-600 text-white' : 'text-slate-600 dark:text-slate-300'}`
                 }
               >
-                <item.icon className="h-[18px] w-[18px] shrink-0" /> {item.label}
+                <item.icon className="h-[18px] w-[18px] shrink-0" /> <span className="flex-1">{item.label}</span>
+                {item.badge > 0 && <span className="flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-amber-500 px-1 text-[11px] font-semibold text-white">{item.badge}</span>}
               </NavLink>
             ))}
             <Link to="/" onClick={() => setAbertoMais(false)} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 dark:text-slate-300">

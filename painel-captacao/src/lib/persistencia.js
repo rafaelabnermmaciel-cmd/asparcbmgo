@@ -34,6 +34,22 @@ export function useEstadoPersistente(chave, valorInicial) {
 //   veio no link e zera o resto.
 // `mapaParams` liga cada parâmetro da URL (chave) ao campo correspondente do estado (valor):
 // {ano: 'ano', busca: 'busca'} significa "?ano=X" vira filtros.ano.
+//
+// Abrir ou atualizar a página direto numa URL com parâmetro (ex: "/destinacoes?ano=2027") também
+// conta como "POP" pro react-router (é a primeira carga da aba), mas precisa aplicar o parâmetro
+// em vez de só manter o que estava salvo — senão a tela volta pra "Todos" ao atualizar. Por isso
+// guardamos, no módulo (sobrevive entre páginas da mesma aba, zera só num recarregamento de
+// verdade), se esta é a primeira carga do app; só nela, com parâmetro na URL, tratamos como um
+// link com filtro em vez de "voltando".
+let primeiraCargaDoApp = true;
+
+// Clicar no menu enquanto já se está na mesma página (ex: "Destinações" com a aba já aberta)
+// não navega nem remonta o componente, então o efeito abaixo não roda de novo sozinho — por
+// isso o menu dispara este evento pra zerar o filtro na hora, sem precisar sair e voltar.
+export function limparFiltrosDoMenu(chave) {
+  window.dispatchEvent(new CustomEvent('limpar-filtros-menu', { detail: { chave } }));
+}
+
 export function useFiltrosComOrigem(chave, valorInicial, mapaParams = {}) {
   const tipoNavegacao = useNavigationType();
   const [searchParams] = useSearchParams();
@@ -41,18 +57,31 @@ export function useFiltrosComOrigem(chave, valorInicial, mapaParams = {}) {
   const decidiu = useRef(false);
 
   useEffect(() => {
+    function aoLimparPeloMenu(e) {
+      if (e.detail?.chave === chave) setFiltros(valorInicial);
+    }
+    window.addEventListener('limpar-filtros-menu', aoLimparPeloMenu);
+    return () => window.removeEventListener('limpar-filtros-menu', aoLimparPeloMenu);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chave]);
+
+  useEffect(() => {
     if (decidiu.current) return;
     decidiu.current = true;
-    if (tipoNavegacao === 'POP') return; // voltando de uma ficha/destinação: mantém
 
     const paramsNaUrl = Object.keys(mapaParams).filter((p) => searchParams.has(p));
+    const primeiraCargaComParametro = primeiraCargaDoApp && paramsNaUrl.length > 0;
+    primeiraCargaDoApp = false;
+
+    if (tipoNavegacao === 'POP' && !primeiraCargaComParametro) return; // voltando ou recarregando sem parâmetro: mantém
+
     if (paramsNaUrl.length === 0) {
       setFiltros(valorInicial); // veio do menu: sem filtro, no topo
       return;
     }
     const novo = { ...valorInicial };
     for (const p of paramsNaUrl) novo[mapaParams[p]] = searchParams.get(p);
-    setFiltros(novo); // veio de um link com filtro: só o que está nele
+    setFiltros(novo); // veio de um link com filtro, ou abriu/atualizou a URL com parâmetro: só o que está nele
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

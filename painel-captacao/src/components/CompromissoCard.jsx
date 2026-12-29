@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { LuPencil, LuTrash2, LuSmartphone, LuTruck, LuClock } from 'react-icons/lu';
-import { nomesCompromisso, captacoesDoCompromisso, instanteFimDoCompromisso, TIPOS_ANDAMENTO } from '../lib/data.js';
+import { nomesCompromisso, captacoesDoCompromisso, instanteFimDoCompromisso, TIPOS_ANDAMENTO, rotuloTipoAgenda } from '../lib/data.js';
 import { inputClass, labelClass, btnPrimary, btnGhost, btnDanger } from './CaptacaoForm.jsx';
 import { ModalCompromisso, formDeCompromisso, paraCampoData } from './AgendaForm.jsx';
 import { icsCompleto, baixarIcs } from '../lib/ics.js';
@@ -110,7 +110,7 @@ export default function CompromissoCard({
             {ehEntrega && <LuTruck className="h-3.5 w-3.5 shrink-0 text-amber-500" />}
             {ehAndamento && <LuClock className="h-3.5 w-3.5 shrink-0 text-blue-500" />}
             {c.titulo}
-            <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${corTipoAgenda(c)}`}>{c.tipo || (ehEntrega ? 'Entrega' : 'Compromisso')}</span>
+            <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${corTipoAgenda(c)}`}>{rotuloTipoAgenda(c.tipo) || (ehEntrega ? 'Entrega' : 'Compromisso')}</span>
           </p>
           <p className="mt-0.5 text-xs text-slate-500">
             {new Date(c.inicio).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' })}
@@ -169,8 +169,14 @@ export default function CompromissoCard({
               )}
               {c.tema && <p className="mt-1.5 text-xs text-slate-500">Tema: {c.tema}</p>}
               {c.convidados && <p className="mt-1 text-xs text-slate-500">Convidados: {c.convidados}</p>}
-              {/* Texto do andamento, sem cortar (ver item 2 do complemento da Agenda). */}
-              {c.observacoes && <p className="mt-1 whitespace-pre-line break-words text-xs text-slate-500">{ehAndamento ? `Andamento: ${c.observacoes}` : c.observacoes}</p>}
+              {/* Texto do andamento, sem cortar (ver item 2 do complemento da Agenda). Mais de
+                  um andamento na mesma destinação/dia vira uma lista, uma linha por andamento
+                  (etapa: texto), sem apagar nenhum (ver item 4 do complemento). */}
+              {c.observacoes && (
+                <p className="mt-1 whitespace-pre-line break-words text-xs text-slate-500">
+                  {ehAndamento ? (c.observacoes.includes('\n') ? `Andamentos:\n${c.observacoes}` : `Andamento: ${c.observacoes}`) : c.observacoes}
+                </p>
+              )}
               {(c.comissao || c.proposicao) && (
                 <p className="mt-1 text-xs text-slate-400">{[c.comissao, c.proposicao].filter(Boolean).join(' · ')}</p>
               )}

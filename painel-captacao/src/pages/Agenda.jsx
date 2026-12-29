@@ -8,7 +8,7 @@ import {
   useAgenda, useAgendaLink, useCaptacoes, useEntregas, useEventos, useParlamentaresGO,
   filtrarParlamentaresPorEsfera, filtrarCaptacoesPorEsfera, compromissosUnificados, ocorrenciasNoDia,
   separarProximosEAnteriores, nomesCompromisso, normalizarBusca, chaveDiaSP, dataLongaCapitalizada,
-  TIPOS_AGENDA,
+  TIPOS_AGENDA, rotuloTipoAgenda,
 } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
 import { inputClass, inputClassAuto, btnPrimary, btnGhost } from '../components/CaptacaoForm.jsx';
@@ -276,7 +276,7 @@ export default function Agenda() {
         <SeletorVisao view={view} setView={setView} />
         <select className={inputClassAuto} value={filtroTipo} onChange={(e) => setFiltroTipo(e.target.value)}>
           <option value="todos">Todos os tipos</option>
-          {TIPOS_AGENDA.map((t) => <option key={t} value={t}>{t}</option>)}
+          {TIPOS_AGENDA.map((t) => <option key={t} value={t}>{rotuloTipoAgenda(t)}</option>)}
           <option value="Entrega">Entrega</option>
           <option value="Andamento">Andamento</option>
         </select>
@@ -380,7 +380,7 @@ export default function Agenda() {
             <div className="mt-3 flex flex-col gap-3">
               <select className={inputClass} value={filtroTipo} onChange={(e) => setFiltroTipo(e.target.value)}>
                 <option value="todos">Todos os tipos</option>
-                {TIPOS_AGENDA.map((t) => <option key={t} value={t}>{t}</option>)}
+                {TIPOS_AGENDA.map((t) => <option key={t} value={t}>{rotuloTipoAgenda(t)}</option>)}
                 <option value="Entrega">Entrega</option>
                 <option value="Andamento">Andamento</option>
               </select>

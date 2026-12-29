@@ -3,17 +3,20 @@ import { Link } from 'react-router-dom';
 import { LuPencil, LuTrash2, LuChevronDown, LuChevronUp, LuTruck, LuCalendarDays } from 'react-icons/lu';
 import { fmtR, statusBadgeClass, btnDanger, SeiBadge, EdicaoCaptacao } from './CaptacaoForm.jsx';
 import { LinhaDoTempo, MudarEtapaBotao, AlertaParado } from './CaptacaoTimeline.jsx';
+import OndeConferir from './OndeConferir.jsx';
 import { juntarPartes, tituloEntrega } from '../lib/data.js';
 import { mostrarToast } from './Toast.jsx';
 import { confirmar } from './ConfirmDialog.jsx';
+import { useAuthContext } from '../lib/auth.js';
 
+// Captada com valor zero mostra "Valor a confirmar", nunca "R$ 0,00" (ver item 5 do pedido).
 function valorLabel(c) {
   if (c.origem === 'Ministerial') {
-    if (!c.valorPrevisto) return 'Valor a informar';
+    if (!c.valorPrevisto) return c.status === 'Efetivamente captado' ? 'Valor a confirmar' : 'Valor a informar';
     if (c.status === 'Efetivamente captado') return fmtR(c.valorPrevisto);
     return `${fmtR(c.valorPrevisto)}${/estimad/i.test(c.observacoes || '') ? ' (valor estimado)' : ''}`;
   }
-  if (!c.valorPrevisto) return 'sem valor definido ainda';
+  if (!c.valorPrevisto) return c.status === 'Efetivamente captado' ? 'Valor a confirmar' : 'sem valor definido ainda';
   if (c.status === 'Efetivamente captado') return fmtR(c.valorPrevisto);
   return `${fmtR(c.valorPrevisto)} previsto`;
 }
@@ -47,6 +50,10 @@ export default function CaptacaoCard({
   const compromissosLigados = agenda?.filter((a) => a.captacoesIds?.includes(c.id)) || [];
   const [aberta, setAberta] = useState(abertaInicial);
   const [editando, setEditando] = useState(false);
+  // "Mudar etapa", "Editar", "Excluir", desfecho e contingenciado somem pro militar — o banco já
+  // recusa essas escritas, a tela só não precisa oferecer o botão (ver item 6 do pedido).
+  const { tipo: tipoUsuario } = useAuthContext();
+  const ehAssessoria = tipoUsuario === 'assessoria';
 
   // Destinação ministerial ganha uma caixa azul-escura pra se destacar na lista — ver item 1a
   // do pedido. "claro" é repassado pros componentes reaproveitados (SEI, copiar, Mudar etapa,
@@ -93,7 +100,9 @@ export default function CaptacaoCard({
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          <MudarEtapaBotao compact claro={ministerial} captacao={c} onMudarStatus={(status) => updateCaptacao(c.id, { status })} addEvento={addEvento} onAlternarContingenciado={alternarContingenciado} />
+          {ehAssessoria && (
+            <MudarEtapaBotao compact claro={ministerial} captacao={c} onMudarStatus={(status) => updateCaptacao(c.id, { status })} addEvento={addEvento} onAlternarContingenciado={alternarContingenciado} />
+          )}
           <button type="button" onClick={() => setAberta((v) => !v)} className={`flex h-11 w-11 items-center justify-center ${ministerial ? 'text-blue-200' : 'text-slate-400'}`}>
             {aberta ? <LuChevronUp className="h-4 w-4" /> : <LuChevronDown className="h-4 w-4" />}
           </button>
@@ -104,7 +113,7 @@ export default function CaptacaoCard({
         <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${statusBadgeClass(c.status)}`}>{c.status}</span>
         {ministerial && <span className="inline-block rounded-full border border-blue-300/60 bg-blue-950/40 px-2 py-0.5 text-[11px] font-medium text-blue-100">Ministerial</span>}
         {c.contingenciado && <span className="inline-block rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">Contingenciado</span>}
-        <SeiBadge processoSei={c.processoSei} claro={ministerial} />
+        <SeiBadge processoSei={c.processoSei} contrato={c.contrato} claro={ministerial} />
         <AlertaParado captacao={c} eventos={eventos} />
       </div>
 
@@ -115,7 +124,7 @@ export default function CaptacaoCard({
               <Link to={linkFichaTo} className={`text-xs font-medium hover:underline ${ministerial ? 'text-cyan-300' : 'text-red-600'}`}>Ver na ficha do parlamentar →</Link>
             )}
           </div>
-          {entregasLigadas.length > 0 && (
+          {ehAssessoria && entregasLigadas.length > 0 && (
             <div className={`mt-2 flex flex-col gap-1.5 rounded-lg p-2 ${ministerial ? 'bg-blue-950/40' : 'bg-slate-50 dark:bg-slate-800/60'}`}>
               <p className={`flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide ${ministerial ? 'text-blue-200' : 'text-slate-400'}`}>
                 <LuTruck className="h-3 w-3" /> Entregas ligadas
@@ -172,13 +181,16 @@ export default function CaptacaoCard({
                 {c.stakeholder && <InfoMini label="Stakeholder / contato-chave" value={c.stakeholder} claro={ministerial} />}
               </div>
               {/* Texto inteiro, com as quebras de linha preservadas (ver item 15 do pedido) —
-                  nunca resumido ou cortado. */}
+                  nunca resumido ou cortado. O título só vira "De onde veio o recurso" quando já
+                  foi efetivamente captado; nas outras etapas é só "Descrição" (ver item 5). */}
               {c.observacoes && (
                 <div className={`mt-3 rounded-xl p-3 ${ministerial ? 'bg-white/10' : 'bg-slate-50 dark:bg-slate-800/60'}`}>
-                  <p className={`text-[11px] font-medium uppercase tracking-wide ${ministerial ? 'text-blue-200' : 'text-slate-400'}`}>De onde veio o recurso</p>
+                  <p className={`text-[11px] font-medium uppercase tracking-wide ${ministerial ? 'text-blue-200' : 'text-slate-400'}`}>{c.status === 'Efetivamente captado' ? 'De onde veio o recurso' : 'Descrição'}</p>
                   <p className={`mt-1 whitespace-pre-line break-words text-sm ${ministerial ? 'text-white' : 'text-slate-700 dark:text-slate-200'}`}>{c.observacoes}</p>
                 </div>
               )}
+              <OndeConferir captacao={c} claro={ministerial} />
+              {ehAssessoria && (
               <div className="mt-3 flex gap-2">
                 <button
                   type="button"
@@ -191,6 +203,7 @@ export default function CaptacaoCard({
                   <LuTrash2 className="h-3 w-3" /> Excluir
                 </button>
               </div>
+              )}
               <LinhaDoTempo
                 captacao={c}
                 eventos={eventos}

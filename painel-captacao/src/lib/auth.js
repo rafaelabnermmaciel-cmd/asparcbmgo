@@ -17,10 +17,10 @@ export function useAuthContext() {
 }
 
 // Login é exigido pro site inteiro agora (ver AuthGate.jsx) — cada pessoa só vê o que o papel
-// dela libera: "militar" só vê o próprio quartel, "assessoria" vê todos (ver RLS em
-// supabase/schema.sql). `aprovado` já nasce true pra toda conta nova (acesso na hora, sem
-// espera) — só fica false se alguém da assessoria revogar depois pela aba Acesso restrito →
-// Acessos (e nesse caso dá pra reaprovar ali mesmo).
+// dela libera: "militar" só vê o próprio quartel, "assessoria" vê todos (ver RLS no Supabase).
+// `aprovado` nasce false pra toda conta nova de militar — só a assessoria libera, pela aba
+// Acesso restrito → Acessos (ver item 7 do pedido; regra aplicada direto no Supabase, não em
+// supabase/schema.sql deste repositório).
 export function useAuth() {
   const [state, setState] = useState({ loading: true, session: null, aprovado: false, nome: '', tipo: null, quartelId: null });
 
