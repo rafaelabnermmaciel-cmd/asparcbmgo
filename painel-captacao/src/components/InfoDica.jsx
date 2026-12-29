@@ -10,7 +10,7 @@ export default function InfoDica({ children, claro }) {
     <span className="relative inline-flex">
       <button
         type="button"
-        onClick={() => setAberto((v) => !v)}
+        onClick={(e) => { e.preventDefault(); e.stopPropagation(); setAberto((v) => !v); }}
         className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${claro ? 'text-blue-200 hover:bg-white/10' : 'text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
         aria-label="Mais informações"
       >
@@ -18,9 +18,12 @@ export default function InfoDica({ children, claro }) {
       </button>
       {aberto && (
         <>
-          <div className="fixed inset-0 z-30" onClick={() => setAberto(false)} />
-          <div className="absolute left-0 top-7 z-40 w-72 rounded-xl border border-slate-200 bg-white p-3 text-xs leading-relaxed text-slate-600 shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
-            <button type="button" onClick={() => setAberto(false)} className="absolute right-2 top-2 text-slate-400 hover:text-slate-700 dark:hover:text-white">
+          {/* Ao lado de um total clicável (Link/button), a própria bolha e o fundo que a fecha
+              não podem deixar o clique "vazar" pro card inteiro e navegar sozinho (ver item 6
+              do complemento: "i" dentro do total do Dashboard). */}
+          <div className="fixed inset-0 z-30" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setAberto(false); }} />
+          <div className="absolute left-0 top-7 z-40 w-72 rounded-xl border border-slate-200 bg-white p-3 text-xs leading-relaxed text-slate-600 shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300" onClick={(e) => e.stopPropagation()}>
+            <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setAberto(false); }} className="absolute right-2 top-2 text-slate-400 hover:text-slate-700 dark:hover:text-white">
               <LuX className="h-3.5 w-3.5" />
             </button>
             <div className="pr-4">{children}</div>

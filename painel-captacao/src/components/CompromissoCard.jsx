@@ -4,6 +4,7 @@ import { LuPencil, LuTrash2, LuSmartphone, LuTruck, LuClock } from 'react-icons/
 import { nomesCompromisso, captacoesDoCompromisso, instanteFimDoCompromisso, TIPOS_ANDAMENTO, rotuloTipoAgenda } from '../lib/data.js';
 import { inputClass, labelClass, btnPrimary, btnGhost, btnDanger } from './CaptacaoForm.jsx';
 import { ModalCompromisso, formDeCompromisso, paraCampoData } from './AgendaForm.jsx';
+import { TextoComCopiarSei, mostrarFonteSemNumero } from './CaptacaoTimeline.jsx';
 import { icsCompleto, baixarIcs } from '../lib/ics.js';
 import { mostrarToast } from './Toast.jsx';
 
@@ -15,6 +16,18 @@ export function corTipoAgenda(c) {
   if (c.origem === 'andamento') return 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300';
   if (c.importante) return 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300';
   return 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300';
+}
+
+// Separa claramente o que ainda vai acontecer ("Compromisso") do que já aconteceu ("Registro"),
+// com cor e nome própria (ver item 4 do complemento) — andamento é sempre registro, porque é um
+// andamento já gravado na linha do tempo; agenda e entrega dependem só da data já ter passado.
+export function ehRegistroPassado(c, jaPassou) {
+  return c.origem === 'andamento' || jaPassou;
+}
+export function corCompromissoOuRegistro(ehRegistro) {
+  return ehRegistro
+    ? 'bg-slate-100 text-slate-600 dark:bg-slate-700/60 dark:text-slate-300'
+    : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300';
 }
 
 function horaCompromisso(iso) {
@@ -76,6 +89,7 @@ export default function CompromissoCard({
   const nomes = nomesCompromisso(c, parlamentares);
   const destinacoesLigadas = captacoesDoCompromisso(c, captacoes);
   const jaPassou = instanteFimDoCompromisso(c) < Date.now();
+  const ehRegistro = ehRegistroPassado(c, jaPassou);
 
   // Andamento com uma destinação só abre direto a ficha (ver item 8 do complemento) — editar e
   // excluir continuam só na linha do tempo da destinação, nunca pela Agenda.
@@ -111,6 +125,7 @@ export default function CompromissoCard({
             {ehAndamento && <LuClock className="h-3.5 w-3.5 shrink-0 text-blue-500" />}
             {c.titulo}
             <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${corTipoAgenda(c)}`}>{rotuloTipoAgenda(c.tipo) || (ehEntrega ? 'Entrega' : 'Compromisso')}</span>
+            <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${corCompromissoOuRegistro(ehRegistro)}`}>{ehRegistro ? 'Registro' : 'Compromisso'}</span>
           </p>
           <p className="mt-0.5 text-xs text-slate-500">
             {new Date(c.inicio).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' })}
@@ -167,15 +182,34 @@ export default function CompromissoCard({
                   ))}
                 </div>
               )}
-              {c.tema && <p className="mt-1.5 text-xs text-slate-500">Tema: {c.tema}</p>}
+              {c.tema && <p className="mt-1.5 text-xs text-slate-500">Tema: <TextoComCopiarSei texto={c.tema} /></p>}
               {c.convidados && <p className="mt-1 text-xs text-slate-500">Convidados: {c.convidados}</p>}
               {/* Texto do andamento, sem cortar (ver item 2 do complemento da Agenda). Mais de
                   um andamento na mesma destinação/dia vira uma lista, uma linha por andamento
-                  (etapa: texto), sem apagar nenhum (ver item 4 do complemento). */}
-              {c.observacoes && (
-                <p className="mt-1 whitespace-pre-line break-words text-xs text-slate-500">
-                  {ehAndamento ? (c.observacoes.includes('\n') ? `Andamentos:\n${c.observacoes}` : `Andamento: ${c.observacoes}`) : c.observacoes}
-                </p>
+                  (etapa: texto), sem apagar nenhum. Cada um mostra sua fonte e ganha botão
+                  copiar em cima de todo número de SEI, no texto ou na fonte (ver item 4). */}
+              {ehAndamento ? (
+                <div className="mt-1 flex flex-col gap-1.5">
+                  {(c.itensAndamento || []).map((it, i) => (
+                    <div key={it.idEvento ?? i} className="text-xs text-slate-500">
+                      <p className="whitespace-pre-line break-words">
+                        {(c.itensAndamento.length > 1 ? `${it.tipo || 'Andamento'}: ` : 'Andamento: ')}
+                        <TextoComCopiarSei texto={it.descricao} />
+                      </p>
+                      {(it.fonte || mostrarFonteSemNumero(it)) && (
+                        <p className="mt-0.5 text-slate-400">
+                          Fonte: {it.fonte ? <TextoComCopiarSei texto={it.fonte} /> : 'registro da ASPAR'}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                c.observacoes && (
+                  <p className="mt-1 whitespace-pre-line break-words text-xs text-slate-500">
+                    <TextoComCopiarSei texto={c.observacoes} />
+                  </p>
+                )
               )}
               {(c.comissao || c.proposicao) && (
                 <p className="mt-1 text-xs text-slate-400">{[c.comissao, c.proposicao].filter(Boolean).join(' · ')}</p>

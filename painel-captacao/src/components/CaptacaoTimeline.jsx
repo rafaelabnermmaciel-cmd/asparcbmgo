@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { LuClock, LuPlus, LuTrash2, LuTriangleAlert, LuFileText, LuImage, LuArrowRightLeft, LuPencil } from 'react-icons/lu';
-import { STATUS_TERMINAL, ETAPAS_CAPTACAO, ETAPA_ARQUIVADO, TIPOS_ANDAMENTO, chaveDiaSP } from '../lib/data.js';
-import { inputClass, labelClass, btnGhost, statusBadgeClass } from './CaptacaoForm.jsx';
+import { STATUS_TERMINAL, ETAPAS_CAPTACAO, ETAPA_ARQUIVADO, TIPOS_ANDAMENTO, chaveDiaSP, normalizarTipoAndamento, normalizarBusca } from '../lib/data.js';
+import { inputClass, labelClass, btnGhost, statusBadgeClass, CopyButton } from './CaptacaoForm.jsx';
 import { CriarStakeholderInline } from './StakeholderForm.jsx';
 import FileField from './FileField.jsx';
 import { mostrarToast } from './Toast.jsx';
@@ -65,7 +65,35 @@ export function AlertaParado({ captacao, eventos }) {
   return null;
 }
 
-const ANDAMENTO_VAZIO = { data: hoje(), descricao: '', presentes: '', tipo: '', anexos: [] };
+const ANDAMENTO_VAZIO = { data: hoje(), descricao: '', presentes: '', tipo: '', fonte: '', anexos: [] };
+
+// Acha número de SEI dentro de um texto livre ("SEI nº 23456.123456/2025-11", "SEI: 123456"...)
+// pra dar botão de copiar em cima dele, onde quer que apareça — no texto do andamento ou na
+// fonte (ver item 3 do complemento).
+const SEI_REGEX_G = /SEI\s*n?[ºo°]?\.?\s*[:-]?\s*([\d][\d./-]{3,})/gi;
+const SEI_REGEX_TESTE = /SEI\s*n?[ºo°]?\.?\s*[:-]?\s*[\d][\d./-]{3,}/i;
+
+export function TextoComCopiarSei({ texto, claro }) {
+  if (!texto) return null;
+  const partes = [];
+  let ultimo = 0;
+  let m;
+  const regex = new RegExp(SEI_REGEX_G);
+  while ((m = regex.exec(texto))) {
+    partes.push(texto.slice(ultimo, m.index + m[0].length));
+    partes.push(<CopyButton key={m.index} value={m[1]} claro={claro} />);
+    ultimo = m.index + m[0].length;
+  }
+  partes.push(texto.slice(ultimo));
+  return <>{partes}</>;
+}
+
+// "Fonte: ..." de cada andamento — se não tiver fonte gravada e não houver nenhum número de
+// SEI visível no próprio texto, mostra o aviso padrão (ver item 3 do complemento).
+export function mostrarFonteSemNumero(e) {
+  if (e.fonte) return false;
+  return !SEI_REGEX_TESTE.test(e.descricao || '');
+}
 
 // Classificação do "tipo" de um andamento, por palavra-chave — funciona tanto pro texto
 // numerado de planilhas antigas ("1. Contato com a ASPAR") quanto pro valor puro escolhido no
@@ -75,11 +103,16 @@ const ANDAMENTO_VAZIO = { data: hoje(), descricao: '', presentes: '', tipo: '', 
 const ORDEM_TIPOS_ANDAMENTO = [
   { re: /contato.*aspar/i, ponto: 'bg-blue-500', texto: 'text-blue-700 dark:text-blue-400', fundo: 'bg-blue-50 dark:bg-blue-500/10' },
   { re: /articula.*comandante/i, ponto: 'bg-slate-400', texto: 'text-slate-500 dark:text-slate-400', fundo: 'bg-slate-50 dark:bg-slate-800/60' },
-  { re: /tratativa.*gabinete/i, ponto: 'bg-slate-400', texto: 'text-slate-500 dark:text-slate-400', fundo: 'bg-slate-50 dark:bg-slate-800/60' },
+  { re: /tratativa.*(gabinete|parlamentar)/i, ponto: 'bg-slate-400', texto: 'text-slate-500 dark:text-slate-400', fundo: 'bg-slate-50 dark:bg-slate-800/60' },
   { re: /of[íi]cio/i, ponto: 'bg-teal-500', texto: 'text-teal-700 dark:text-teal-400', fundo: 'bg-teal-50 dark:bg-teal-500/10' },
   { re: /resposta/i, ponto: 'bg-emerald-500', texto: 'text-emerald-700 dark:text-emerald-400', fundo: 'bg-emerald-50 dark:bg-emerald-500/10' },
+  { re: /indica[çc][ãa]o.*parlamentar/i, ponto: 'bg-indigo-500', texto: 'text-indigo-700 dark:text-indigo-400', fundo: 'bg-indigo-50 dark:bg-indigo-500/10' },
+  { re: /pedido.*oficial/i, ponto: 'bg-sky-500', texto: 'text-sky-700 dark:text-sky-400', fundo: 'bg-sky-50 dark:bg-sky-500/10' },
+  { re: /empenho/i, ponto: 'bg-cyan-600', texto: 'text-cyan-700 dark:text-cyan-400', fundo: 'bg-cyan-50 dark:bg-cyan-500/10' },
   { re: /pendente/i, ponto: 'bg-amber-500', texto: 'text-amber-700 dark:text-amber-400', fundo: 'bg-amber-50 dark:bg-amber-500/10' },
-  { re: /solenidade/i, ponto: 'bg-rose-500', texto: 'text-rose-700 dark:text-rose-400', fundo: 'bg-rose-50 dark:bg-rose-500/10' },
+  { re: /andamento.*compra/i, ponto: 'bg-amber-700', texto: 'text-amber-800 dark:text-amber-400', fundo: 'bg-amber-50 dark:bg-amber-500/10' },
+  { re: /andamento.*obra/i, ponto: 'bg-orange-600', texto: 'text-orange-700 dark:text-orange-400', fundo: 'bg-orange-50 dark:bg-orange-500/10' },
+  { re: /solenidade|^entrega$/i, ponto: 'bg-rose-500', texto: 'text-rose-700 dark:text-rose-400', fundo: 'bg-rose-50 dark:bg-rose-500/10' },
 ];
 const SEM_TIPO = { ponto: 'bg-slate-400', texto: 'text-slate-500 dark:text-slate-400', fundo: 'bg-slate-50 dark:bg-slate-800/60' };
 
@@ -288,20 +321,29 @@ export function MudarEtapaBotao({ captacao, onMudarStatus, addEvento, compact, c
 // registrar um novo, e "Mudar etapa" pra avançar (ou voltar) na régua — as duas coisas são
 // independentes: lançar um andamento nunca muda a etapa sozinho, e mudar de etapa sempre
 // lança um andamento registrando isso. Toda captação nasce "Em articulação".
-export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, removeEvento, onMudarStatus, parlamentares, addStakeholder, claro }) {
+export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, removeEvento, onMudarStatus, parlamentares, addStakeholder, claro, entregasLigadas }) {
   const { tipo } = useAuthContext();
   const ehAssessoria = tipo === 'assessoria';
-  const doCaptacao = useMemo(
-    () => eventos.filter((e) => e.captacao_id === captacao.id).slice().sort((a, b) => {
+  const doCaptacao = useMemo(() => {
+    const eventosReais = eventos.filter((e) => e.captacao_id === captacao.id);
+    // Entrega ligada entra na própria linha do tempo ("Entregue em cerimônia") — mas não quando
+    // já existe um andamento "Solenidade" no mesmo dia, senão o mesmo evento apareceria 2 vezes
+    // (ver item 3 do complemento).
+    const diasComSolenidade = new Set(
+      eventosReais.filter((e) => normalizarTipoAndamento(e.etapa) === normalizarBusca('Solenidade')).map((e) => e.data)
+    );
+    const entregasComoItens = (entregasLigadas || [])
+      .filter((e) => e.situacao === 'Realizada' && e.data_cerimonia && !diasComSolenidade.has(e.data_cerimonia))
+      .map((e) => ({ id: `entrega-${e.id}`, data: e.data_cerimonia, etapa: 'Entrega', descricao: 'Entregue em cerimônia', presentes: '', anexos: [], _entrega: true }));
+    return [...eventosReais, ...entregasComoItens].slice().sort((a, b) => {
       const porData = a.data.localeCompare(b.data);
       if (porData !== 0) return porData;
       // No mesmo dia: contato com a ASPAR → articulação do comandante/tratativa com o
       // gabinete → ofício → resposta — não depende da ordem em que foi inserido no banco
       // (ver ORDEM_TIPOS_ANDAMENTO acima e item 9 do pedido).
       return rankEtapa(a.etapa) - rankEtapa(b.etapa);
-    }),
-    [eventos, captacao.id]
-  );
+    });
+  }, [eventos, captacao.id, entregasLigadas]);
   // Mesma data, mesmo parlamentar e mesma destinação é uma reunião só — agrupa os andamentos
   // do mesmo dia num cartão só, listando a etapa e o texto de cada um (ver item 4 do
   // complemento). Nunca apaga nada: editar/excluir continuam por andamento, dentro do grupo.
@@ -333,7 +375,7 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, remov
     if (!novo.descricao.trim()) { setErro('Descreva o que aconteceu nesse andamento.'); return; }
     setSalvando(true);
     try {
-      await addEvento({ captacao_id: captacao.id, data: novo.data, descricao: novo.descricao.trim(), presentes: novo.presentes.trim(), etapa: novo.tipo, anexos });
+      await addEvento({ captacao_id: captacao.id, data: novo.data, descricao: novo.descricao.trim(), presentes: novo.presentes.trim(), etapa: novo.tipo, fonte: novo.fonte.trim(), anexos });
     } catch (err) {
       setErro(err.message || 'Falha ao registrar o andamento. Tente novamente.');
       setSalvando(false);
@@ -369,12 +411,12 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, remov
 
   function abrirEdicao(e) {
     setEditandoId(e.id);
-    setEdicao({ data: e.data, descricao: e.descricao || '', presentes: e.presentes || '', tipo: e.etapa || '', anexos: e.anexos || [] });
+    setEdicao({ data: e.data, descricao: e.descricao || '', presentes: e.presentes || '', tipo: e.etapa || '', fonte: e.fonte || '', anexos: e.anexos || [] });
   }
 
   async function salvarEdicao() {
     try {
-      await updateEvento(editandoId, { data: edicao.data, descricao: edicao.descricao.trim(), presentes: edicao.presentes.trim(), etapa: edicao.tipo, anexos: edicao.anexos });
+      await updateEvento(editandoId, { data: edicao.data, descricao: edicao.descricao.trim(), presentes: edicao.presentes.trim(), etapa: edicao.tipo, fonte: edicao.fonte.trim(), anexos: edicao.anexos });
       setEditandoId(null);
       setEdicao(null);
       mostrarToast('Salvo');
@@ -421,6 +463,10 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, remov
                               <p className={labelClass}>Quem esteve presente</p>
                               <input className={inputClass} value={edicao.presentes} onChange={(ev) => setEdicao((p) => ({ ...p, presentes: ev.target.value }))} />
                             </div>
+                            <div>
+                              <p className={labelClass}>Fonte</p>
+                              <input className={inputClass} value={edicao.fonte} onChange={(ev) => setEdicao((p) => ({ ...p, fonte: ev.target.value }))} placeholder="Ex: ofício, SEI, conversa por telefone..." />
+                            </div>
                             <div className="sm:col-span-2">
                               <p className={labelClass}>Descrição</p>
                               <textarea rows={2} className={inputClass} value={edicao.descricao} onChange={(ev) => setEdicao((p) => ({ ...p, descricao: ev.target.value }))} />
@@ -441,11 +487,20 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, remov
                       <div key={e.id} className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           {e.etapa && <span className={`inline-block rounded-full px-1.5 py-0.5 text-[10px] font-medium ${cor.fundo} ${cor.texto}`}>{e.etapa}</span>}
-                          <p className={`text-sm ${claro ? 'text-blue-50' : 'text-slate-700 dark:text-slate-200'}`}>{e.descricao}</p>
+                          <p className={`text-sm ${claro ? 'text-blue-50' : 'text-slate-700 dark:text-slate-200'}`}>
+                            <TextoComCopiarSei texto={e.descricao} claro={claro} />
+                          </p>
                           {e.presentes && <p className={`mt-0.5 text-[11px] ${claro ? 'text-blue-200' : 'text-slate-400'}`}>Presentes: {e.presentes}</p>}
+                          {/* Toda fonte aparece; sem fonte e sem SEI no texto, vem o aviso padrão
+                              (ver item 3 do complemento). Entrega mesclada não tem fonte própria. */}
+                          {!e._entrega && (e.fonte || mostrarFonteSemNumero(e)) && (
+                            <p className={`mt-0.5 text-[11px] ${claro ? 'text-blue-200' : 'text-slate-400'}`}>
+                              {e.fonte ? <>Fonte: <TextoComCopiarSei texto={e.fonte} claro={claro} /></> : 'Fonte: registro da ASPAR'}
+                            </p>
+                          )}
                           <AnexosEvento anexos={e.anexos} />
                         </div>
-                        {ehAssessoria && (
+                        {ehAssessoria && !e._entrega && (
                         <div className="flex shrink-0 items-center gap-2">
                           <button type="button" onClick={() => abrirEdicao(e)} className={claro ? 'text-blue-300 hover:text-cyan-300' : 'text-slate-300 hover:text-red-600'} aria-label="Editar andamento">
                             <LuPencil className="h-3.5 w-3.5" />
@@ -493,6 +548,10 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, remov
               <div>
                 <p className={labelClass}>Quem esteve presente</p>
                 <input className={inputClass} value={novo.presentes} onChange={(e) => setNovo((p) => ({ ...p, presentes: e.target.value }))} placeholder="Nomes de quem participou" />
+              </div>
+              <div>
+                <p className={labelClass}>Fonte</p>
+                <input className={inputClass} value={novo.fonte} onChange={(e) => setNovo((p) => ({ ...p, fonte: e.target.value }))} placeholder="Ex: ofício, SEI, conversa por telefone..." />
               </div>
               {ehAssessoria && (
               <div>

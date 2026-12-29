@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { LuHandshake, LuFlag, LuTrophy, LuTriangleAlert, LuRotateCw } from 'react-icons/lu';
 import {
-  useCaptacoes, useQuarteis, useMilitares, useStakeholders, useParlamentaresGO, useEventos, useEntregas, useAgenda,
+  useCaptacoes, useQuarteis, useMilitares, useStakeholders, useAssessores, useParlamentaresGO, useEventos, useEntregas, useAgenda,
   filtrarCaptacoesPorEsfera, filtrarParlamentaresPorEsfera, anosLoaDisponiveis, totaisPorEtapaCaptacoes, normalizarBusca,
 } from '../lib/data.js';
 import { useAuthContext } from '../lib/auth.js';
@@ -32,6 +32,7 @@ export default function Destinacoes() {
   const { loading: loadingQuarteis, quarteis } = useQuarteis();
   const { militares } = useMilitares();
   const { stakeholders, addStakeholder } = useStakeholders();
+  const { assessores } = useAssessores();
   const { entregas } = useEntregas();
   const { agenda } = useAgenda();
   const agendaDaEsfera = useMemo(() => (tipo === 'assessoria' ? agenda.filter((a) => a.esfera === esfera) : []), [agenda, esfera, tipo]);
@@ -213,6 +214,7 @@ export default function Destinacoes() {
                   esfera={esfera}
                   entregas={entregas}
                   agenda={agendaDaEsfera}
+                  assessores={assessores}
                 />
               );
             })}

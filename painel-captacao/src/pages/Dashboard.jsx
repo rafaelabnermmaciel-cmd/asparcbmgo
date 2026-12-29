@@ -352,7 +352,10 @@ export default function Dashboard() {
   const cartaoCaptado = (
     <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
       <Link to={linkEtapa('Efetivamente captado')} className="block min-w-0">
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Total efetivamente captado</p>
+        <p className="flex items-center gap-1 text-xs font-medium uppercase tracking-wide text-slate-400">
+          Total efetivamente captado
+          <InfoDica>Soma só o que já virou compra, obra ou contrato (etapa "Efetivamente captado"), parlamentar e ministerial juntos. Toque pra abrir a lista exata.</InfoDica>
+        </p>
         <p className="mt-1 text-4xl font-semibold text-emerald-600 dark:text-emerald-400">{fmtRCompact2(totalCaptadoGeral)}</p>
       </Link>
       {mostrarSplit && (
@@ -383,7 +386,10 @@ export default function Dashboard() {
       <div className="flex flex-col divide-y divide-slate-100 dark:divide-slate-800">
         <Link to={linkEtapa('Indicado pelo parlamentar')} className="flex items-start justify-between gap-3 pb-3 transition hover:text-red-600 dark:hover:text-red-400">
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-slate-700 dark:text-slate-200">Indicado pelo parlamentar</p>
+            <p className="flex items-center gap-1 text-sm font-medium text-slate-700 dark:text-slate-200">
+              Indicado pelo parlamentar
+              <InfoDica>Soma o valor que o parlamentar já oficializou (ofício, emenda ou documento) — já inclui o que virou "Efetivamente captado". Toque pra abrir a lista exata.</InfoDica>
+            </p>
             {(t.captado > 0 || t.contingenciado > 0) && (
               <div className="mt-1 flex flex-col text-xs text-slate-400">
                 {t.captado > 0 && <span>{fmtRCompact(t.captado)} já efetivamente captados</span>}
@@ -394,11 +400,17 @@ export default function Dashboard() {
           <span className="shrink-0 text-lg font-semibold text-purple-600 dark:text-purple-400">{fmtRCompact(t.indicado)}</span>
         </Link>
         <Link to={linkEtapa('Confirmado verbalmente')} className="flex items-center justify-between gap-3 py-3 transition hover:text-red-600 dark:hover:text-red-400">
-          <p className="min-w-0 flex-1 text-sm font-medium text-slate-700 dark:text-slate-200">Confirmado verbalmente</p>
+          <p className="flex min-w-0 flex-1 items-center gap-1 text-sm font-medium text-slate-700 dark:text-slate-200">
+            Confirmado verbalmente
+            <InfoDica>Soma o valor que alguém do gabinete já confirmou por telefone, mensagem ou reunião, mas que ainda não virou documento oficial. Toque pra abrir a lista exata.</InfoDica>
+          </p>
           <span className="shrink-0 text-lg font-semibold text-orange-600 dark:text-orange-400">{fmtRCompact(t.confirmadoVerbal)}</span>
         </Link>
         <Link to={linkEtapa('Em articulação')} className="flex items-center justify-between gap-3 pt-3 transition hover:text-red-600 dark:hover:text-red-400">
-          <p className="min-w-0 flex-1 text-sm font-medium text-slate-700 dark:text-slate-200">Em articulação</p>
+          <p className="flex min-w-0 flex-1 items-center gap-1 text-sm font-medium text-slate-700 dark:text-slate-200">
+            Em articulação
+            <InfoDica>Soma o valor pedido nas destinações que ainda estão em conversa, sem nenhuma confirmação do gabinete ainda. Toque pra abrir a lista exata.</InfoDica>
+          </p>
           <span className="shrink-0 text-lg font-semibold text-slate-600 dark:text-slate-300">{fmtRCompact(t.emArticulacao)}</span>
         </Link>
       </div>
@@ -596,8 +608,16 @@ export default function Dashboard() {
       ) : (
         <>
           <ScrollReveal delay={0.04} className="mt-6 grid grid-cols-2 gap-3">
-            <StatCard dense valueSize="text-2xl" label="Articulações cadastradas" value={totalArticulacoes} icon={<LuHandshake />} accent="purple" />
-            <StatCard dense valueSize="text-2xl" label="Andamentos registrados" value={totalAndamentos} icon={<LuCalendarCheck />} accent="slate" />
+            <StatCard
+              dense valueSize="text-2xl" label="Articulações cadastradas" value={totalArticulacoes} icon={<LuHandshake />} accent="purple"
+              to={`/${esfera}/destinacoes?ano=${anoSelecionado}&origem=Parlamentar`}
+              sub="Quantidade de captações com parlamentar cadastradas nesse ano. Toque pra ver a lista."
+            />
+            <StatCard
+              dense valueSize="text-2xl" label="Andamentos registrados" value={totalAndamentos} icon={<LuCalendarCheck />} accent="slate"
+              to={`/${esfera}/andamentos?ano=${anoSelecionado}`}
+              sub="Quantidade de textos lançados na linha do tempo das destinações desse ano. Toque pra ver a lista."
+            />
           </ScrollReveal>
 
           <ScrollReveal delay={0.08} className="mt-4 grid gap-4 lg:grid-cols-2">

@@ -512,6 +512,7 @@ export default function ParlamentarPerfil() {
                 esfera={esfera}
                 entregas={entregas}
                 agenda={agendaDaEsfera}
+                assessores={assessores}
               />
             ))}
           </div>
