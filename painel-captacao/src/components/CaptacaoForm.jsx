@@ -2,7 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { LuTriangleAlert } from 'react-icons/lu';
 import { CriarStakeholderInline } from './StakeholderForm.jsx';
 import FileField from './FileField.jsx';
+import CampoTextoBase from './CampoTextoBase.jsx';
+import { avisarColchetes } from './AvisoColchetes.jsx';
 import { ETAPAS_CAPTACAO, ETAPA_ARQUIVADO, corEtapaCaptacao, anosLoaDisponiveis, fichasComEsseNome, resolverFichaPorAno, normalizarBusca } from '../lib/data.js';
+import { TEMPLATE_DESTINACAO, preencherTemplate, valoresDaFichaFormulario, verificarAntesDeSalvar } from '../lib/textoBase.js';
 
 export const inputClass =
   'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none transition focus:border-red-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200';
@@ -125,6 +128,7 @@ export const VAZIO_CAPTACAO = {
   documentoValor: '',
   contingenciado: false,
   observacoes: '', // "Descrição" no formulário (nome do campo mantido por compatibilidade)
+  observacoesTocada: false,
 };
 
 function parlamentarKeyDe(p) {
@@ -419,8 +423,14 @@ export function CamposCaptacao({ valores, onChange, quarteis, militares, parlame
         <label htmlFor="captacao-contingenciado" className="text-sm text-slate-600 dark:text-slate-300">Contingenciado (verba aprovada, mas travada)</label>
       </div>
       <div className="sm:col-span-2">
-        <p className={labelClass}>Descrição</p>
-        <textarea rows={3} className={inputClass} value={valores.observacoes} onChange={(e) => onChange('observacoes', e.target.value)} placeholder="Descreva a captação: contexto, o que já foi conversado, etc." />
+        <CampoTextoBase
+          label="Descrição"
+          rows={3}
+          valor={valores.observacoes}
+          tocado={valores.observacoesTocada}
+          template={preencherTemplate(TEMPLATE_DESTINACAO, valoresDaFichaFormulario(valores, quarteis))}
+          onMudar={(v, t) => { onChange('observacoes', v); onChange('observacoesTocada', t); }}
+        />
       </div>
     </>
   );
@@ -486,6 +496,7 @@ export function EdicaoCaptacao({ captacao, quarteis, militares, parlamentares, s
     documentoValor: captacao.documentoValor || '',
     contingenciado: captacao.contingenciado || false,
     observacoes: captacao.observacoes || '',
+    observacoesTocada: !!captacao.observacoes,
   });
   const [anexos, setAnexos] = useState(captacao.anexos || []);
   const [salvando, setSalvando] = useState(false);
@@ -495,12 +506,21 @@ export function EdicaoCaptacao({ captacao, quarteis, militares, parlamentares, s
     setErro(null);
     const problema = validarCaptacao(f);
     if (problema) { setErro(problema); return; }
+    const checkObs = verificarAntesDeSalvar(f.observacoes, f.observacoesTocada, false);
+    let observacoesFinal = f.observacoes;
+    if (checkObs.acao === 'perguntar') {
+      const resultado = await avisarColchetes({ texto: f.observacoes, rotulos: checkObs.rotulos });
+      if (resultado === null) return;
+      observacoesFinal = resultado;
+    } else {
+      observacoesFinal = checkObs.valor;
+    }
     setSalvando(true);
     try {
       // Mudar a etapa por aqui também é "Mudar etapa" — mas sem o registro na linha do tempo
       // que o fluxo dedicado faz; por isso o select de etapa dentro da edição só existe pra
       // corrigir um cadastro errado, o jeito normal de avançar é pelo botão "Mudar etapa".
-      await onSalvar({ ...paraPayloadCaptacao(f, quarteis), anexos });
+      await onSalvar({ ...paraPayloadCaptacao({ ...f, observacoes: observacoesFinal }, quarteis), anexos });
     } catch (err) {
       setErro(err.message || 'Falha ao salvar. Tente novamente.');
     } finally {

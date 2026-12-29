@@ -4,9 +4,14 @@ import { STATUS_TERMINAL, ETAPAS_CAPTACAO, ETAPA_ARQUIVADO, TIPOS_ANDAMENTO, cha
 import { inputClass, labelClass, btnGhost, statusBadgeClass, CopyButton } from './CaptacaoForm.jsx';
 import { CriarStakeholderInline } from './StakeholderForm.jsx';
 import FileField from './FileField.jsx';
+import CampoTextoBase from './CampoTextoBase.jsx';
 import { mostrarToast, avisoSalvoNaAgenda } from './Toast.jsx';
 import { confirmar } from './ConfirmDialog.jsx';
+import { avisarColchetes } from './AvisoColchetes.jsx';
 import { useAuthContext } from '../lib/auth.js';
+import {
+  templateBrutoAndamento, templateBrutoMudancaEtapa, TEMPLATE_FONTE, preencherTemplate, valoresDaFicha, verificarAntesDeSalvar,
+} from '../lib/textoBase.js';
 
 // Dia de hoje no fuso de São Paulo, não em UTC — à noite (21h+ em Brasília), UTC já virou o
 // dia seguinte e a data padrão do andamento/entrega vinha errada (ver item 25 do pedido).
@@ -65,7 +70,7 @@ export function AlertaParado({ captacao, eventos }) {
   return null;
 }
 
-const ANDAMENTO_VAZIO = { data: hoje(), descricao: '', presentes: '', tipo: '', fonte: '', anexos: [] };
+const ANDAMENTO_VAZIO = { data: hoje(), descricao: '', descricaoTocada: false, presentes: '', tipo: '', fonte: '', fonteTocada: false, anexos: [] };
 
 // Acha número de SEI dentro de um texto livre ("SEI nº 23456.123456/2025-11", "SEI: 123456"...)
 // pra dar botão de copiar em cima dele, onde quer que apareça — no texto do andamento ou na
@@ -198,11 +203,27 @@ export function MudarEtapaBotao({ captacao, onMudarStatus, addEvento, compact, c
   if (tipo !== 'assessoria') return null;
 
   function abrirTrocaEtapa(etapa) {
-    setTrocaEtapa({ etapa, data: hoje(), descricao: `Mudou para "${etapa}".` });
+    setTrocaEtapa({ etapa, data: hoje(), descricao: '', descricaoTocada: false });
   }
+
+  // Texto-base da mudança de etapa (ver item 4 do pedido) — sem template reconhecido (ex:
+  // Arquivado), cai no texto antigo "Mudou para X." de sempre.
+  const templateMudanca = trocaEtapa?.etapa
+    ? (preencherTemplate(templateBrutoMudancaEtapa(trocaEtapa.etapa), valoresDaFicha(captacao)) || `Mudou para "${trocaEtapa.etapa}".`)
+    : '';
 
   async function confirmarTrocaEtapa() {
     if (!trocaEtapa) return;
+    const verificacao = verificarAntesDeSalvar(trocaEtapa.descricao, trocaEtapa.descricaoTocada, false);
+    let descricaoFinal;
+    if (verificacao.acao === 'perguntar') {
+      const resultado = await avisarColchetes({ texto: trocaEtapa.descricao, rotulos: verificacao.rotulos });
+      if (resultado === null) return;
+      descricaoFinal = resultado;
+    } else {
+      descricaoFinal = verificacao.valor;
+    }
+    descricaoFinal = descricaoFinal.trim() || `Mudou para "${trocaEtapa.etapa}".`;
     setMudandoEtapa(true);
     try {
       await onMudarStatus(trocaEtapa.etapa);
@@ -215,7 +236,7 @@ export function MudarEtapaBotao({ captacao, onMudarStatus, addEvento, compact, c
       // Tagueia o andamento com o nome da etapa alvo — é assim que a Agenda reconhece e exclui
       // mudança de etapa (ver item 2 da correção da Agenda: "Em articulação", "Confirmado
       // verbalmente", "Indicado pelo parlamentar", "Efetivamente captado", "Arquivado").
-      await addEvento({ captacao_id: captacao.id, data: trocaEtapa.data, descricao: trocaEtapa.descricao.trim() || `Mudou para "${trocaEtapa.etapa}".`, etapa: trocaEtapa.etapa, presentes: '', anexos: [] });
+      await addEvento({ captacao_id: captacao.id, data: trocaEtapa.data, descricao: descricaoFinal, etapa: trocaEtapa.etapa, presentes: '', anexos: [] });
       mostrarToast('Salvo');
     } catch (err) {
       mostrarToast(`A etapa foi mudada, mas não deu pra registrar isso na linha do tempo: ${err.message || 'tente adicionar um andamento manualmente.'}`, 'erro');
@@ -303,8 +324,15 @@ export function MudarEtapaBotao({ captacao, onMudarStatus, addEvento, compact, c
               <input type="date" className={inputClass} value={trocaEtapa.data} onChange={(e) => setTrocaEtapa((p) => ({ ...p, data: e.target.value }))} />
             </div>
             <div className="sm:col-span-2">
-              <p className={claro ? 'text-[11px] font-medium uppercase tracking-wide text-blue-200' : labelClass}>Descrição</p>
-              <textarea rows={2} className={inputClass} value={trocaEtapa.descricao} onChange={(e) => setTrocaEtapa((p) => ({ ...p, descricao: e.target.value }))} />
+              <CampoTextoBase
+                label="Descrição"
+                claro={claro}
+                rows={2}
+                valor={trocaEtapa.descricao}
+                tocado={trocaEtapa.descricaoTocada}
+                template={templateMudanca}
+                onMudar={(v, t) => setTrocaEtapa((p) => ({ ...p, descricao: v, descricaoTocada: t }))}
+              />
             </div>
           </div>
           <div className="mt-2 flex gap-2">
@@ -375,10 +403,29 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, remov
 
   async function registrar() {
     setErro(null);
-    if (!novo.descricao.trim()) { setErro('Descreva o que aconteceu nesse andamento.'); return; }
+    // Ver "ao salvar" do pedido do texto-base: colchete sobrando e nunca mexeu, em campo
+    // obrigatório, pede pra preencher; já mexeu, pergunta (ver AvisoColchetes.jsx).
+    const checkDescricao = verificarAntesDeSalvar(novo.descricao, novo.descricaoTocada, true);
+    if (checkDescricao.acao === 'bloquear') { setErro('Descreva o que aconteceu nesse andamento.'); return; }
+    let descricaoFinal = checkDescricao.valor;
+    if (checkDescricao.acao === 'perguntar') {
+      const resultado = await avisarColchetes({ texto: novo.descricao, rotulos: checkDescricao.rotulos });
+      if (resultado === null) return;
+      descricaoFinal = resultado;
+    }
+    if (!descricaoFinal.trim()) { setErro('Descreva o que aconteceu nesse andamento.'); return; }
+
+    const checkFonte = verificarAntesDeSalvar(novo.fonte, novo.fonteTocada, false);
+    let fonteFinal = checkFonte.valor;
+    if (checkFonte.acao === 'perguntar') {
+      const resultado = await avisarColchetes({ texto: novo.fonte, rotulos: checkFonte.rotulos });
+      if (resultado === null) return;
+      fonteFinal = resultado;
+    }
+
     setSalvando(true);
     try {
-      await addEvento({ captacao_id: captacao.id, data: novo.data, descricao: novo.descricao.trim(), presentes: novo.presentes.trim(), etapa: novo.tipo, fonte: novo.fonte.trim(), anexos });
+      await addEvento({ captacao_id: captacao.id, data: novo.data, descricao: descricaoFinal.trim(), presentes: novo.presentes.trim(), etapa: novo.tipo, fonte: fonteFinal.trim(), anexos });
     } catch (err) {
       setErro(err.message || 'Falha ao registrar o andamento. Tente novamente.');
       setSalvando(false);
@@ -419,12 +466,35 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, remov
 
   function abrirEdicao(e) {
     setEditandoId(e.id);
-    setEdicao({ data: e.data, descricao: e.descricao || '', presentes: e.presentes || '', tipo: e.etapa || '', fonte: e.fonte || '', anexos: e.anexos || [] });
+    // Texto já gravado conta como "tocado" — nunca mexe no que já está salvo (ver "ao salvar"
+    // do pedido do texto-base).
+    setEdicao({
+      data: e.data, descricao: e.descricao || '', descricaoTocada: !!e.descricao,
+      presentes: e.presentes || '', tipo: e.etapa || '', fonte: e.fonte || '', fonteTocada: !!e.fonte, anexos: e.anexos || [],
+    });
   }
 
   async function salvarEdicao() {
+    const checkDescricao = verificarAntesDeSalvar(edicao.descricao, edicao.descricaoTocada, true);
+    if (checkDescricao.acao === 'bloquear') { mostrarToast('Descreva o que aconteceu nesse andamento.', 'erro'); return; }
+    let descricaoFinal = checkDescricao.valor;
+    if (checkDescricao.acao === 'perguntar') {
+      const resultado = await avisarColchetes({ texto: edicao.descricao, rotulos: checkDescricao.rotulos });
+      if (resultado === null) return;
+      descricaoFinal = resultado;
+    }
+    if (!descricaoFinal.trim()) { mostrarToast('Descreva o que aconteceu nesse andamento.', 'erro'); return; }
+
+    const checkFonte = verificarAntesDeSalvar(edicao.fonte, edicao.fonteTocada, false);
+    let fonteFinal = checkFonte.valor;
+    if (checkFonte.acao === 'perguntar') {
+      const resultado = await avisarColchetes({ texto: edicao.fonte, rotulos: checkFonte.rotulos });
+      if (resultado === null) return;
+      fonteFinal = resultado;
+    }
+
     try {
-      await updateEvento(editandoId, { data: edicao.data, descricao: edicao.descricao.trim(), presentes: edicao.presentes.trim(), etapa: edicao.tipo, fonte: edicao.fonte.trim(), anexos: edicao.anexos });
+      await updateEvento(editandoId, { data: edicao.data, descricao: descricaoFinal.trim(), presentes: edicao.presentes.trim(), etapa: edicao.tipo, fonte: fonteFinal.trim(), anexos: edicao.anexos });
       const { data: dataSalva, tipo: tipoSalvo } = edicao;
       setEditandoId(null);
       setEdicao(null);
@@ -474,12 +544,25 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, remov
                               <input className={inputClass} value={edicao.presentes} onChange={(ev) => setEdicao((p) => ({ ...p, presentes: ev.target.value }))} />
                             </div>
                             <div>
-                              <p className={labelClass}>Fonte</p>
-                              <input className={inputClass} value={edicao.fonte} onChange={(ev) => setEdicao((p) => ({ ...p, fonte: ev.target.value }))} placeholder="Ex: ofício, SEI, conversa por telefone..." />
+                              <CampoTextoBase
+                                label="Fonte"
+                                rows={1}
+                                valor={edicao.fonte}
+                                tocado={edicao.fonteTocada}
+                                template={TEMPLATE_FONTE}
+                                onMudar={(v, t) => setEdicao((p) => ({ ...p, fonte: v, fonteTocada: t }))}
+                              />
                             </div>
                             <div className="sm:col-span-2">
-                              <p className={labelClass}>Descrição</p>
-                              <textarea rows={2} className={inputClass} value={edicao.descricao} onChange={(ev) => setEdicao((p) => ({ ...p, descricao: ev.target.value }))} />
+                              <CampoTextoBase
+                                label="Descrição"
+                                required
+                                rows={2}
+                                valor={edicao.descricao}
+                                tocado={edicao.descricaoTocada}
+                                template={preencherTemplate(templateBrutoAndamento(edicao.tipo), valoresDaFicha(captacao))}
+                                onMudar={(v, t) => setEdicao((p) => ({ ...p, descricao: v, descricaoTocada: t }))}
+                              />
                             </div>
                             <div className="sm:col-span-2">
                               <p className={labelClass}>Foto ou documento</p>
@@ -560,8 +643,14 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, remov
                 <input className={inputClass} value={novo.presentes} onChange={(e) => setNovo((p) => ({ ...p, presentes: e.target.value }))} placeholder="Nomes de quem participou" />
               </div>
               <div>
-                <p className={labelClass}>Fonte</p>
-                <input className={inputClass} value={novo.fonte} onChange={(e) => setNovo((p) => ({ ...p, fonte: e.target.value }))} placeholder="Ex: ofício, SEI, conversa por telefone..." />
+                <CampoTextoBase
+                  label="Fonte"
+                  rows={1}
+                  valor={novo.fonte}
+                  tocado={novo.fonteTocada}
+                  template={TEMPLATE_FONTE}
+                  onMudar={(v, t) => setNovo((p) => ({ ...p, fonte: v, fonteTocada: t }))}
+                />
               </div>
               {ehAssessoria && (
               <div>
@@ -573,8 +662,15 @@ export function LinhaDoTempo({ captacao, eventos, addEvento, updateEvento, remov
               </div>
               )}
               <div className="sm:col-span-2">
-                <p className={labelClass}>Descrição *</p>
-                <textarea rows={2} className={inputClass} value={novo.descricao} onChange={(e) => setNovo((p) => ({ ...p, descricao: e.target.value }))} placeholder="Ex: reunião marcada, visita ao gabinete, foram ao Congresso..." />
+                <CampoTextoBase
+                  label="Descrição"
+                  required
+                  rows={2}
+                  valor={novo.descricao}
+                  tocado={novo.descricaoTocada}
+                  template={preencherTemplate(templateBrutoAndamento(novo.tipo), valoresDaFicha(captacao))}
+                  onMudar={(v, t) => setNovo((p) => ({ ...p, descricao: v, descricaoTocada: t }))}
+                />
               </div>
               <div className="sm:col-span-2">
                 <p className={labelClass}>Foto ou documento</p>

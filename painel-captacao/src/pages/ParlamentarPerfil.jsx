@@ -16,6 +16,9 @@ import CaptacaoCard from '../components/CaptacaoCard.jsx';
 import CompromissoCard from '../components/CompromissoCard.jsx';
 import { mostrarToast } from '../components/Toast.jsx';
 import { confirmar } from '../components/ConfirmDialog.jsx';
+import CampoTextoBase from '../components/CampoTextoBase.jsx';
+import { avisarColchetes } from '../components/AvisoColchetes.jsx';
+import { TEMPLATE_ASSESSOR, verificarAntesDeSalvar } from '../lib/textoBase.js';
 
 function InfoRow({ label, value, copyable }) {
   return (
@@ -132,7 +135,7 @@ function Comissoes({ lista }) {
   );
 }
 
-const ASSESSOR_VAZIO = { nome: '', cargo: '', telefone: '', observacoes: '' };
+const ASSESSOR_VAZIO = { nome: '', cargo: '', telefone: '', observacoes: '', observacoesTocada: false };
 
 function CamposAssessor({ valores, onChange }) {
   return (
@@ -150,8 +153,14 @@ function CamposAssessor({ valores, onChange }) {
         <input className={inputClass} value={valores.telefone} onChange={(e) => onChange('telefone', e.target.value)} />
       </div>
       <div className="sm:col-span-2">
-        <p className={labelClass}>Observações</p>
-        <textarea rows={2} className={inputClass} value={valores.observacoes} onChange={(e) => onChange('observacoes', e.target.value)} />
+        <CampoTextoBase
+          label="Observações"
+          rows={2}
+          valor={valores.observacoes}
+          tocado={valores.observacoesTocada}
+          template={TEMPLATE_ASSESSOR}
+          onMudar={(v, t) => { onChange('observacoes', v); onChange('observacoesTocada', t); }}
+        />
       </div>
     </>
   );
@@ -165,9 +174,18 @@ function FormularioAssessor({ inicial, onSalvar, onCancelar, textoBotao = 'Salva
   async function salvar() {
     setErro(null);
     if (!f.nome.trim()) { setErro('Informe o nome.'); return; }
+    const checkObs = verificarAntesDeSalvar(f.observacoes, f.observacoesTocada, false);
+    let observacoesFinal = f.observacoes;
+    if (checkObs.acao === 'perguntar') {
+      const resultado = await avisarColchetes({ texto: f.observacoes, rotulos: checkObs.rotulos });
+      if (resultado === null) return;
+      observacoesFinal = resultado;
+    } else {
+      observacoesFinal = checkObs.valor;
+    }
     setSalvando(true);
     try {
-      await onSalvar({ nome: f.nome.trim(), cargo: f.cargo.trim(), telefone: f.telefone.trim(), observacoes: f.observacoes.trim() });
+      await onSalvar({ nome: f.nome.trim(), cargo: f.cargo.trim(), telefone: f.telefone.trim(), observacoes: observacoesFinal.trim() });
     } catch (err) {
       setErro(err.message || 'Falha ao salvar. Tente novamente.');
     } finally {
@@ -198,7 +216,7 @@ function CartaoAssessor({ a, editando, onComecarEdicao, onSalvarEdicao, onCancel
     return (
       <div className="rounded-xl border border-slate-100 p-3 dark:border-slate-800">
         <FormularioAssessor
-          inicial={{ nome: a.nome, cargo: a.cargo, telefone: a.telefone, observacoes: a.observacoes }}
+          inicial={{ nome: a.nome, cargo: a.cargo, telefone: a.telefone, observacoes: a.observacoes, observacoesTocada: !!a.observacoes }}
           onCancelar={onCancelarEdicao}
           onSalvar={onSalvarEdicao}
         />
@@ -650,7 +668,7 @@ export default function ParlamentarPerfil() {
               <div key={s.id} className="rounded-xl border border-slate-100 p-3 dark:border-slate-800">
                 <FormularioStakeholder
                   parlamentares={parlamentares}
-                  inicial={{ nome: s.nome, cargo: s.cargo, telefone: s.telefone, projeto: s.projeto || '', observacoes: s.observacoes, parlamentaresKeys: s.parlamentares_keys || [] }}
+                  inicial={{ nome: s.nome, cargo: s.cargo, telefone: s.telefone, projeto: s.projeto || '', observacoes: s.observacoes, observacoesTocada: !!s.observacoes, parlamentaresKeys: s.parlamentares_keys || [] }}
                   onCancelar={() => setEditandoStakeholderId(null)}
                   onSalvar={async (payload) => { await updateStakeholder(s.id, payload); setEditandoStakeholderId(null); }}
                 />

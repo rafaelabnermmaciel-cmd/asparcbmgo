@@ -10,6 +10,8 @@ import {
   CamposCaptacao, VAZIO_CAPTACAO, validarCaptacao, paraPayloadCaptacao,
 } from '../components/CaptacaoForm.jsx';
 import { hoje } from '../components/CaptacaoTimeline.jsx';
+import { avisarColchetes } from '../components/AvisoColchetes.jsx';
+import { verificarAntesDeSalvar } from '../lib/textoBase.js';
 
 export default function Cadastro() {
   const { esfera } = useParams();
@@ -36,9 +38,19 @@ export default function Cadastro() {
     const problema = validarCaptacao(f);
     if (problema) { setErro(problema); return; }
 
+    const checkObs = verificarAntesDeSalvar(f.observacoes, f.observacoesTocada, false);
+    let observacoesFinal = f.observacoes;
+    if (checkObs.acao === 'perguntar') {
+      const resultado = await avisarColchetes({ texto: f.observacoes, rotulos: checkObs.rotulos });
+      if (resultado === null) return;
+      observacoesFinal = resultado;
+    } else {
+      observacoesFinal = checkObs.valor;
+    }
+
     setEnviando(true);
     try {
-      const registro = await submitCaptacao({ ...paraPayloadCaptacao(f, quarteis), anexos });
+      const registro = await submitCaptacao({ ...paraPayloadCaptacao({ ...f, observacoes: observacoesFinal }, quarteis), anexos });
       try {
         await addEvento({ captacao_id: registro.id, data: dataInicio, descricao: 'Primeiro contato' });
         setSucesso('Captação cadastrada! Já está salva e visível pra todo mundo — os próximos passos entram em "Adicionar andamento".');

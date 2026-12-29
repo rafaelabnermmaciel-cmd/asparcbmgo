@@ -17,6 +17,25 @@ import { mostrarToast, avisoSalvoNaAgenda } from '../components/Toast.jsx';
 import InfoDica from '../components/InfoDica.jsx';
 import OndeConferir from '../components/OndeConferir.jsx';
 import { confirmar } from '../components/ConfirmDialog.jsx';
+import CampoTextoBase from '../components/CampoTextoBase.jsx';
+import { avisarColchetes } from '../components/AvisoColchetes.jsx';
+import { templateBrutoEntrega, preencherTemplate, verificarAntesDeSalvar } from '../lib/textoBase.js';
+
+// Mesma ideia de valoresDaFicha (lib/textoBase.js), mas a partir do estado bruto do formulário
+// de entrega, cujos nomes de campo são próprios (cidade, valor, sem contrato).
+function valoresDaFichaEntrega(valores, quarteis) {
+  const quartel = quarteis.find((q) => q.id === valores.quartelId);
+  return {
+    parlamentar: valores.parlamentarNome || '',
+    objeto: valores.objeto || '',
+    quartel: quartel?.nome || '',
+    cidade: valores.cidade || '',
+    valor: valores.valor ? fmtR(Number(valores.valor)) : '',
+    sei: valores.processoSei || '',
+    contrato: '',
+    ano: valores.anoLoa ? String(valores.anoLoa) : '',
+  };
+}
 
 const OBJETOS_COMUNS = ['Viatura', 'UR', 'ABTS', 'ABTF', 'ASA', 'ACF', 'ATP', 'Equipamento', 'Obra'];
 const OUTRO = '__outro__';
@@ -29,7 +48,7 @@ function corSituacao(s) {
 
 const VAZIO = {
   prefixo: '', objeto: '', parlamentarNome: '', parlamentarKey: '', quartelId: '', situacao: 'Pendente',
-  dia: '', cidade: '', anoLoa: String(new Date().getFullYear()), valor: '', observacoes: '', processoSei: '', presentes: [], anexos: [],
+  dia: '', cidade: '', anoLoa: String(new Date().getFullYear()), valor: '', observacoes: '', observacoesTocada: false, processoSei: '', presentes: [], anexos: [],
   captacaoId: '',
 };
 
@@ -39,7 +58,7 @@ function entregaParaForm(e) {
     prefixo: e.prefixo || '', objeto: e.objeto || '', parlamentarNome: e.parlamentar_nome || '', parlamentarKey: e.parlamentar_key || '',
     quartelId: e.quartel_id || '', situacao,
     dia: (situacao === 'Realizada' ? e.data_cerimonia : e.data_chegada) || '',
-    cidade: e.local_cerimonia || '', anoLoa: e.ano_loa || '', valor: e.valor || '', observacoes: e.observacoes || '',
+    cidade: e.local_cerimonia || '', anoLoa: e.ano_loa || '', valor: e.valor || '', observacoes: e.observacoes || '', observacoesTocada: !!e.observacoes,
     processoSei: e.processo_sei || '', presentes: pessoasPresentes(e), anexos: e.anexos || [],
     captacaoId: e.captacao_id ? String(e.captacao_id) : '',
   };
@@ -235,8 +254,14 @@ function EntregaForm({ valores, onChange, parlamentares, quarteis, captacoes, qu
         </div>
       </div>
       <div className="sm:col-span-2">
-        <p className={labelClass}>Observações</p>
-        <textarea rows={2} className={inputClass} value={valores.observacoes} onChange={(e) => onChange('observacoes', e.target.value)} />
+        <CampoTextoBase
+          label="Observações"
+          rows={2}
+          valor={valores.observacoes}
+          tocado={valores.observacoesTocada}
+          template={preencherTemplate(templateBrutoEntrega(valores.situacao), valoresDaFichaEntrega(valores, quarteis))}
+          onMudar={(v, t) => { onChange('observacoes', v); onChange('observacoesTocada', t); }}
+        />
       </div>
       <div className="flex gap-2 sm:col-span-2">
         <button type="button" disabled={salvando} onClick={salvar} className={btnPrimary}>{salvando ? 'Salvando...' : 'Salvar'}</button>
@@ -334,8 +359,17 @@ export default function Entregas() {
     else mostrarToast('Sem data, ela não aparece na Agenda');
   }
 
+  async function resolverObservacoes(valores) {
+    const check = verificarAntesDeSalvar(valores.observacoes, valores.observacoesTocada, false);
+    if (check.acao !== 'perguntar') return check.valor;
+    const resultado = await avisarColchetes({ texto: valores.observacoes, rotulos: check.rotulos });
+    return resultado;
+  }
+
   async function salvarNova() {
-    const linha = formParaLinha(novo);
+    const observacoes = await resolverObservacoes(novo);
+    if (observacoes === null) return;
+    const linha = formParaLinha({ ...novo, observacoes });
     await addEntrega({ ...linha, origem: 'manual' });
     setNovo(VAZIO);
     setCadastrando(false);
@@ -343,7 +377,9 @@ export default function Entregas() {
   }
 
   async function salvarEdicao() {
-    const linha = formParaLinha(edicao);
+    const observacoes = await resolverObservacoes(edicao);
+    if (observacoes === null) return;
+    const linha = formParaLinha({ ...edicao, observacoes });
     await updateEntrega(editandoId, linha);
     setEditandoId(null);
     avisarEntrega(linha.data_cerimonia);

@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { LuTriangleAlert } from 'react-icons/lu';
 import { inputClass, labelClass, btnPrimary, btnGhost } from './CaptacaoForm.jsx';
+import CampoTextoBase from './CampoTextoBase.jsx';
+import { avisarColchetes } from './AvisoColchetes.jsx';
+import { TEMPLATE_STAKEHOLDER, verificarAntesDeSalvar } from '../lib/textoBase.js';
 
 export function parlamentarKeyDe(p) {
   return `${p.casa}:${p.id}`;
@@ -12,6 +15,7 @@ export const STAKEHOLDER_VAZIO = {
   telefone: '',
   projeto: '',
   observacoes: '',
+  observacoesTocada: false,
   parlamentaresKeys: [],
 };
 
@@ -84,8 +88,14 @@ export function CamposStakeholder({ valores, onChange, parlamentares }) {
         <SeletorParlamentares selecionados={valores.parlamentaresKeys} onChange={(v) => onChange('parlamentaresKeys', v)} parlamentares={parlamentares} />
       </div>
       <div className="sm:col-span-2">
-        <p className={labelClass}>Observações</p>
-        <textarea rows={2} className={inputClass} value={valores.observacoes} onChange={(e) => onChange('observacoes', e.target.value)} />
+        <CampoTextoBase
+          label="Observações"
+          rows={2}
+          valor={valores.observacoes}
+          tocado={valores.observacoesTocada}
+          template={TEMPLATE_STAKEHOLDER}
+          onMudar={(v, t) => { onChange('observacoes', v); onChange('observacoesTocada', t); }}
+        />
       </div>
     </>
   );
@@ -102,9 +112,18 @@ export function FormularioStakeholder({ inicial, parlamentares, onSalvar, onCanc
     setErro(null);
     const problema = validarStakeholder(f);
     if (problema) { setErro(problema); return; }
+    const checkObs = verificarAntesDeSalvar(f.observacoes, f.observacoesTocada, false);
+    let observacoesFinal = f.observacoes;
+    if (checkObs.acao === 'perguntar') {
+      const resultado = await avisarColchetes({ texto: f.observacoes, rotulos: checkObs.rotulos });
+      if (resultado === null) return;
+      observacoesFinal = resultado;
+    } else {
+      observacoesFinal = checkObs.valor;
+    }
     setSalvando(true);
     try {
-      await onSalvar(paraPayloadStakeholder(f, quartelId));
+      await onSalvar(paraPayloadStakeholder({ ...f, observacoes: observacoesFinal }, quartelId));
     } catch (err) {
       setErro(err.message || 'Falha ao salvar. Tente novamente.');
     } finally {
