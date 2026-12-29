@@ -352,9 +352,9 @@ export default function Dashboard() {
   const cartaoCaptado = (
     <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
       <Link to={linkEtapa('Efetivamente captado')} className="block min-w-0">
-        <p className="flex items-center gap-1 text-xs font-medium uppercase tracking-wide text-slate-400">
-          Total efetivamente captado
-          <InfoDica>Soma só o que já virou compra, obra ou contrato (etapa "Efetivamente captado"), parlamentar e ministerial juntos. Toque pra abrir a lista exata.</InfoDica>
+        <p className="flex items-center gap-1 text-xs font-medium tracking-wide text-slate-400">
+          <span className="uppercase">Total efetivamente captado</span>
+          <InfoDica>Soma só o que já virou compra, obra ou contrato (etapa "Efetivamente captado"), parlamentar e ministerial juntos. Clique no valor para abrir a lista.</InfoDica>
         </p>
         <p className="mt-1 text-4xl font-semibold text-emerald-600 dark:text-emerald-400">{fmtRCompact2(totalCaptadoGeral)}</p>
       </Link>
@@ -388,7 +388,7 @@ export default function Dashboard() {
           <div className="min-w-0 flex-1">
             <p className="flex items-center gap-1 text-sm font-medium text-slate-700 dark:text-slate-200">
               Indicado pelo parlamentar
-              <InfoDica>Soma o valor que o parlamentar já oficializou (ofício, emenda ou documento) — já inclui o que virou "Efetivamente captado". Toque pra abrir a lista exata.</InfoDica>
+              <InfoDica>Soma o valor que o parlamentar já oficializou (ofício, emenda ou documento) — já inclui o que virou "Efetivamente captado". Clique no valor para abrir a lista.</InfoDica>
             </p>
             {(t.captado > 0 || t.contingenciado > 0) && (
               <div className="mt-1 flex flex-col text-xs text-slate-400">
@@ -402,14 +402,14 @@ export default function Dashboard() {
         <Link to={linkEtapa('Confirmado verbalmente')} className="flex items-center justify-between gap-3 py-3 transition hover:text-red-600 dark:hover:text-red-400">
           <p className="flex min-w-0 flex-1 items-center gap-1 text-sm font-medium text-slate-700 dark:text-slate-200">
             Confirmado verbalmente
-            <InfoDica>Soma o valor que alguém do gabinete já confirmou por telefone, mensagem ou reunião, mas que ainda não virou documento oficial. Toque pra abrir a lista exata.</InfoDica>
+            <InfoDica>Soma o valor que alguém do gabinete já confirmou por telefone, mensagem ou reunião, mas que ainda não virou documento oficial. Clique no valor para abrir a lista.</InfoDica>
           </p>
           <span className="shrink-0 text-lg font-semibold text-orange-600 dark:text-orange-400">{fmtRCompact(t.confirmadoVerbal)}</span>
         </Link>
         <Link to={linkEtapa('Em articulação')} className="flex items-center justify-between gap-3 pt-3 transition hover:text-red-600 dark:hover:text-red-400">
           <p className="flex min-w-0 flex-1 items-center gap-1 text-sm font-medium text-slate-700 dark:text-slate-200">
             Em articulação
-            <InfoDica>Soma o valor pedido nas destinações que ainda estão em conversa, sem nenhuma confirmação do gabinete ainda. Toque pra abrir a lista exata.</InfoDica>
+            <InfoDica>Soma o valor pedido nas destinações que ainda estão em conversa, sem nenhuma confirmação do gabinete ainda. Clique no valor para abrir a lista.</InfoDica>
           </p>
           <span className="shrink-0 text-lg font-semibold text-slate-600 dark:text-slate-300">{fmtRCompact(t.emArticulacao)}</span>
         </Link>

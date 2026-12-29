@@ -1267,6 +1267,23 @@ export function primeiroAndamentoDoTipo(eventosDaCaptacao, tipoAlvo) {
   return candidatos[0] || null;
 }
 
+// Mesma ideia, mas por trecho do tipo, não o tipo inteiro — "Ofício entregue" (qualquer
+// variação) usa esta (ver item 2 da correção do Resumo: "Pedido em").
+export function primeiroAndamentoComTrecho(eventosDaCaptacao, trecho) {
+  const alvo = normalizarBusca(trecho);
+  const candidatos = eventosDaCaptacao
+    .filter((e) => normalizarTipoAndamento(e.etapa).includes(alvo))
+    .sort((a, b) => (a.data || '').localeCompare(b.data || ''));
+  return candidatos[0] || null;
+}
+
+// Primeiro andamento de qualquer tipo (ou sem tipo nenhum) — último recurso do "Pedido em"
+// quando não há nem "Pedido oficial do CBMGO" nem "Ofício entregue" registrado.
+export function primeiroAndamento(eventosDaCaptacao) {
+  if (!eventosDaCaptacao.length) return null;
+  return eventosDaCaptacao.slice().sort((a, b) => (a.data || '').localeCompare(b.data || ''))[0];
+}
+
 // "Onde está agora" do resumo (ver item 1 do complemento): situacao_atual gravado manualmente;
 // senão a entrega já realizada; senão o último andamento. Nunca mexe no banco, só escolhe o
 // que mostrar.
@@ -1281,16 +1298,81 @@ export function ondeEstaAgora(c, eventosDaCaptacao, entregasLigadas) {
   return null;
 }
 
-// "Quem procurar" do resumo (ver item 1 do complemento): primeiro o stakeholder ligado ao
-// mesmo quartel (e ao mesmo parlamentar, quando há um); senão os assessores do parlamentar.
-// Ministerial não tem parlamentar — só olha o quartel.
+// Separa o(s) nome(s) escritos à mão no campo "stakeholder" da ficha — às vezes é mais de um
+// (ver item 1 da correção do Resumo). Corta por vírgula, barra, ponto e vírgula ou a palavra
+// "e" isolada (nunca dentro de uma palavra, por isso exige espaço dos dois lados).
+function nomesDoStakeholderTexto(texto) {
+  return String(texto || '')
+    .split(/\s*(?:,|\/|;|\s+e\s+)\s*/i)
+    .map((n) => n.trim())
+    .filter(Boolean);
+}
+
+function ehCelularBasico(v) {
+  return (v || '').replace(/\D/g, '').length === 11;
+}
+
+// Prioridade do assessor pro "Quem procurar" (ver item 1 da correção): chefe de gabinete
+// primeiro, depois quem cuida de orçamento, depois os outros.
+function prioridadeAssessor(a) {
+  const cargo = normalizarBusca(a.cargo || '');
+  if (cargo.includes('chefe') && cargo.includes('gabinete')) return 0;
+  if (cargo.includes('orcamento')) return 1;
+  return 2;
+}
+
+// Segunda linha "No gabinete" (ver item 1 da correção): o chefe de gabinete do parlamentar,
+// só quando ele ainda não apareceu entre os contatos principais.
+function gabineteSeparado(principais, assessores, parlamentarKey) {
+  if (!parlamentarKey) return null;
+  const chefes = (assessores || []).filter((a) => a.parlamentar_key === parlamentarKey && prioridadeAssessor(a) === 0);
+  if (!chefes.length) return null;
+  const chefe = chefes.slice().sort((a, b) => (ehCelularBasico(b.telefone) ? 1 : 0) - (ehCelularBasico(a.telefone) ? 1 : 0))[0];
+  const jaMostrado = principais.some((p) => normalizarBusca(p.nome) === normalizarBusca(chefe.nome));
+  if (jaMostrado) return null;
+  return { origem: 'assessor', nome: chefe.nome, cargo: chefe.cargo, telefone: chefe.telefone };
+}
+
+// "Quem procurar" do resumo (ver item 1 da correção): a) o(s) nome(s) escrito(s) na própria
+// ficha (campo "stakeholder"), achado(s) no cadastro sem diferenciar acento nem maiúscula —
+// mesmo sem achar no cadastro, mostra o nome (só sem telefone); b) senão, o stakeholder do
+// mesmo quartel e do mesmo parlamentar, só quando a destinação tem quartel (sem quartel nunca
+// cai aqui, pra não pegar um stakeholder qualquer sem quartel); c) senão, os assessores do
+// parlamentar — chefe de gabinete primeiro, depois orçamento, depois os outros, preferindo
+// quem tem celular. Retorna { principais: [...], gabinete } ou null.
 export function quemProcurarDestinacao(c, stakeholders, assessores) {
-  const porDestino = (stakeholders || []).find((s) => s.quartel_id === c.quartelId && (c.parlamentarKey ? (s.parlamentares_keys || []).includes(c.parlamentarKey) : true));
-  if (porDestino) return { origem: 'stakeholder', nome: porDestino.nome, cargo: porDestino.cargo, telefone: porDestino.telefone };
-  if (c.parlamentarKey) {
-    const assessor = (assessores || []).find((a) => a.parlamentar_key === c.parlamentarKey);
-    if (assessor) return { origem: 'assessor', nome: assessor.nome, cargo: assessor.cargo, telefone: assessor.telefone };
+  const nomesFicha = nomesDoStakeholderTexto(c.stakeholder);
+  if (nomesFicha.length) {
+    const principais = nomesFicha.map((nome) => {
+      const achado = (stakeholders || []).find((s) => normalizarBusca(s.nome) === normalizarBusca(nome));
+      return achado
+        ? { origem: 'stakeholder', nome: achado.nome, cargo: achado.cargo, telefone: achado.telefone }
+        : { origem: 'ficha', nome, cargo: '', telefone: '' };
+    });
+    return { principais, gabinete: gabineteSeparado(principais, assessores, c.parlamentarKey) };
   }
+
+  if (c.quartelId) {
+    const porDestino = (stakeholders || []).find((s) => s.quartel_id === c.quartelId && (c.parlamentarKey ? (s.parlamentares_keys || []).includes(c.parlamentarKey) : true));
+    if (porDestino) {
+      const principais = [{ origem: 'stakeholder', nome: porDestino.nome, cargo: porDestino.cargo, telefone: porDestino.telefone }];
+      return { principais, gabinete: gabineteSeparado(principais, assessores, c.parlamentarKey) };
+    }
+  }
+
+  if (c.parlamentarKey) {
+    const doParlamentar = (assessores || []).filter((a) => a.parlamentar_key === c.parlamentarKey);
+    if (doParlamentar.length) {
+      const [primeiro] = doParlamentar.slice().sort((a, b) => {
+        const porCargo = prioridadeAssessor(a) - prioridadeAssessor(b);
+        if (porCargo !== 0) return porCargo;
+        return (ehCelularBasico(b.telefone) ? 1 : 0) - (ehCelularBasico(a.telefone) ? 1 : 0);
+      });
+      const principais = [{ origem: 'assessor', nome: primeiro.nome, cargo: primeiro.cargo, telefone: primeiro.telefone }];
+      return { principais, gabinete: gabineteSeparado(principais, assessores, c.parlamentarKey) };
+    }
+  }
+
   return null;
 }
 
