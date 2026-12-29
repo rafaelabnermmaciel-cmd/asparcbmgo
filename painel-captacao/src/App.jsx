@@ -5,6 +5,7 @@ import EsferaLayout from './components/EsferaLayout.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import { ToastHost } from './components/Toast.jsx';
 import { ConfirmHost } from './components/ConfirmDialog.jsx';
+import { AvisoColchetesHost } from './components/AvisoColchetes.jsx';
 import { supabaseConfigurado } from './lib/supabase.js';
 
 const SeletorEsfera = lazy(() => import('./pages/SeletorEsfera.jsx'));
@@ -62,6 +63,7 @@ export default function App() {
       </Suspense>
       <ToastHost />
       <ConfirmHost />
+      <AvisoColchetesHost />
     </ErrorBoundary>
   );
 }

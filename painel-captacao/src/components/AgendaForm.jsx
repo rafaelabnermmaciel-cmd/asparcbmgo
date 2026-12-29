@@ -4,7 +4,10 @@ import { inputClass, labelClass, btnPrimary, btnGhost } from './CaptacaoForm.jsx
 import Modal from './Modal.jsx';
 import { mostrarToast } from './Toast.jsx';
 import { confirmar } from './ConfirmDialog.jsx';
+import CampoTextoBase from './CampoTextoBase.jsx';
+import { avisarColchetes } from './AvisoColchetes.jsx';
 import { TIPOS_AGENDA, TEMAS_SUGERIDOS_AGENDA, normalizarBusca, rotuloTipoAgenda } from '../lib/data.js';
+import { TEMPLATE_AGENDA_BASE, TEMPLATE_AGENDA_DESTINACAO_PREFIXO, preencherTemplate, valoresDaFicha, verificarAntesDeSalvar } from '../lib/textoBase.js';
 
 // Letra de 16px no celular (senão o iPhone dá zoom sozinho ao focar o campo — ver item 15),
 // voltando a 14px a partir do breakpoint sm (computador).
@@ -40,7 +43,7 @@ function paraIsoAgenda(data, hora) {
 export function agendaVazia(esfera, data, parlamentarKeyPadrao) {
   return {
     titulo: '', tipo: '', tema: '', data: data || '', hora: '09:00', dataFim: '', horaFim: '',
-    diaInteiro: false, repeteTodoAno: false, local: '', convidados: '', observacoes: '',
+    diaInteiro: false, repeteTodoAno: false, local: '', convidados: '', observacoes: '', observacoesTocada: false,
     comissao: '', proposicao: '', importante: false, esfera,
     parlamentaresKeys: parlamentarKeyPadrao ? [parlamentarKeyPadrao] : [], captacoesIds: [],
   };
@@ -52,7 +55,7 @@ export function formDeCompromisso(c) {
     data: paraCampoData(c.inicio), hora: paraCampoHora(c.inicio),
     dataFim: c.fim ? paraCampoData(c.fim) : '', horaFim: c.fim ? paraCampoHora(c.fim) : '',
     diaInteiro: c.diaInteiro, repeteTodoAno: c.repeteTodoAno,
-    local: c.local, convidados: c.convidados, observacoes: c.observacoes,
+    local: c.local, convidados: c.convidados, observacoes: c.observacoes, observacoesTocada: !!c.observacoes,
     comissao: c.comissao, proposicao: c.proposicao, importante: c.importante,
     esfera: c.esfera, parlamentaresKeys: c.parlamentaresKeys || [], captacoesIds: c.captacoesIds || [],
   };
@@ -216,6 +219,14 @@ export function CamposAgenda({ valores, onChange, parlamentares, captacoes }) {
     [captacoes, valores.parlamentaresKeys]
   );
 
+  // Com destinação ligada, o texto-base começa identificando ela (ver item 7 do pedido) — usa
+  // a primeira marcada quando há mais de uma.
+  const templateAgenda = useMemo(() => {
+    const ligada = valores.captacoesIds.length > 0 ? captacoes.find((c) => c.id === valores.captacoesIds[0]) : null;
+    if (!ligada) return TEMPLATE_AGENDA_BASE;
+    return preencherTemplate(`${TEMPLATE_AGENDA_DESTINACAO_PREFIXO} ${TEMPLATE_AGENDA_BASE}`, valoresDaFicha(ligada));
+  }, [valores.captacoesIds, captacoes]);
+
   function handleParlamentaresChange(novasKeys) {
     const captacoesValidas = new Set(captacoes.filter((c) => novasKeys.includes(c.parlamentarKey)).map((c) => c.id));
     onChange('parlamentaresKeys', novasKeys);
@@ -305,8 +316,15 @@ export function CamposAgenda({ valores, onChange, parlamentares, captacoes }) {
       )}
 
       <div className="sm:col-span-2">
-        <p className={labelClass}>Observações</p>
-        <textarea rows={2} className={inputClassAgenda} value={valores.observacoes} onChange={(e) => onChange('observacoes', e.target.value)} />
+        <CampoTextoBase
+          label="Observações"
+          rows={2}
+          className={inputClassAgenda}
+          valor={valores.observacoes}
+          tocado={valores.observacoesTocada}
+          template={templateAgenda}
+          onMudar={(v, t) => { onChange('observacoes', v); onChange('observacoesTocada', t); }}
+        />
       </div>
 
       <div className="sm:col-span-2">
@@ -347,9 +365,18 @@ export function FormularioAgenda({ inicial, parlamentares, captacoes, onSalvar, 
     setErro(null);
     const problema = validarAgenda(f);
     if (problema) { setErro(problema); return; }
+    const checkObs = verificarAntesDeSalvar(f.observacoes, f.observacoesTocada, false);
+    let observacoesFinal = f.observacoes;
+    if (checkObs.acao === 'perguntar') {
+      const resultado = await avisarColchetes({ texto: f.observacoes, rotulos: checkObs.rotulos });
+      if (resultado === null) return;
+      observacoesFinal = resultado;
+    } else {
+      observacoesFinal = checkObs.valor;
+    }
     setSalvando(true);
     try {
-      await onSalvar(paraPayloadAgenda(f));
+      await onSalvar(paraPayloadAgenda({ ...f, observacoes: observacoesFinal }));
     } catch (err) {
       setErro(err.message || 'Falha ao salvar. Tente novamente.');
     } finally {
@@ -388,9 +415,18 @@ export function ModalCompromisso({ titulo, inicial, parlamentares, captacoes, on
     setErro(null);
     const problema = validarAgenda(f);
     if (problema) { setErro(problema); return; }
+    const checkObs = verificarAntesDeSalvar(f.observacoes, f.observacoesTocada, false);
+    let observacoesFinal = f.observacoes;
+    if (checkObs.acao === 'perguntar') {
+      const resultado = await avisarColchetes({ texto: f.observacoes, rotulos: checkObs.rotulos });
+      if (resultado === null) return;
+      observacoesFinal = resultado;
+    } else {
+      observacoesFinal = checkObs.valor;
+    }
     setSalvando(true);
     try {
-      await onSalvar(paraPayloadAgenda(f));
+      await onSalvar(paraPayloadAgenda({ ...f, observacoes: observacoesFinal }));
       mostrarToast('Salvo');
     } catch (err) {
       setErro(err.message || 'Falha ao salvar. Tente novamente.');
