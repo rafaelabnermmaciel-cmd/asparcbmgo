@@ -49,7 +49,7 @@ export default function MobileNav({ esfera }) {
   const { tipo } = useAuthContext();
   const [abertoMais, setAbertoMais] = useState(false);
   const { usuarios } = useUsuariosAprovados();
-  const pendentes = tipo === 'assessoria' ? usuarios.filter((u) => !u.aprovado).length : 0;
+  const pendentes = tipo === 'assessoria' ? usuarios.filter((u) => !u.aprovado && !u.recusado).length : 0;
   const itens = buildNav(esfera, tipo, pendentes);
   // Barra: Início, Agenda, Parlamento, Destinações — o resto fica em "Mais", na mesma ordem
   // (ver item 2 do pedido). Quem não é assessoria não tem Agenda na lista, então a barra desliza

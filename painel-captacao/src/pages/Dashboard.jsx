@@ -88,6 +88,12 @@ function dataCurta(iso) {
   return new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' });
 }
 
+// "1 reunião" / "2 reuniões" — nunca concatena "ões" direto no fim de "reunião", senão sai
+// "reuniãoões" (ver item 2 do complemento). Troca o "ão" final por "ões" no plural.
+function fmtReunioes(n) {
+  return `${n} reuni${n === 1 ? 'ão' : 'ões'}`;
+}
+
 // Linha "Precisam de atenção": objeto, quartel/cidade, parlamentar, etapa, dias parado e o
 // último andamento (data + texto) — usada na lista completa do "Ver todos" (ver item 9 do
 // pedido). No cartão compacto do Resumo, `compacta` tira o último andamento e aperta o
@@ -163,7 +169,7 @@ function QuartelDetalhe({ quartel: q, esfera, parlamentares, entregas, onFechar 
     const conteudo = (
       <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
         <span className="min-w-0 truncate text-sm font-medium text-slate-800 dark:text-slate-100">{a.nome}</span>
-        <span className="shrink-0 text-right text-xs text-slate-400">{a.qtdReunioes} reunião{a.qtdReunioes === 1 ? '' : 'ões'}<br />última {new Date(`${a.ultimaData}T00:00:00`).toLocaleDateString('pt-BR')}</span>
+        <span className="shrink-0 text-right text-xs text-slate-400">{fmtReunioes(a.qtdReunioes)}<br />última {new Date(`${a.ultimaData}T00:00:00`).toLocaleDateString('pt-BR')}</span>
       </div>
     );
     const cls = 'flex items-start gap-3 rounded-xl border border-slate-100 p-3 transition dark:border-slate-800';
@@ -630,7 +636,7 @@ export default function Dashboard() {
               {porArticulacao.length ? (
                 <BarCard
                   data={porArticulacao.slice(0, 10).map((q) => ({ name: q.nome, value: q.qtdReunioes }))}
-                  valueFmt={(v) => `${v} reunião${v === 1 ? '' : 'ões'}`}
+                  valueFmt={fmtReunioes}
                   color={corAqua}
                   trackColor={trackColor}
                   gradId="gradArticulacao"
