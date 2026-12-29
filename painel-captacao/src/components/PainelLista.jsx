@@ -26,7 +26,7 @@ export default function PainelLista({ titulo, onFechar, children, largura = 'max
             <LuX className="h-5 w-5" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto px-4 py-4">{children}</div>
+        <div className="flex-1 overflow-y-auto px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-4">{children}</div>
       </div>
     </div>
   );

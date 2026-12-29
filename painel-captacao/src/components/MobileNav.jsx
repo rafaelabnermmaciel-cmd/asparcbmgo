@@ -62,7 +62,7 @@ export default function MobileNav({ esfera }) {
       {abertoMais && (
         <div className="fixed inset-0 z-40 bg-black/30 lg:hidden" onClick={() => setAbertoMais(false)}>
           <div
-            className="absolute inset-x-0 bottom-[60px] rounded-t-2xl border-t border-slate-200 bg-white p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-xl dark:border-slate-800 dark:bg-slate-950"
+            className="absolute inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] rounded-t-2xl border-t border-slate-200 bg-white p-2 shadow-xl dark:border-slate-800 dark:bg-slate-950"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-1 flex items-center justify-between px-2 py-1">
@@ -89,7 +89,7 @@ export default function MobileNav({ esfera }) {
           </div>
         </div>
       )}
-      <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-950/95 print:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-950/95 print:hidden">
         {principais.map((item) => (
           <ItemNav key={item.to} {...item} />
         ))}
