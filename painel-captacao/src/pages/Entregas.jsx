@@ -13,7 +13,7 @@ import FileField from '../components/FileField.jsx';
 import ScrollReveal from '../components/ScrollReveal.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import StatCard from '../components/StatCard.jsx';
-import { mostrarToast } from '../components/Toast.jsx';
+import { mostrarToast, avisoSalvoNaAgenda } from '../components/Toast.jsx';
 import InfoDica from '../components/InfoDica.jsx';
 import OndeConferir from '../components/OndeConferir.jsx';
 import { confirmar } from '../components/ConfirmDialog.jsx';
@@ -326,17 +326,27 @@ export default function Entregas() {
     return (campo, valor) => setValores((p) => ({ ...p, [campo]: valor }));
   }
 
+  // Ver item 5 da correção da Agenda: entrega só entra lá com data_cerimonia (situação
+  // Realizada com dia preenchido) — qualquer outro caso avisa que ainda não aparece. Link na
+  // tela mais tempo (5s), pra dar de clicar.
+  function avisarEntrega(dataCerimonia) {
+    if (dataCerimonia) mostrarToast(avisoSalvoNaAgenda(esfera, dataCerimonia), 'sucesso', 5000);
+    else mostrarToast('Sem data, ela não aparece na Agenda');
+  }
+
   async function salvarNova() {
-    await addEntrega({ ...formParaLinha(novo), origem: 'manual' });
+    const linha = formParaLinha(novo);
+    await addEntrega({ ...linha, origem: 'manual' });
     setNovo(VAZIO);
     setCadastrando(false);
-    mostrarToast('Salvo');
+    avisarEntrega(linha.data_cerimonia);
   }
 
   async function salvarEdicao() {
-    await updateEntrega(editandoId, formParaLinha(edicao));
+    const linha = formParaLinha(edicao);
+    await updateEntrega(editandoId, linha);
     setEditandoId(null);
-    mostrarToast('Salvo');
+    avisarEntrega(linha.data_cerimonia);
   }
 
   async function excluir(e) {
@@ -363,6 +373,7 @@ export default function Entregas() {
       return;
     }
     await mudarSituacaoEntrega(e.id, alvo, hojeSP());
+    avisarEntrega(e.data_cerimonia);
   }
 
   async function confirmarTroca() {
@@ -375,6 +386,7 @@ export default function Entregas() {
     await updateEntrega(id, patch);
     await mudarSituacaoEntrega(id, alvo, dia);
     setTrocaSituacao(null);
+    avisarEntrega(patch.data_cerimonia);
   }
 
   if (tipo === null) return null;

@@ -27,6 +27,11 @@ function chaveDiaLocal(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+function dataDaChave(chave) {
+  const [ano, mes, dia] = chave.split('-').map(Number);
+  return new Date(ano, mes - 1, dia, 12);
+}
+
 function inicioDoMes(d) { return new Date(d.getFullYear(), d.getMonth(), 1, 12); }
 
 // Nunca mostra a 6ª semana se o mês não precisar dela (ver item 7).
@@ -191,6 +196,22 @@ export default function Agenda() {
   }, [filtrados, filtroParlamentar, parlamentaresComRotulo, exParlamentaresComRegistro]);
 
   const loading = loadingAgenda || loadingCaptacoes || loadingEntregas || loadingParlamentares;
+
+  // Link direto pro dia (aviso "Já está na Agenda" ao salvar um andamento/entrega com data, ou
+  // "Compromissos ligados" do cartão de destinação) — abre o painel do dia sozinho.
+  useEffect(() => {
+    if (loading) return;
+    const dia = searchParams.get('dia');
+    if (!dia) return;
+    setRefMes(dataDaChave(dia));
+    if (ehMobile) {
+      setDiaMobileSelecionado(dia);
+    } else {
+      const lista = ocorrenciasNoDia(filtrados, dia);
+      setJanela(lista.length === 0 ? { tipo: 'criar', data: dia } : { tipo: 'dia', data: dia });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, loading]);
 
   if (tipo !== 'assessoria') {
     return (
