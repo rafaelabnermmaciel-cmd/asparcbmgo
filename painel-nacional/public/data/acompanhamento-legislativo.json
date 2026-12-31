@@ -6,6 +6,11 @@
   "observacao": "Importado integralmente do PDF fornecido — número, status, órgão e tramitação exatamente como constam no arquivo. Nenhuma proposição foi inventada. O relatório não identifica um parlamentar autor/relator específico para cada item, por isso o campo \"parlamentar\" fica null (evitar vínculo forçado/inventado); onde o relatório cita nomes (relator, autor), eles aparecem no texto de situação/pontoAtencao.",
   "atualizacoesRecentes": [
     {
+      "proposicao": "PL 1.451/2023",
+      "data": "2026-12-22",
+      "fato": "AGUARDANDO DESIGNAÇÃO DO RELATOR"
+    },
+    {
       "proposicao": "PL 3.268/2020",
       "data": "2026-12-22",
       "fato": "ARQUIVADA AO FINAL DA LEGISLATURA"
@@ -98,11 +103,6 @@
     {
       "proposicao": "PEC 18/2025",
       "data": "2026-08-26",
-      "fato": "PRONTA PARA A PAUTA NA COMISSÃO"
-    },
-    {
-      "proposicao": "PEC 18/2025",
-      "data": "2026-08-25",
       "fato": "PRONTA PARA A PAUTA NA COMISSÃO"
     }
   ],
@@ -310,10 +310,10 @@
       "parlamentar": null,
       "casaAtual": "Senado Federal",
       "assunto": "Restringe a contribuição previdenciária de militares inativos e pensionistas à parcela que exceder o teto do RGPS.",
-      "situacao": "PRONTA PARA A PAUTA NA COMISSÃO",
+      "situacao": "AGUARDANDO DESIGNAÇÃO DO RELATOR",
       "ultimaMovimentacao": {
-        "data": "2026-09-02",
-        "descricao": "PRONTA PARA A PAUTA NA COMISSÃO"
+        "data": "2026-12-22",
+        "descricao": "AGUARDANDO DESIGNAÇÃO DO RELATOR"
       },
       "proximosPassos": "Aguarda apresentação do relatório pelo Sen. Efraim Filho na CAE; depois segue também à CAS.",
       "pontoAtencao": "Tema conexo ao PL 2.557/2026. Bom momento para buscar reunião com o gabinete do Sen. Efraim Filho antes do relatório.",
@@ -466,5 +466,5 @@
       "idSenado": "174153"
     }
   ],
-  "ultimaVerificacaoEm": "2026-12-31T01:38:49.657Z"
+  "ultimaVerificacaoEm": "2026-12-31T21:18:01.934Z"
 }
